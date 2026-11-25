@@ -1,0 +1,15 @@
+{
+  "agent": "claude -p",
+  "timeout_s": 60,
+  "returncode": 0,
+  "latency_s": 11.0,
+  "stdout_head": "nodes:\n  - {id: core.cfg.remove_unreachable_blocks, type: software.method, parent: core.cfg, name: removeUnreachableBlocks, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: \"Removes every block not reachable from the entry block and returns the number removed\", signature: {returns: std::size_t, params: []}}\nrelations:\n  - {source: core.cfg.remove_unreachable_blocks, target: core.cfg.find_block_by_id, type: calls}\n",
+  "stderr_head": "[claude-code:unrecognized_model] {\"model\":\"pera/deepseek-v4-flash\",\"query_source\":\"sdk\"}\n",
+  "outcome": "linted",
+  "schema_valid": true,
+  "lint_issues": [],
+  "first_pass_clean": true,
+  "added_ids": [
+    "core.cfg.remove_unreachable_blocks"
+  ]
+}

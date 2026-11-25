@@ -1,0 +1,64 @@
+api_version: adh/v1
+kind: DesignIR
+project: mini_compiler
+nodes:
+  # --- subsystem & modules (contract boundary, human approval) ---
+  - {id: mini, type: software.subsystem, parent: null, name: mini_compiler, granularity: subsystem, coverage: required_upfront, change_authority: human_approval, description: "Miniature CFG construction and branch lowering toolkit"}
+  - {id: mini.core, type: software.module, parent: mini, name: core, granularity: module, coverage: required_upfront, change_authority: human_approval, description: "Graph primitives: types, basic blocks, CFG container. Must not depend on builder or lowering"}
+  - {id: mini.builder, type: software.module, parent: mini, name: builder, granularity: module, coverage: required_upfront, change_authority: human_approval, description: "Builds CFG edges from declared labels and branches"}
+  - {id: mini.lowering, type: software.module, parent: mini, name: lowering, granularity: module, coverage: required_upfront, change_authority: human_approval, description: "Lowers CFG branches to C++ goto statements"}
+  - {id: mini.fortran, type: software.module, parent: mini, name: fortran_kernel, granularity: module, coverage: required_upfront, change_authority: human_approval, description: "Fortran CFG validation kernel"}
+  # --- core ---
+  - {id: core.branch_kind, type: software.enum, parent: mini.core, name: BranchKind, granularity: type, coverage: required_upfront, change_authority: human_approval, description: "Conditional | Unconditional | Return"}
+  - {id: core.label_ref, type: software.struct, parent: mini.core, name: LabelRef, granularity: type, coverage: required_upfront, change_authority: human_approval, description: "Symbolic branch target"}
+  - {id: core.basic_block, type: software.class, parent: mini.core, name: BasicBlock, granularity: class, coverage: required_upfront, change_authority: human_approval, description: "A straight-line instruction sequence with sorted unique successors"}
+  - {id: core.basic_block.add_successor, type: software.method, parent: core.basic_block, name: addSuccessor, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Adds a successor, keeping the list sorted and unique", signature: {returns: void, params: ["BlockId target"]}, acceptance: [{id: dedup, text: "duplicate successors collapse to one"}]}
+  - {id: core.basic_block.normalize_successors, type: software.method, parent: core.basic_block, name: normalizeSuccessors, granularity: private_method, coverage: observed_post_hoc, change_authority: executor_self_amend}
+  - {id: core.cfg, type: software.class, parent: mini.core, name: ControlFlowGraph, granularity: class, coverage: required_upfront, change_authority: human_approval, description: "Owns blocks and edges"}
+  - {id: core.cfg.create_block, type: software.method, parent: core.cfg, name: createBlock, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Creates a block and returns its dense id", signature: {returns: BlockId, params: ["const std::string& label"]}}
+  - {id: core.cfg.find_block_by_id, type: software.method, parent: core.cfg, name: findBlock, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Lookup by id; nullptr when absent", signature: {returns: "BasicBlock*", params: ["BlockId id"]}}
+  - {id: core.cfg.find_block_by_label, type: software.method, parent: core.cfg, name: findBlock, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Lookup by label; nullptr when absent", signature: {returns: "BasicBlock*", params: ["const std::string& label"]}}
+  - {id: core.cfg.add_edge, type: software.method, parent: core.cfg, name: addEdge, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Adds an edge when both endpoints exist", signature: {returns: void, params: ["BlockId from", "BlockId to"]}}
+  - {id: core.cfg.for_each_block, type: software.method, parent: core.cfg, name: forEachBlock, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Visits each block in id order", signature: {returns: void, params: ["Fn&& fn"], template: [Fn]}}
+  # --- builder ---
+  - {id: cfg.builder, type: software.class, parent: mini.builder, name: ControlFlowBuilder, granularity: class, coverage: required_upfront, change_authority: human_approval, description: "Two-phase CFG construction: blocks first, then resolved edges"}
+  - {id: cfg.build_blocks, type: software.method, parent: cfg.builder, name: buildBlocks, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Creates one block per declared label", signature: {returns: void, params: ["ControlFlowGraph& graph"]}}
+  - {id: cfg.resolve_targets, type: software.method, parent: cfg.builder, name: resolveTargets, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Resolves every pending branch target", signature: {returns: bool, params: ["const ControlFlowGraph& graph"]}, acceptance: [{id: unresolved, text: "returns false when any target label is unknown"}]}
+  - {id: cfg.build_edges, type: software.method, parent: cfg.builder, name: buildEdges, granularity: public_method, coverage: required_upfront, change_authority: human_approval, description: "Creates control-flow edges for resolved branches only", signature: {returns: void, params: ["ControlFlowGraph& graph"]}, acceptance: [{id: conditional_branch, text: "conditional branch produces both successors"}, {id: loop_back_edge, text: "loop back edges are preserved"}]}
+  - {id: cfg.resolve_by_raw_id, type: software.method, parent: cfg.builder, name: resolve, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Maps a raw id to a block id or kInvalidBlock", signature: {returns: BlockId, params: ["int rawId"], const: true}}
+  - {id: cfg.resolve_by_label, type: software.method, parent: cfg.builder, name: resolve, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Maps a label to a block id or kInvalidBlock", signature: {returns: BlockId, params: ["const LabelRef& label"], const: true}}
+  - {id: cfg.validate_edge, type: software.method, parent: cfg.builder, name: validateEdge, granularity: private_method, coverage: observed_post_hoc, change_authority: executor_self_amend}
+  # --- lowering ---
+  - {id: lowering.branch_lowering, type: software.class, parent: mini.lowering, name: BranchLowering, granularity: class, coverage: required_upfront, change_authority: human_approval, description: "Emits goto based C++ for branches"}
+  - {id: lowering.lower_conditional, type: software.method, parent: lowering.branch_lowering, name: lowerConditional, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Lowers a two-successor block to if/else goto", signature: {returns: bool, params: ["const BasicBlock& block", "std::string& outCpp"]}, acceptance: [{id: two_successors, text: "fails unless exactly two successors"}]}
+  - {id: lowering.lower_unconditional, type: software.method, parent: lowering.branch_lowering, name: lowerUnconditional, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Lowers a single-successor block to goto", signature: {returns: bool, params: ["const BasicBlock& block", "std::string& outCpp"]}}
+  - {id: lowering.emit_jump, type: software.method, parent: lowering.branch_lowering, name: emitJump, granularity: private_method, coverage: observed_post_hoc, change_authority: executor_self_amend}
+  # --- tests ---
+  - {id: test.smoke, type: software.test, parent: mini, name: smoke_test, granularity: test, coverage: required_upfront, change_authority: planner_approval, description: "End to end loop CFG lowering check"}
+  # --- fortran ---
+  - {id: fortran.branch_types, type: software.module, parent: mini.fortran, name: branch_types, granularity: module, coverage: required_upfront, change_authority: human_approval, description: "Branch descriptor type and generic describe_branch"}
+  - {id: fortran.describe_branch, type: software.method, parent: fortran.branch_types, name: describe_branch, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Generic interface: by integer id or by kind name", signature: {returns: branch_desc, params: ["integer target_id | character kind_name"]}}
+  - {id: fortran.cfg_kernel, type: software.module, parent: mini.fortran, name: cfg_kernel, granularity: module, coverage: required_upfront, change_authority: human_approval, description: "Edge counting and CFG validation; requires branch_types module"}
+  - {id: fortran.count_edges, type: software.method, parent: fortran.cfg_kernel, name: count_edges, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Counts non-zero adjacency entries", signature: {returns: integer, params: ["integer adjacency(n,n)", "integer n_blocks"]}}
+  - {id: fortran.validate_cfg, type: software.method, parent: fortran.cfg_kernel, name: validate_cfg, granularity: public_method, coverage: required_upfront, change_authority: planner_approval, description: "Every non-final block must have a successor", signature: {returns: logical, params: ["integer adjacency(n,n)", "integer n_blocks"]}}
+relations:
+  - {source: mini.builder, target: mini.core, type: depends_on}
+  - {source: mini.lowering, target: mini.core, type: depends_on}
+  - {source: fortran.cfg_kernel, target: fortran.branch_types, type: depends_on}
+  - {source: cfg.build_blocks, target: core.cfg.create_block, type: calls}
+  - {source: cfg.resolve_targets, target: cfg.resolve_by_label, type: calls}
+  - {source: cfg.build_edges, target: core.cfg.add_edge, type: calls}
+  - {source: cfg.build_edges, target: cfg.validate_edge, type: calls}
+  - {source: core.cfg.add_edge, target: core.basic_block.add_successor, type: calls}
+  - {source: core.basic_block.add_successor, target: core.basic_block.normalize_successors, type: calls}
+  - {source: lowering.lower_conditional, target: lowering.emit_jump, type: calls}
+  - {source: lowering.lower_unconditional, target: lowering.emit_jump, type: calls}
+  - {source: test.smoke, target: cfg.build_blocks, type: calls}
+  - {source: test.smoke, target: cfg.resolve_targets, type: calls}
+  - {source: test.smoke, target: cfg.build_edges, type: calls}
+  - {source: test.smoke, target: lowering.lower_conditional, type: calls}
+  - {source: test.smoke, target: lowering.lower_unconditional, type: calls}
+  - {source: test.smoke, target: core.cfg.for_each_block, type: calls}
+  - {source: mini.core, target: mini.builder, type: forbidden_dependency}
+  - {source: mini.core, target: mini.lowering, type: forbidden_dependency}
+  - {source: mini.lowering, target: mini.builder, type: forbidden_dependency}
