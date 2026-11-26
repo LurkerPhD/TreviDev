@@ -748,6 +748,7 @@ flowchart LR
 | 状态 | 含义 |
 |---|---|
 | MATCHED | 已检查的设计属性与实现一致 |
+| CANDIDATE_REMAP | 存在显式 `@adh design_id=...` 锚点或高置信重映射候选，待确认后更新符号绑定 |
 | MISSING | 设计要求存在，但实现缺失 |
 | EXTRA | 在要求前置覆盖的范围上存在未登记实现 |
 | OBSERVED_POST_HOC | 在允许 `observed_post_hoc` 治理范围内发现并归档的内部实现 |

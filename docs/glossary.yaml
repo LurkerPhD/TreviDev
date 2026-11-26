@@ -1,0 +1,353 @@
+schema_version: "1.0"
+hld_version: "0.2"
+
+terms:
+  # --- Core Entities ---
+  - id: entity.project
+    canonical: Project
+    zh: 工程
+    category: entity
+    definition: "工程及其运行上下文根对象"
+    hld_ref: "§4.1"
+  - id: entity.node
+    canonical: Node
+    zh: 节点
+    category: entity
+    definition: "任意具备独立工程意义的可管理对象（与 Task 严格分离）"
+    hld_ref: "§4.1–§4.3"
+  - id: entity.relation
+    canonical: Relation
+    zh: 关系
+    category: entity
+    definition: "对象之间具有明确方向与语义的连接边"
+    hld_ref: "§5.2"
+  - id: entity.task
+    canonical: Task
+    zh: 任务
+    category: entity
+    definition: "针对工程对象的一次待执行工作活动"
+    hld_ref: "§4.1, §4.3"
+  - id: entity.task_run
+    canonical: TaskRun
+    zh: 任务执行实例
+    category: entity
+    definition: "Task 的一次独立运行实例，独占独立工作区与 lease_epoch"
+    hld_ref: "§4.1, §12.4–§12.5"
+  - id: entity.artifact
+    canonical: Artifact
+    zh: 产物
+    category: entity
+    definition: "代码、日志、报告、快照、构建产物等工程输出物"
+    hld_ref: "§4.1"
+  - id: entity.evidence
+    canonical: Evidence
+    zh: 验证证据
+    category: entity
+    definition: "验证器针对不可变快照与输入闭包记录的结果与凭证（成功与失败均属于 Evidence）"
+    hld_ref: "§4.1, §13.2"
+  - id: entity.event
+    canonical: Event
+    zh: 事件
+    category: entity
+    definition: "已经发生的不可变工程事实"
+    hld_ref: "§4.1, §9.2"
+  - id: entity.command
+    canonical: Command
+    zh: 命令
+    category: entity
+    definition: "请求系统执行某项状态变更的指令（可被拒绝）"
+    hld_ref: "§4.1, §9.2"
+  - id: entity.policy
+    canonical: Policy
+    zh: 策略
+    category: entity
+    definition: "用于决定门禁、权限或治理行为是否合法的规则"
+    hld_ref: "§4.1"
+  - id: entity.workflow
+    canonical: Workflow
+    zh: 工作流
+    category: entity
+    definition: "对开发活动、前置依赖与执行预算的编排定义"
+    hld_ref: "§4.1, §11"
+  - id: entity.actor
+    canonical: Actor
+    zh: 参与者
+    category: entity
+    definition: "人类监督者、Agent、工程工具或外部服务"
+    hld_ref: "§4.1, §17.3"
+  - id: entity.view
+    canonical: View
+    zh: 视图
+    category: entity
+    definition: "对统一工程模型的一种可视化投影（非权威数据源）"
+    hld_ref: "§4.1, §15.1"
+  - id: entity.revision
+    canonical: Revision
+    zh: 版本
+    category: entity
+    definition: "对象或设计基线的不可变版本"
+    hld_ref: "§4.1, §14.1"
+  - id: entity.integration_intent
+    canonical: IntegrationIntent
+    zh: 集成意图
+    category: entity
+    definition: "跨 Git 引用更新与 SQLite 提交的持久化集成事务记录"
+    hld_ref: "§12.6"
+  - id: entity.constraint_proposal
+    canonical: ConstraintProposal
+    zh: 约束演进提案
+    category: entity
+    definition: "由重复失败模式提炼的候选规则提案，须人工审批后方可生效"
+    hld_ref: "§11.4"
+  - id: entity.handoff_bundle
+    canonical: HandoffBundle
+    zh: 交接包
+    category: entity
+    definition: "租约重派时由前序运行封装的只读上下文包（补丁、报告、进度摘要）"
+    hld_ref: "§12.5"
+
+  # --- Object Tiers ---
+  - id: tier.managed
+    canonical: Managed Object
+    zh: 受管对象
+    category: object_tier
+    definition: "具备稳定工程身份、治理策略与多维状态生命周期的核心对象"
+    hld_ref: "§4.1.1"
+  - id: tier.observed
+    canonical: Observed Object
+    zh: 观测对象
+    category: object_tier
+    definition: "从源码或构建产物中提取、可随快照重建的实现索引对象"
+    hld_ref: "§4.1.1"
+  - id: tier.analysis
+    canonical: Analysis Object
+    zh: 分析对象
+    category: object_tier
+    definition: "针对特定快照按需计算的细粒度 AST/CFG/DFG/SSA 分析产物"
+    hld_ref: "§4.1.1, §5.1"
+
+  # --- Triple Identities ---
+  - id: identity.design_id
+    canonical: design_id
+    zh: 永久工程身份
+    category: identity
+    definition: "ADH 内核中受管对象的稳定主键，不随源码重命名或文件移动而改变"
+    hld_ref: "§4.1.1"
+  - id: identity.symbol_identity
+    canonical: symbol_identity
+    zh: 工具链符号身份
+    category: identity
+    definition: "编译器或分析器提供的符号定位符（如 Clang USR / SCIP），重命名或改签名时可变化"
+    hld_ref: "§4.1.1, §7.3"
+  - id: identity.snapshot_identity
+    canonical: snapshot_identity
+    zh: 不可变快照身份
+    category: identity
+    definition: "分析与验证所针对的确定性输入快照标识（如 Git Tree OID 或 Bundle 哈希）"
+    hld_ref: "§4.1.1, §7.4"
+
+  # --- Versioning & Fencing ---
+  - id: ver.spec_revision
+    canonical: spec_revision
+    zh: 设计定义版本
+    category: versioning
+    definition: "仅当 Node.spec 发生语义变更时递增，避免状态更新污染设计基线"
+    hld_ref: "§4.2, §18.3"
+  - id: ver.state_version
+    canonical: state_version
+    zh: 状态并发版本
+    category: versioning
+    definition: "随 Node.status 迁移单调递增的乐观锁版本号"
+    hld_ref: "§4.2, §8.4, §18.3"
+  - id: ver.baseline_ref
+    canonical: baseline_ref
+    zh: 基线引用
+    category: versioning
+    definition: "权威状态所属的目标分支或基线作用域（隔离多分支脑裂）"
+    hld_ref: "§4.2, §8.4"
+  - id: ver.lease_epoch
+    canonical: lease_epoch
+    zh: 租约围栏令牌
+    category: versioning
+    definition: "跨重启持久化且单调递增的执行租约围栏代数（Fencing Token）"
+    hld_ref: "§9.3, §12.5"
+  - id: ver.analysis_generation
+    canonical: analysis_generation
+    zh: 分析代数围栏
+    category: versioning
+    definition: "工作区观测分析的单调递增代数，防止慢速旧分析覆盖新观测状态"
+    hld_ref: "§7.4"
+  - id: ver.hop_count
+    canonical: hop_count
+    zh: 因果跳数
+    category: versioning
+    definition: "同一 correlation_id 下事件因果链的自动触发跳数，用于循环熔断"
+    hld_ref: "§9.3, §10.4"
+  - id: ver.input_closure_hash
+    canonical: input_closure_hash
+    zh: 有效输入闭包哈希
+    category: versioning
+    definition: "按验证器 Input Closure Profile 计算的确定性输入指纹"
+    hld_ref: "§13.2"
+
+  # --- Control Plane & Verification Concepts ---
+  - id: cp.design_ir
+    canonical: Design IR
+    zh: 软件设计中间表示
+    category: control_plane
+    definition: "统一的结构化软件设计模型，可派生投影视图、任务图与一致性检查"
+    hld_ref: "§6.1"
+  - id: cp.observation_ir
+    canonical: Observation IR
+    zh: 统一观测模型
+    category: control_plane
+    definition: "承载五维正交观测元数据（分析方法、模态、可靠性、完整性、来源）的统一产出"
+    hld_ref: "§7.2"
+  - id: cp.reconciler
+    canonical: Reconciliation Engine
+    zh: 协调引擎
+    category: control_plane
+    definition: "基于不可变快照持续比较期望设计、观测实现与有效证据的幂等协调器"
+    hld_ref: "§3.1, §3.3"
+  - id: verif.quality_gate
+    canonical: QualityGate
+    zh: 质量门禁
+    category: verification
+    definition: "依据策略与有效证据判定节点或集成候选是否放行的裁判规则"
+    hld_ref: "§13.3"
+  - id: verif.failure_triage
+    canonical: Failure Triage
+    zh: 失败归因仲裁
+    category: verification
+    definition: "将门禁失败精确分流并在全局返工预算内保证有限步终止的仲裁机制"
+    hld_ref: "§11.4"
+  - id: verif.debt
+    canonical: Verification Debt
+    zh: 验证债务
+    category: verification
+    definition: "由失效证据与门禁积压实时派生的可视化可信度指标"
+    hld_ref: "§13.5"
+  - id: verif.oracle
+    canonical: Test Oracle
+    zh: 测试预言机
+    category: verification
+    definition: "独立于被测实现错误逻辑的验收判定基准"
+    hld_ref: "§11.2"
+  - id: gov.dcr
+    canonical: DesignChangeRequest
+    zh: 设计变更请求
+    category: governance
+    definition: "请求修改受控设计基线的结构化变更提案"
+    hld_ref: "§14.2"
+
+enums:
+  governance_coverage:
+    - required_upfront
+    - optional
+    - observed_post_hoc
+  change_authority:
+    - human_approval
+    - planner_approval
+    - executor_self_amend
+  analysis_method:
+    - syntactic
+    - static_semantic
+    - dynamic
+    - inferred
+  relation_modality:
+    - must
+    - may
+    - unknown
+  completeness:
+    - complete
+    - partial
+  mapping_verdict:
+    - MATCHED
+    - CANDIDATE_REMAP
+    - MISMATCHED
+    - MISSING
+    - UNKNOWN
+  dependency_milestone:
+    - CONTRACT_APPROVED
+    - INTERFACE_AVAILABLE
+    - LINKABLE_AVAILABLE
+    - BEHAVIOR_VERIFIED
+  agent_access_mode:
+    - Observer
+    - Cooperative
+    - Managed
+  evidence_validity:
+    - VALID
+    - STALE
+    - UNKNOWN
+  evidence_result:
+    - passed
+    - failed
+    - inconclusive
+  revalidation_scheduling:
+    - Deferred
+    - Queued
+    - Running
+    - Completed
+  triage_classification:
+    - implementation_defect
+    - test_defect
+    - spec_ambiguity
+    - spec_defect
+    - integration_conflict
+    - environment_failure
+    - infrastructure_failure
+    - flaky_test
+    - unknown
+  integration_execution_status:
+    - pending
+    - applied
+    - failed
+    - unknown
+  integration_branch_membership:
+    - exact_head
+    - contained
+    - absent
+    - unknown
+
+deprecated_aliases:
+  effective_input_hash:
+    replacement: input_closure_hash
+    reason: "已按验证器特定输入闭包重命名"
+  governance_tier:
+    replacement: "governance.coverage + governance.change_authority"
+    reason: "已拆分为三维正交设计治理模型"
+  interface_materialized:
+    replacement: "INTERFACE_AVAILABLE / LINKABLE_AVAILABLE"
+    reason: "已细化为四级产物依赖里程碑"
+  OBSERVED_INTERNAL:
+    replacement: "observed_post_hoc / OBSERVED_POST_HOC"
+    reason: "统一归入三维治理覆盖率与一致性状态"
+  interface_ready:
+    replacement: INTERFACE_AVAILABLE
+    reason: "避免仅凭状态位误判跨工作区产物可用"
+  design_revision:
+    replacement: "design_spec_revision / spec_revision"
+    reason: "与乐观锁 state_version 严格分离"
+
+code_bindings:
+  - file: spikes/s01_design_ir/ir_linter.py
+    symbol: Coverage
+    kind: literal
+    enum: governance_coverage
+  - file: spikes/s01_design_ir/ir_linter.py
+    symbol: ChangeAuthority
+    kind: literal
+    enum: change_authority
+  - file: spikes/s09_verification_triage/gate_triage.py
+    symbol: VALIDITY
+    kind: set
+    enum: evidence_validity
+  - file: spikes/s09_verification_triage/gate_triage.py
+    symbol: RESULT
+    kind: set
+    enum: evidence_result
+  - file: spikes/s09_verification_triage/gate_triage.py
+    symbol: ROUTES
+    kind: dict_keys
+    enum: triage_classification

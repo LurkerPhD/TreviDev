@@ -1,0 +1,137 @@
+{
+  "source": "docs/glossary.yaml",
+  "source_hash": "sha256:d6053da538754cf3",
+  "hld_version": "0.2",
+  "enums": {
+    "governance_coverage": [
+      "required_upfront",
+      "optional",
+      "observed_post_hoc"
+    ],
+    "change_authority": [
+      "human_approval",
+      "planner_approval",
+      "executor_self_amend"
+    ],
+    "analysis_method": [
+      "syntactic",
+      "static_semantic",
+      "dynamic",
+      "inferred"
+    ],
+    "relation_modality": [
+      "must",
+      "may",
+      "unknown"
+    ],
+    "completeness": [
+      "complete",
+      "partial"
+    ],
+    "mapping_verdict": [
+      "MATCHED",
+      "CANDIDATE_REMAP",
+      "MISMATCHED",
+      "MISSING",
+      "UNKNOWN"
+    ],
+    "dependency_milestone": [
+      "CONTRACT_APPROVED",
+      "INTERFACE_AVAILABLE",
+      "LINKABLE_AVAILABLE",
+      "BEHAVIOR_VERIFIED"
+    ],
+    "agent_access_mode": [
+      "Observer",
+      "Cooperative",
+      "Managed"
+    ],
+    "evidence_validity": [
+      "VALID",
+      "STALE",
+      "UNKNOWN"
+    ],
+    "evidence_result": [
+      "passed",
+      "failed",
+      "inconclusive"
+    ],
+    "revalidation_scheduling": [
+      "Deferred",
+      "Queued",
+      "Running",
+      "Completed"
+    ],
+    "triage_classification": [
+      "implementation_defect",
+      "test_defect",
+      "spec_ambiguity",
+      "spec_defect",
+      "integration_conflict",
+      "environment_failure",
+      "infrastructure_failure",
+      "flaky_test",
+      "unknown"
+    ],
+    "integration_execution_status": [
+      "pending",
+      "applied",
+      "failed",
+      "unknown"
+    ],
+    "integration_branch_membership": [
+      "exact_head",
+      "contained",
+      "absent",
+      "unknown"
+    ]
+  },
+  "canonical_terms": [
+    "Project",
+    "Node",
+    "Relation",
+    "Task",
+    "TaskRun",
+    "Artifact",
+    "Evidence",
+    "Event",
+    "Command",
+    "Policy",
+    "Workflow",
+    "Actor",
+    "View",
+    "Revision",
+    "IntegrationIntent",
+    "ConstraintProposal",
+    "HandoffBundle",
+    "Managed Object",
+    "Observed Object",
+    "Analysis Object",
+    "design_id",
+    "symbol_identity",
+    "snapshot_identity",
+    "spec_revision",
+    "state_version",
+    "baseline_ref",
+    "lease_epoch",
+    "analysis_generation",
+    "hop_count",
+    "input_closure_hash",
+    "Design IR",
+    "Observation IR",
+    "Reconciliation Engine",
+    "QualityGate",
+    "Failure Triage",
+    "Verification Debt",
+    "Test Oracle",
+    "DesignChangeRequest"
+  ],
+  "deprecated_aliases": {
+    "effective_input_hash": "input_closure_hash",
+    "governance_tier": "governance.coverage + governance.change_authority",
+    "interface_materialized": "INTERFACE_AVAILABLE / LINKABLE_AVAILABLE",
+    "OBSERVED_INTERNAL": "observed_post_hoc / OBSERVED_POST_HOC",
+    "interface_ready": "INTERFACE_AVAILABLE",
+    "design_revision": "design_spec_revision / spec_revision"
+  }
+}
