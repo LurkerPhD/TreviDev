@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:8dde99711604cfd4 | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:0b149b8457f3b519 | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v0.2 · **Source Hash**：`sha256:8dde99711604cfd4`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v1.0 · **Source Hash**：`sha256:0b149b8457f3b519`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）

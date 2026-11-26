@@ -1,7 +1,7 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:8dde99711604cfd4",
-  "hld_version": "0.2",
+  "source_hash": "sha256:0b149b8457f3b519",
+  "hld_version": "1.0",
   "enums": {
     "governance_coverage": [
       "required_upfront",

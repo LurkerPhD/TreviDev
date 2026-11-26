@@ -2,11 +2,11 @@
 
 ## 面向人类监督的智能体软件开发控制框架
 
-**总体架构与技术规范 v0.2（HLD Baseline Candidate · 候选架构基线）**  
-**文档状态：HLD Baseline Candidate（经三轮架构可达性同行评审收敛，待进入 Architecture Spike 原型验证）**  
+**总体架构与技术规范 v1.0（HLD Frozen Baseline · 正式冻结架构基线）**  
+**文档状态：Frozen Baseline v1.0（已完成三轮同行评审与 Stage 0 `S01`–`S10` 技术可行性验证，核心架构不变量冻结，进入分阶段详细设计 LLD）**  
 **日期：2026-11-26**
 
-> 本文在原始总体架构设计（v0.1）基础上，完整吸收了三轮同行架构评审共识。文档严格区分三类工程命题：**架构不变量（Architectural Invariants）**、**软件领域默认策略（Domain Default Policies）**与**待原型基准验证的候选工程实现（Candidate Implementations）**。ADH 为暂定名称；文中的具体技术选型、DSL 语法与参数阈值尚未经过源码级实验验证，下一阶段应通过 Architecture Spike 验证工程落地成本后再正式冻结基线。
+> 本文在 v0.1–v0.2 候选基线基础上，完成了三轮架构可达性评审与 Stage 0 十项原型验证（`S01`–`S10`，实测报告见 [docs/spikes/](../spikes/wave3-s05-s06-s07.md)），现正式冻结为 **HLD v1.0**。文档严格区分三类工程命题：**架构不变量（Architectural Invariants）**、**软件领域默认策略（Domain Default Policies）**与**可替换候选工程实现（Candidate Implementations）**。ADH 为暂定名称；后续各 Phase 须先完成本阶段的详细设计（LLD）并经评审后，再进入生产代码实现。
 
 ## 目录
 
@@ -657,7 +657,7 @@ ADH 的核心价值之一正是执行级设计与面向人类的细粒度开发�
 - **核心内部算法或关键私有方法**：`required_upfront` + `planner_approval` 或 `executor_self_amend`（预先建模并纳入类图与 Checklist 供人类监督，同时允许 Executor 在不破坏外部契约的前提下自主调整签名并自动留痕备案，零人工审批阻塞）。
 - **普通局部辅助函数**：`observed_post_hoc` + `executor_self_amend`（无需前置录入，事后扫描自动归档并仅做架构禁令检查）。
 
-**默认治理倾向：** 为控制设计录入与审查成本，默认策略应积极将私有方法、平凡访问器与文件内辅助函数划入 `observed_post_hoc`（Wave 1 样例中仅 3/33 个节点如此，节省有限），仅为公开契约及关键算法保留 `required_upfront`。
+**默认治理倾向（v1.0 冻结策略 · 契约从严、内部从宽）：** 结合 Wave 1 S01 实测（全量函数前置建模时 YAML 字节体量接近源码 1:1），软件领域默认采用“契约从严、内部从宽”策略——默认仅对模块边界、类与核心公开契约要求 `required_upfront` 前置建模；普通方法、私有辅助函数与文件内局部函数默认采用 `observed_post_hoc`，编码后由静态分析自动发现并挂载，仅校验不违反架构禁令。特定关键内部算法仍可按需显式提升为 `required_upfront`。
 
 # 7. 正向与逆向开发机制
 
@@ -2456,7 +2456,7 @@ nodes:
 
 # 24. 核心架构决策（ADR）
 
-以下决策构成 HLD Baseline Candidate 的核心 Architecture Decision Records（当前状态均为候选基线 / Baseline Candidate，待经过 Stage 0 原型验证后正式冻结）：
+以下决策构成 HLD v1.0 正式冻结架构基线的核心 Architecture Decision Records（状态均为 **Accepted / Frozen (HLD v1.0)**）：
 
 | ADR | 决策 |
 |---|---|
@@ -2555,11 +2555,11 @@ $$
 
 # 27. 后续子规范与 Dogfooding
 
-## 27.1 待制定的详细设计规范
+## 27.1 分阶段详细设计规范（Phased LLD）
 
-本文件属于总体架构设计（HLD），已经覆盖系统边界、模块职责、核心元模型、主要协议、执行机制和开发路线，但还没有达到每个模块都可以直接交给 Executor 实现的 LLD 颗粒度。
+本文件属于总体架构设计（HLD v1.0），已经覆盖系统边界、模块职责、核心元模型、主要协议、执行机制和开发路线，但还没有达到每个模块都可以直接交给 Executor 实现的 LLD 颗粒度。
 
-下一层需要继续制定：
+**先详细设计、后编写生产代码（分阶段 LLD 原则）：** 每个实施阶段（Phase）启动生产代码编写前，必须先产出一份面向该阶段范围的详细设计（LLD，含精确数据结构/DDL、状态迁移表、API 契约与测试验收标准）并经评审确认；但**严禁在未写任何代码前一次性瀑布式写完覆盖 Phase 1–Phase 6 的全部 14 份子规范**，而应随着阶段推进渐进落地以下规范目录：
 
 | 子规范 | 内容 |
 |---|---|
@@ -2601,4 +2601,4 @@ flowchart TD
 
 ---
 
-**文档结束 · ADH 总体架构与技术规范 v0.2（HLD Baseline Candidate）**
+**文档结束 · ADH 总体架构与技术规范 v1.0（HLD Frozen Baseline）**

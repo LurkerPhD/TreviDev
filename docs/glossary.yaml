@@ -1,5 +1,5 @@
 schema_version: "1.0"
-hld_version: "0.2"
+hld_version: "1.0"
 
 terms:
   # --- Core Entities ---
