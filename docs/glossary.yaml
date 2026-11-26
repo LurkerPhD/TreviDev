@@ -351,3 +351,19 @@ code_bindings:
     symbol: ROUTES
     kind: dict_keys
     enum: triage_classification
+  - file: spikes/s05_parallel_integration/integration.py
+    symbol: MILESTONES
+    kind: set
+    enum: dependency_milestone
+  - file: spikes/s06_evidence_invalidation/invalidation.py
+    symbol: REVALIDATION_STATES
+    kind: set
+    enum: revalidation_scheduling
+  - file: spikes/s07_crash_recovery/recovery.py
+    symbol: EXECUTION_STATUS
+    kind: set
+    enum: integration_execution_status
+  - file: spikes/s07_crash_recovery/recovery.py
+    symbol: BRANCH_MEMBERSHIP
+    kind: set
+    enum: integration_branch_membership

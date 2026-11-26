@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:d6053da538754cf3 | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:8dde99711604cfd4 | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v0.2 · **Source Hash**：`sha256:d6053da538754cf3`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v0.2 · **Source Hash**：`sha256:8dde99711604cfd4`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
@@ -58,14 +58,14 @@
 | `relation_modality` | `must`, `may`, `unknown` | — |
 | `completeness` | `complete`, `partial` | — |
 | `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN` | — |
-| `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | — |
+| `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | `spikes/s05_parallel_integration/integration.py:MILESTONES` |
 | `agent_access_mode` | `Observer`, `Cooperative`, `Managed` | — |
 | `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `spikes/s09_verification_triage/gate_triage.py:VALIDITY` |
 | `evidence_result` | `passed`, `failed`, `inconclusive` | `spikes/s09_verification_triage/gate_triage.py:RESULT` |
-| `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | — |
+| `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | `spikes/s06_evidence_invalidation/invalidation.py:REVALIDATION_STATES` |
 | `triage_classification` | `implementation_defect`, `test_defect`, `spec_ambiguity`, `spec_defect`, `integration_conflict`, `environment_failure`, `infrastructure_failure`, `flaky_test`, `unknown` | `spikes/s09_verification_triage/gate_triage.py:ROUTES` |
-| `integration_execution_status` | `pending`, `applied`, `failed`, `unknown` | — |
-| `integration_branch_membership` | `exact_head`, `contained`, `absent`, `unknown` | — |
+| `integration_execution_status` | `pending`, `applied`, `failed`, `unknown` | `spikes/s07_crash_recovery/recovery.py:EXECUTION_STATUS` |
+| `integration_branch_membership` | `exact_head`, `contained`, `absent`, `unknown` | `spikes/s07_crash_recovery/recovery.py:BRANCH_MEMBERSHIP` |
 
 ## 三、已废弃 / 禁用别名（Deprecated Aliases）
 

@@ -1,6 +1,6 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:d6053da538754cf3",
+  "source_hash": "sha256:8dde99711604cfd4",
   "hld_version": "0.2",
   "enums": {
     "governance_coverage": [

@@ -15,9 +15,11 @@ from glossary_sync import check_all, generate  # noqa: E402
 
 def _clone_minimal(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
-    for rel in ("AGENTS.md", "docs/architecture/hld.md", "docs/glossary.yaml", "docs/glossary.md",
-                "schemas/vocabulary.json", "spikes/s01_design_ir/ir_linter.py",
-                "spikes/s09_verification_triage/gate_triage.py"):
+    gdata = yaml.safe_load((REPO_ROOT / "docs" / "glossary.yaml").read_text(encoding="utf-8"))
+    bound_files = {b["file"] for b in gdata.get("code_bindings", [])}
+    rels = {"AGENTS.md", "docs/architecture/hld.md", "docs/glossary.yaml",
+            "docs/glossary.md", "schemas/vocabulary.json"} | bound_files
+    for rel in sorted(rels):
         src = REPO_ROOT / rel
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)

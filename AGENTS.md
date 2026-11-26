@@ -22,7 +22,8 @@ python3 -m pytest -q tools/test_glossary_sync.py \
   spikes/s01_design_ir/test_s01.py spikes/s04_symbol_mapping/test_s04.py \
   spikes/s08_snapshot_reconciler/test_s08.py spikes/s10_minimal_kernel/test_s10.py \
   spikes/s02_agent_protocol/test_s02.py spikes/s09_verification_triage/test_s09.py \
-  spikes/s03_supervision_view/test_s03.py
+  spikes/s03_supervision_view/test_s03.py spikes/s05_parallel_integration/test_s05.py \
+  spikes/s06_evidence_invalidation/test_s06.py spikes/s07_crash_recovery/test_s07.py
 ```
 
 ## Engineering & Git Hygiene
