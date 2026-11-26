@@ -1,0 +1,18 @@
+{
+  "agent": "claude -p",
+  "timeout_s": 60,
+  "returncode": 0,
+  "latency_s": 5.1,
+  "stderr_head": "[claude-code:unrecognized_model] {\"model\":\"pera/deepseek-v4-flash\",\"query_source\":\"sdk\"}\n",
+  "raw_stdout_head": "{\"progress\": [\"Adding the requested comment above ControlFlowBuilder::declareLabel without changing the function body\"], \"patch\": {\"path\": \"cpp/src/cfg_builder.cpp\", \"old\": \"void ControlFlowBuilder::declareLabel(const std::string& name) { declared_.push_back(name); }\", \"new\": \"// labels must be declared before buildBlocks()\\nvoid ControlFlowBuilder::declareLabel(const std::string& name) { declared_.push_back(name); }\"}}\n",
+  "new_text_head": "// labels must be declared before buildBlocks()\nvoid ControlFlowBuilder::declareLabel(const std::string& name) { declared_.push_back(name); }",
+  "outcome": "checked",
+  "checks": {
+    "json_valid": true,
+    "keys_present": true,
+    "path_in_scope": true,
+    "old_unique": true,
+    "compiles_after_patch": true
+  },
+  "fully_compliant": true
+}

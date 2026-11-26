@@ -1,0 +1,390 @@
+{
+  "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+  "previous_snapshot_id": "2347ddf21feddc0e9d207f186ea086ffe66b08b9",
+  "design_spec_revision": 2,
+  "lowering_closure": {
+    "previous": "sha256:6a6d586ec3f6af5f",
+    "current": "sha256:7e149d47e8e95223"
+  },
+  "nodes": [
+    {
+      "id": "cfg.build_edges",
+      "name": "buildEdges",
+      "type": "software.method",
+      "parent": "cfg.builder",
+      "status": "MISMATCHED",
+      "dimensions": {
+        "implementation": "done",
+        "consistency": "mismatched",
+        "test": "n/a"
+      },
+      "evidence": [
+        {
+          "evidence_id": "ev-009",
+          "subject_id": "cfg.build_edges",
+          "evidence_type": "interface_conformance",
+          "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+          "design_spec_revision": 2,
+          "input_closure_hash": "sha256:23dbf63cda8d6a39",
+          "validity": "VALID",
+          "result": "failed",
+          "verifier": "adh-clang-mapper",
+          "diagnostic": {
+            "node": "cfg.build_edges",
+            "verdict": "MISMATCHED",
+            "expected_signature": "void (mini::ControlFlowGraph &)",
+            "observed_signatures": [
+              "void (mini::ControlFlowGraph &, bool)"
+            ],
+            "design_spec_revision": 2,
+            "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+            "next_steps": [
+              "restore_implementation",
+              "propose_design_change"
+            ],
+            "message": "mini::ControlFlowBuilder::buildEdges: expected 'void (mini::ControlFlowGraph &)', observed ['void (mini::ControlFlowGraph &, bool)']"
+          }
+        }
+      ],
+      "diagnostic": {
+        "node": "cfg.build_edges",
+        "verdict": "MISMATCHED",
+        "expected_signature": "void (mini::ControlFlowGraph &)",
+        "observed_signatures": [
+          "void (mini::ControlFlowGraph &, bool)"
+        ],
+        "design_spec_revision": 2,
+        "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+        "next_steps": [
+          "restore_implementation",
+          "propose_design_change"
+        ],
+        "message": "mini::ControlFlowBuilder::buildEdges: expected 'void (mini::ControlFlowGraph &)', observed ['void (mini::ControlFlowGraph &, bool)']"
+      },
+      "decision_options": [
+        "restore_implementation",
+        "propose_design_change"
+      ],
+      "blocks_verified": true
+    },
+    {
+      "id": "lowering.lower_conditional",
+      "name": "lowerConditional",
+      "type": "software.method",
+      "parent": "lowering.branch_lowering",
+      "status": "STALE",
+      "dimensions": {
+        "implementation": "done",
+        "consistency": "matched",
+        "test": "stale"
+      },
+      "evidence": [
+        {
+          "evidence_id": "ev-007",
+          "subject_id": "lowering.lower_conditional",
+          "evidence_type": "interface_conformance",
+          "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+          "design_spec_revision": 2,
+          "input_closure_hash": "sha256:23dbf63cda8d6a39",
+          "validity": "VALID",
+          "result": "passed",
+          "verifier": "adh-clang-mapper",
+          "diagnostic": null
+        },
+        {
+          "evidence_id": "ev-S0-unit",
+          "subject_id": "lowering.lower_conditional",
+          "evidence_type": "unit_test",
+          "snapshot_id": "2347ddf21feddc0e9d207f186ea086ffe66b08b9",
+          "design_spec_revision": 2,
+          "input_closure_hash": "sha256:6a6d586ec3f6af5f",
+          "validity": "STALE",
+          "result": "passed",
+          "verifier": "protected-acceptance:accept_lowering",
+          "diagnostic": null
+        }
+      ],
+      "diagnostic": null,
+      "decision_options": [
+        "rerun_stale_check"
+      ],
+      "blocks_verified": true
+    },
+    {
+      "id": "core.cfg.add_edge",
+      "name": "addEdge",
+      "type": "software.method",
+      "parent": "core.cfg",
+      "status": "VERIFIED",
+      "dimensions": {
+        "implementation": "done",
+        "consistency": "matched",
+        "test": "n/a"
+      },
+      "evidence": [
+        {
+          "evidence_id": "ev-005",
+          "subject_id": "core.cfg.add_edge",
+          "evidence_type": "interface_conformance",
+          "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+          "design_spec_revision": 2,
+          "input_closure_hash": "sha256:23dbf63cda8d6a39",
+          "validity": "VALID",
+          "result": "passed",
+          "verifier": "adh-clang-mapper",
+          "diagnostic": null
+        }
+      ],
+      "diagnostic": null,
+      "decision_options": [],
+      "blocks_verified": false
+    },
+    {
+      "id": "fortran.cfg_kernel",
+      "name": "cfg_kernel",
+      "type": "software.module",
+      "parent": "mini.fortran",
+      "status": "UNKNOWN",
+      "dimensions": {
+        "implementation": "done",
+        "consistency": "unknown",
+        "test": "n/a"
+      },
+      "evidence": [
+        {
+          "evidence_id": "ev-012",
+          "subject_id": "fortran.cfg_kernel",
+          "evidence_type": "interface_conformance",
+          "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+          "design_spec_revision": 2,
+          "input_closure_hash": "sha256:6042c1176aadb333",
+          "validity": "UNKNOWN",
+          "result": "inconclusive",
+          "verifier": "adh-gfortran-mapper",
+          "diagnostic": {
+            "node": "fortran.cfg_kernel",
+            "design_spec_revision": 2,
+            "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+            "missing_prerequisites": [
+              "branch_types"
+            ],
+            "next_steps": [
+              "supply_build_prerequisite"
+            ],
+            "message": "cannot analyse: missing module file(s) branch_types.mod; compile the providing source first"
+          }
+        }
+      ],
+      "diagnostic": {
+        "node": "fortran.cfg_kernel",
+        "design_spec_revision": 2,
+        "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
+        "missing_prerequisites": [
+          "branch_types"
+        ],
+        "next_steps": [
+          "supply_build_prerequisite"
+        ],
+        "message": "cannot analyse: missing module file(s) branch_types.mod; compile the providing source first"
+      },
+      "decision_options": [
+        "supply_build_prerequisite"
+      ],
+      "blocks_verified": true
+    }
+  ],
+  "verification_debt": {
+    "stale": 1,
+    "blocking_gates": 3,
+    "missing_prerequisites": 1,
+    "pending_constraint_proposals": 1,
+    "verified": 1
+  },
+  "constraint_proposals": [
+    {
+      "proposal_id": "cp-001",
+      "signature": "signature_drift:cfg.build_edges",
+      "root_cause_hint": "executor widens signatures to satisfy callers",
+      "proposed_rule": {
+        "kind": "lint",
+        "text": "detect recurrence of 'signature_drift:cfg.build_edges' before gate evaluation",
+        "scope": "software.method with human_approval authority",
+        "false_positive_risk": "unassessed"
+      },
+      "evidence": [
+        "implementation_defect",
+        "implementation_defect"
+      ],
+      "status": "pending_human_approval"
+    }
+  ],
+  "ci_events": [
+    [
+      "09:58:01",
+      "build",
+      "clang++ -std=c++20 -Wall -Wextra -Icpp/include basic_block.cpp branch_lowering.cpp cfg.cpp cfg_builder.cpp main.cpp -> exit 0, 0 diagnostics"
+    ],
+    [
+      "09:58:03",
+      "test",
+      "mini_cpp_smoke: exit 0 (mini_compiler smoke OK)"
+    ],
+    [
+      "09:58:04",
+      "snapshot",
+      "current snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524 lowering_input_closure=sha256:7e149d47e8e95223"
+    ],
+    [
+      "09:58:05",
+      "adh-check",
+      "FAIL interface_conformance cfg.build_edges: mini::ControlFlowBuilder::buildEdges: expected 'void (mini::ControlFlowGraph &)', observed ['void (mini::ControlFlowGraph &, bool)'] (design_spec_revision=2 snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524)"
+    ],
+    [
+      "09:58:06",
+      "adh-check",
+      "PASS interface_conformance lowering.lower_conditional (snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524)"
+    ],
+    [
+      "09:58:06",
+      "adh-check",
+      "PASS interface_conformance core.cfg.add_edge (snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524)"
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      "gfortran -fsyntax-only fortran/src/cfg_kernel.f90"
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      "fortran/src/cfg_kernel.f90:2:7:"
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      ""
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      "    2 |   use branch_types"
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      "      |       1"
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      "Fatal Error: Cannot open module file 'branch_types.mod' for reading at (1): No such file or directory"
+    ],
+    [
+      "09:58:07",
+      "fortran",
+      "compilation terminated."
+    ],
+    [
+      "08:12:44",
+      "test",
+      "protected acceptance lower_conditional: PASSED snapshot=2347ddf21feddc0e9d207f186ea086ffe66b08b9 lowering_input_closure=sha256:6a6d586ec3f6af5f"
+    ],
+    [
+      "08:30:10",
+      "adh-check",
+      "FAIL interface_conformance cfg.build_edges: signature_drift:cfg.build_edges (earlier run, same task)"
+    ],
+    [
+      "08:51:32",
+      "adh-check",
+      "FAIL interface_conformance cfg.build_edges: signature_drift:cfg.build_edges (earlier run, same task)"
+    ]
+  ],
+  "relations": [
+    {
+      "source": "mini.builder",
+      "target": "mini.core",
+      "type": "depends_on"
+    },
+    {
+      "source": "mini.lowering",
+      "target": "mini.core",
+      "type": "depends_on"
+    },
+    {
+      "source": "fortran.cfg_kernel",
+      "target": "fortran.branch_types",
+      "type": "depends_on"
+    }
+  ],
+  "hierarchy": {
+    "mini": null,
+    "mini.core": "mini",
+    "mini.builder": "mini",
+    "mini.lowering": "mini",
+    "mini.fortran": "mini",
+    "core.branch_kind": "mini.core",
+    "core.label_ref": "mini.core",
+    "core.basic_block": "mini.core",
+    "core.basic_block.add_successor": "core.basic_block",
+    "core.basic_block.normalize_successors": "core.basic_block",
+    "core.cfg": "mini.core",
+    "core.cfg.create_block": "core.cfg",
+    "core.cfg.find_block_by_id": "core.cfg",
+    "core.cfg.find_block_by_label": "core.cfg",
+    "core.cfg.add_edge": "core.cfg",
+    "core.cfg.for_each_block": "core.cfg",
+    "cfg.builder": "mini.builder",
+    "cfg.build_blocks": "cfg.builder",
+    "cfg.resolve_targets": "cfg.builder",
+    "cfg.build_edges": "cfg.builder",
+    "cfg.resolve_by_raw_id": "cfg.builder",
+    "cfg.resolve_by_label": "cfg.builder",
+    "cfg.validate_edge": "cfg.builder",
+    "lowering.branch_lowering": "mini.lowering",
+    "lowering.lower_conditional": "lowering.branch_lowering",
+    "lowering.lower_unconditional": "lowering.branch_lowering",
+    "lowering.emit_jump": "lowering.branch_lowering",
+    "test.smoke": "mini",
+    "fortran.branch_types": "mini.fortran",
+    "fortran.describe_branch": "fortran.branch_types",
+    "fortran.cfg_kernel": "mini.fortran",
+    "fortran.count_edges": "fortran.cfg_kernel",
+    "fortran.validate_cfg": "fortran.cfg_kernel"
+  },
+  "names": {
+    "mini": "mini_compiler",
+    "mini.core": "core",
+    "mini.builder": "builder",
+    "mini.lowering": "lowering",
+    "mini.fortran": "fortran_kernel",
+    "core.branch_kind": "BranchKind",
+    "core.label_ref": "LabelRef",
+    "core.basic_block": "BasicBlock",
+    "core.basic_block.add_successor": "addSuccessor",
+    "core.basic_block.normalize_successors": "normalizeSuccessors",
+    "core.cfg": "ControlFlowGraph",
+    "core.cfg.create_block": "createBlock",
+    "core.cfg.find_block_by_id": "findBlock",
+    "core.cfg.find_block_by_label": "findBlock",
+    "core.cfg.add_edge": "addEdge",
+    "core.cfg.for_each_block": "forEachBlock",
+    "cfg.builder": "ControlFlowBuilder",
+    "cfg.build_blocks": "buildBlocks",
+    "cfg.resolve_targets": "resolveTargets",
+    "cfg.build_edges": "buildEdges",
+    "cfg.resolve_by_raw_id": "resolve",
+    "cfg.resolve_by_label": "resolve",
+    "cfg.validate_edge": "validateEdge",
+    "lowering.branch_lowering": "BranchLowering",
+    "lowering.lower_conditional": "lowerConditional",
+    "lowering.lower_unconditional": "lowerUnconditional",
+    "lowering.emit_jump": "emitJump",
+    "test.smoke": "smoke_test",
+    "fortran.branch_types": "branch_types",
+    "fortran.describe_branch": "describe_branch",
+    "fortran.cfg_kernel": "cfg_kernel",
+    "fortran.count_edges": "count_edges",
+    "fortran.validate_cfg": "validate_cfg"
+  }
+}
