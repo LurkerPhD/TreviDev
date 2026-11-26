@@ -141,7 +141,7 @@ def _scan_files(root: Path) -> list[Path]:
     candidates: list[Path] = []
     if (root / "AGENTS.md").is_file():
         candidates.append(root / "AGENTS.md")
-    for folder in ("docs/architecture", "docs/spikes"):
+    for folder in ("docs/architecture", "docs/spikes", "docs/specs"):
         d = root / folder
         if d.is_dir():
             candidates.extend(sorted(d.glob("*.md")))
