@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:d0adc5ffe8e329cf | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:4482e941741c6569 | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:d0adc5ffe8e329cf`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:4482e941741c6569`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
@@ -37,6 +37,7 @@
 | `Design IR` | 软件设计中间表示 | `control_plane` | 结构化软件设计中间表示（在 HLD v2.0 中收敛具象为接口级 Contract Graph） | §4.1 |
 | `Observation IR` | 统一观测模型 | `control_plane` | 承载五维正交观测元数据（分析方法、模态、可靠性、完整性、来源）的跨语言统一提取模型 | §6.1 |
 | `Glass-Box Linter` | 玻璃房静态门禁检查器 | `control_plane` | 对受控代码执行受限动态分发、暗飞线封堵、pure/effectful 隔离、复杂度配额及反糊弄校验的静态引擎 | §5 |
+| `Host Guardrail Pack` | 标准宿主静态护栏包 | `control_plane` | 无需预先建立完整 Contract Graph 即可在任意宿主工程开箱即用的分级确定性静态检查规则集（区分 hard_block 与 visual_warning） | §5.3 |
 | `LanguageAdapter` | 多语言观测与门禁适配器 | `control_plane` | 将特定编程语言编译器/分析工具桥接为统一 Observation IR 与玻璃房规则检查的轻量适配协议 | §6.1 |
 | `Body-Invariance Lock` | 函数体可执行语义不变性锁 | `control_plane` | 在自动为存量 Python 补齐类型注解时，强制证明剥离注解与 TYPE_CHECKING 块后可执行 AST 完全等价的安全锁 | §6.4 |
 | `Reconciliation Engine` | 协调引擎 | `control_plane` | 基于不可变快照比对 Contract Graph 与 Observation IR、执行内部边上卷并幂等输出偏离判定的引擎 | §3.2, §7.1 |
@@ -55,6 +56,8 @@
 | `effect_purity` | `pure`, `effectful` | — |
 | `contract_origin` | `human_pinned`, `agent_assumed` | — |
 | `onboarding_tier` | `observed_legacy`, `glass_box_strict` | — |
+| `mutation_lock` | `unlocked`, `contract_pinned`, `append_only`, `frozen` | — |
+| `guardrail_severity` | `hard_block`, `visual_warning` | — |
 | `governance_coverage` | `required_upfront`, `optional`, `observed_post_hoc` | `spikes/s01_design_ir/ir_linter.py:Coverage` |
 | `change_authority` | `human_approval`, `planner_approval`, `executor_self_amend` | `spikes/s01_design_ir/ir_linter.py:ChangeAuthority` |
 | `analysis_method` | `syntactic`, `static_semantic`, `dynamic`, `inferred` | — |

@@ -1,6 +1,6 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:d0adc5ffe8e329cf",
+  "source_hash": "sha256:4482e941741c6569",
   "hld_version": "2.0",
   "enums": {
     "module_role": [
@@ -19,6 +19,16 @@
     "onboarding_tier": [
       "observed_legacy",
       "glass_box_strict"
+    ],
+    "mutation_lock": [
+      "unlocked",
+      "contract_pinned",
+      "append_only",
+      "frozen"
+    ],
+    "guardrail_severity": [
+      "hard_block",
+      "visual_warning"
     ],
     "governance_coverage": [
       "required_upfront",
@@ -120,6 +130,7 @@
     "Design IR",
     "Observation IR",
     "Glass-Box Linter",
+    "Host Guardrail Pack",
     "LanguageAdapter",
     "Body-Invariance Lock",
     "Reconciliation Engine",

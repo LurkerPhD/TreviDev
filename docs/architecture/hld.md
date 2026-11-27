@@ -145,7 +145,7 @@ flowchart LR
 |---|---|---|
 | **`Observer`** | 存量项目只读透视（X-Ray）或人类手改 IDE 期间 | 仅观察 Git 快照与工作区，刷新拓扑图与偏离报告，不阻断编辑与提交 |
 | **`Cooperative`** | 外部 Coding Agent 通过 `adh mcp` 与约束 Prompt 自觉协作 | Agent 在修改前调用 MCP 获取锁定契约与边界禁令，主动提交声明图并拉取偏离诊断；若不挂载宿主钩子，仍存在遗漏终检的可能 |
-| **`Managed`** | 受控 Vibe Coding 默认推荐模式 | 在 `Cooperative` 基础上，将 `adh check` 强制挂载到 Agent 宿主生命周期钩子（如 `Stop` / `PreToolUse`）与 Git `pre-commit` Hook；门禁不通过时直接以非零退出码与结构化诊断打回当前回合，**不依赖模型自觉** |
+| **`Managed`** | 受控 Vibe Coding 默认推荐模式 | 在 `Cooperative` 基础上实行两级钩子执法：**① `PreToolUse` / `PostToolUse` 毫秒级前置微拦截**（0ms 阻断触碰 `frozen` 路径，保存后 10ms 增量拦截违规跨层导入或压制符作弊，避免白烧后续 Token）；**② `Stop` / `git pre-commit` 回合终审门禁**（挂载 `adh check` 执行全量图差分与门禁清算，并将可视化架构报告返还给人类，**不依赖模型自觉**） |
 
 在单机状态管理上，核心数据库继承 Stage 0 验证成立的正交版本与分支隔离机制：
 - 设计语义版本 **`spec_revision`**（仅 `Contract Graph` 发生语义变更时递增）与状态乐观锁版本 **`state_version`** 严格分离；
@@ -190,6 +190,7 @@ flowchart LR
 | **`effect_purity`** | `pure \| effectful` | 声明模块是否允许接触 I/O、文件系统、网络、子进程、环境变量或全局系统状态；`pure` 模块受第 5.2 节静态物理隔离 |
 | **`contract_origin`** | `human_pinned \| agent_assumed` | 区分人类已拍板锁定的红线契约与本轮 Agent 自行脑补的草稿假设 |
 | **`onboarding_tier`** | `observed_legacy \| glass_box_strict` | `observed_legacy` 用于存量历史模块（允许降级观测与局部未知）；`glass_box_strict` 用于新代码与硬化后模块（全量强制执行第 5 章约束） |
+| **`mutation_lock`** | `unlocked \| contract_pinned \| append_only \| frozen` | `unlocked` 允许探索期自由修改；`contract_pinned` **锁壳不锁芯**（锁死公开签名与依赖边界，允许修内部实现）；`append_only` **只增不改**（用于迁移/注册表/公开协议）；`frozen` **字节级全冻结**（禁改一字，适用于已验收核/测试集/无关模块禁区） |
 | **`governance_coverage`** | `required_upfront \| optional \| observed_post_hoc` | 默认政策“契约从严、内部从宽”：模块边界、跨边界 `DataType` 与 `PublicInterface` 默认 `required_upfront`（先声明后施工）；私有辅助函数默认 `observed_post_hoc`（自由拆分、仅对跨模块调用边做上卷监督）；特定过渡符号可按需标为 `optional` |
 | **`change_authority`** | `human_approval \| planner_approval \| executor_self_amend` | 默认联动映射：`human_pinned` 绑定 `human_approval`；`agent_assumed` 绑定 `planner_approval`（允许内环技术纠偏）；`observed_post_hoc` 内部私有辅助绑定 `executor_self_amend` |
 
@@ -223,6 +224,7 @@ modules:
     effect_purity: pure
     onboarding_tier: glass_box_strict
     contract_origin: human_pinned
+    mutation_lock: contract_pinned
     governance_coverage: required_upfront
     change_authority: human_approval
     lane: "Middle-IR"
@@ -234,6 +236,7 @@ modules:
     effect_purity: pure
     onboarding_tier: glass_box_strict
     contract_origin: agent_assumed
+    mutation_lock: unlocked
     governance_coverage: required_upfront
     change_authority: planner_approval
     lane: "Frontend"
@@ -283,6 +286,24 @@ relations:
 | **2. 封死显式与隐式飞线** | 跨层私调内部符号、可变全局状态旁路传参、万能字典暗中传递私有耦合字段 | ① **显式跨层拦截**：严禁绕过目标模块显式导出门面（Python `__all__` / 公开头文件）导入以下划线 `_` 开头的私有符号或私有内部文件；<br/>② **零全局可变状态**：禁止模块级可变变量、`global` 语句与 C++ 非常量静态全局状态；<br/>③ **禁止无 Schema 上帝上下文袋**：跨模块公开接口严禁出现裸 `Any`、`dict[str, Any]`、未受限 `**kwargs`、C++ `std::any` 或 `void*`，所有跨边界载体必须定义为强类型结构。 | 仅允许模块级不可变常量与只读配置快照；极少数序列化边界需显式 `EXEMPTED` 并绑定 Schema 验证器 |
 | **3. `pure` vs `effectful` 副作用物理隔离** | Agent 在纯计算核中偷摸读写文件、读环境变量、拉网络或修改外部时间/随机状态，导致不可预测副作用与测试困难 | 基于静态 `import` 与符号调用传播检查：所有标注 **`effect_purity: pure`** 的模块，**严禁导入或间接依赖任何 I/O 与环境副作用模块**（Python 如 `os.environ`、`pathlib.Path.write_*`、`subprocess`、`socket`、`sqlite3`、`urllib`/`httpx`、`time.time`/`random` 全局源；C++ 如 `<fstream>`、`<filesystem>` 写接口、POSIX socket/exec）。副作用必须收敛到薄薄的 **`effectful`** 外壳层，通过参数向纯核心传入不可变输入数据。 | 仅显式声明为 `effectful` 的适配器、CLI/API 入口与存储外壳允许执行外部副作用 |
 | **4. 复杂度硬配额与反糊弄检查** | Agent 倾向写出上千行单文件巨石（God File）、高扇出上帝类，以及靠 `TODO`/空分支/死代码糊弄交差 | ① **结构物理配额**（阈值可配置）：单文件可执行行数上限（默认 $\le 350$ 行）、单函数圈复杂度上限（默认 $\le 12$）、单模块公开接口数上限与领域扇出依赖数上限（默认 $\le 5$）——触顶直接打回倒逼 Agent 在内环合理拆分子模块；<br/>② **反糊弄扫描（Anti-Slop）**：拦截未绑定明确追踪 ID 的 `TODO` / `FIXME` / `pass` 空实现体 / `raise NotImplementedError`、空 `except ...: pass` / `catch (...) {}` 吞异常块、未使用的函数参数及零入度无出口死函数。 | 框架级骨架生成期若处于占位状态须明确标记，不可通过提交终检门禁 |
+
+## 5.3 开箱即用的标准宿主静态护栏包（`Host Guardrail Pack`）与两级裁决
+
+为了让任意宿主工程在执行 `adh init` 后**无需先写完完整 `Contract Graph` 即可立即获得防失控收益**，ADH 将专门克制 Coding Agent 高频失败模式的通用检查打包为 **`Host Guardrail Pack`**（配置于 `.adh/rules/guardrails.yaml`），并把检查结果直接投影到回合/PR 架构可视化图上。
+
+- **严格克制边界（绝不重造通用工具）**：ADH 不重复实现 `Ruff` / `Clang-Tidy` 已覆盖的代码格式化与常规语法风格规则，也不替代 `Bandit` / `Semgrep` 通用安全扫描（可通过钩子串联调用）；同时**严禁在静态门禁中调用 LLM 做概率性模糊判错**——ADH 只做 100% 确定性的结构边界、修改锁定与反 Agent 作弊检查。
+- **两级裁决分级（`guardrail_severity`）**：严格区分 **`hard_block`**（零误报确定性规则，工具钩子或门禁触发即直接打回）与 **`visual_warning`**（高信噪比启发式预警，编辑期不盲目卡死，但在返还用户的架构视图上醒目标橙警示，收口门禁可按策略升级拦截）。
+
+| 护栏名称 | `guardrail_severity` | 针对的 Agent 典型失控/作弊 | 确定性检查机制 |
+|---|---|---|---|
+| **1. 四档路径与模块修改锁** (`mutation_lock`) | `hard_block` | Agent 改局部需求时手贱“顺手重构”稳定模块，或篡改历史迁移、受保护测试 | 区分 `unlocked \| contract_pinned \| append_only \| frozen`：`PreToolUse` 钩子 0 毫秒阻断写 `frozen` 文件；快照 Git Blob / AST Diff 校验 `append_only` 只增不删改与 `contract_pinned` 锁壳不锁芯 |
+| **2. 敏感能力导入白名单** (`Capability Whitelist`) | `hard_block` | 哪怕不区分全量 `pure`，Agent 也常随手在业务文件里直调 `os.getenv`、数据库或 HTTP 客户端 | 声明系统能力归属白名单（如全仓仅 `src/config/` 准读环境变量、仅 `src/db/` 准引数据库驱动、仅 `src/http/` 准发网络请求）；违规跨界导入直接在图上标红拦截 |
+| **3. 防注释压制符与跳测作弊** (`Anti-Suppression & Test-Skip Guard`) | `hard_block` | 面对严格静态检查或失败测试，Agent 最常偷加 `# type: ignore`、`# noqa`、`// NOLINT` 或 `@pytest.mark.skip` 蒙混过关 | 对候选变更做静态 Diff 扫描：凡未经人类显式审批新增任何 Linter 压制注释、覆盖率豁免或测试跳过标记，一律强制门禁失败 |
+| **4. 依赖清单锁与防“包幻觉”** (`Dependency Manifest Lock`) | `hard_block` | Agent 幻觉不存在的第三方包名（触发供应链 Slopsquatting 风险），或私改依赖文件引入重型外部库 | 默认将 `pyproject.toml` / `requirements.txt` / `CMakeLists.txt` 设为 `frozen` 或人工审批锁；静态校验全部非本地 `import` 必须严格属于标准库或已声明依赖清单 |
+| **5. 变更爆炸半径配额与反静默假兜底** (`Blast-Radius Quota & Fail-Loud`) | `hard_block` | Agent 理解偏题后波及数十个文件，或在业务路径写 `except Exception: return [] / None` 与假兜底分支掩盖失败 | 限制单次变更最大跨模块触碰数与净删行数阈值（超限熔断待审）；核心路径静态禁止宽泛异常捕获后静默返回空值及生产分支混入硬编码 Mock |
+| **6. 幽灵实现与入口不可达孤岛** (`Ghost Implementation Check`) | `visual_warning` | Agent 写了完整类与自测（自测全绿），却忘了把它接线挂载到 `main`/CLI/路由等真实入口 | 从声明的主入口与公开导出运行有向图可达性遍历：新增非测试模块若完全不可达，在架构图上高亮标为悬空孤岛 |
+| **7. 影子轮子与重复结构指纹** (`Duplicate Helper Fingerprint`) | `visual_warning` | 不翻全库，在本地文件重复编写仓库中已有类似签名或数据结构定义（同义分化膨胀） | 对新增函数（词干+参数/返回类型签名）和结构体字段集合计算轻量指纹，与现有 `domain_core` / `infrastructure` 公开符号碰撞时在图旁标注复用建议 |
+| **8. 空心假测试静态体检** (`Hollow-Test & Self-Mock Guard`) | `visual_warning` | 为凑测试通过率写出零 `assert` 测试、恒真弱断言，或用 `mock.patch` 把被测目标核心函数自身替换掉 | AST 扫描测试目录中的新增变更：识别无实质断言测试及针对被测目标模块的自我 Mock，并在对应节点的证据角标给出低可信橙色预警 |
 
 ---
 
@@ -438,9 +459,11 @@ flowchart LR
 
 | 视觉符号 | 对应模型语义 | 人类交互操作 |
 |---|---|---|
-| **🔒 实线锁框** | `human_pinned` 已确认基线模块 | 只读守门；若确实需调整架构，点击发起结构变更 |
+| **🔒 实线锁框** | `human_pinned` / `contract_pinned` 已确认基线模块（锁壳不锁芯） | 只读守门；若确实需调整接口或边界，点击发起结构变更 |
+| **❄️ 冻结锁标** | `frozen`（字节级禁改）或 `append_only`（只增不改）路径/模块锁 | 一键锁定或解冻稳定内核、受保护测试与依赖清单；任何越界写尝试标红拦截 |
 | **✨ 虚线高亮框** | `agent_assumed` 本轮 Agent 自行脑补新增或修订的模块/契约 | **头号审查靶子**：点击 **Pin（锁定为红线）**，或直接框选该模块向 Agent 发出推翻重拆指令 |
-| **❌ 红框 / 红色飞线** | 结构偏离（`MISMATCHED` / `MISSING` / `EXTRA`）、上卷飞线或 `Glass-Box Linter` 违规 | 点击红线直接定位到具体文件行号、违例 AST 片段与建议修复动作；支持一键转化为 `ConstraintProposal` |
+| **❌ 红框 / 红色飞线** | 结构偏离（`MISMATCHED` / `MISSING` / `EXTRA`）、上卷飞线、`hard_block` 护栏违规 | 点击红线直接定位到具体文件行号、违例 AST 片段与建议修复动作；支持一键转化为 `ConstraintProposal` |
+| **🟠 橙框 / 橙色预警角标** | `visual_warning` 启发式护栏告警（如入口不可达幽灵孤岛、影子重复结构、空心测试） | 3 秒扫视确认是否为正常在建代码或 AI 糊弄，可一键忽略或升级为硬阻断规则 |
 | **⚠️ 琥珀色角标** | 静态结构已对齐，但存在关联 `Verification Debt`（`STALE` / `inconclusive` / 未跑受保护测试） | 查看过期传播路径并触发定向门禁重验清算 |
 
 **规模验证要求**：鉴于 `S03` 在 4 节点样例中未能测出视觉显著性，新架构进入真实工程演进后，必须选择 **20+ 模块、跨多轮迭代的真实 Python 代码库** 重新开展 `plain git diff / CI log` vs `adh ui 五规则视图` 的人工效率对照评估。
@@ -455,13 +478,13 @@ flowchart LR
 
 | 命令 | 核心用途 |
 |---|---|
-| `adh init [--install-hooks]` | 在现有 Git 仓库初始化 `.adh/` 工作区（默认以 `Observed-first` 扫描建立初始快照，不强制预先手写契约）；加 `--install-hooks` 可一键零配置将 `.mcp.json`、宿主 Skill/规则指引、Agent `Stop` Hook 及 Git `pre-commit` Hook 自动注入主流宿主（如 Claude Code / Cursor / Codex） |
+| `adh init [--install-hooks]` | 在现有 Git 仓库初始化 `.adh/` 工作区（默认以 `Observed-first` 扫描建立初始快照并生成默认 `.adh/rules/guardrails.yaml`，不强制预先手写契约）；加 `--install-hooks` 可一键将 `.mcp.json`、宿主 Skill/规则指引、Agent `PreToolUse` / `PostToolUse` / `Stop` Hook 及 Git `pre-commit` Hook 自动注入主流宿主（如 Claude Code / Cursor / Codex） |
 | `adh xray [--html]` | 运行存量静态提取 + Tarjan SCC 循环死结、Leiden/Louvain 社区聚类与 God Nodes 诊断；支持 `--html` 导出单文件自包含交互视图 |
 | `adh harden <module_paths>` | 在 `sys.monitoring` 运行时采样辅助与 `Body-Invariance Lock` AST 保护下安全驱动存量 Python 模块类型注解与门面导出硬化 |
-| `adh lint` | 基于不可变当前工作区快照执行 `Glass-Box Linter`（分发、暗飞线、`pure/effectful`、复杂度配额、反糊弄） |
+| `adh lint` | 基于不可变当前工作区快照执行 `Glass-Box Linter` 与 `Host Guardrail Pack` 检查 |
 | `adh diff [base_snapshot] [--html]` | 输出两版快照之间或最新快照与 `Contract Graph` 之间的结构/飞线/假设增量报告；支持 `--html` 导出嵌入式差分视图 |
-| `adh check` | **终审门禁入口**（推荐绑定 Agent `Stop` Hook 与 `git pre-commit`）：聚合快照契约差分 + 边上卷 + `Glass-Box Linter` + 待清算受保护门禁测试 |
-| `adh pin <design_id>` | 将图上审定的 `agent_assumed` 模块/数据类型/接口锁定提升为 `human_pinned` 基线 |
+| `adh check` | **终审门禁入口**（推荐绑定 Agent `Stop` Hook 与 `git pre-commit`）：聚合快照契约差分 + 边上卷 + `Glass-Box Linter` + `Host Guardrail Pack` + 待清算受保护门禁测试 |
+| `adh pin / adh lock <design_id> [--lock <unlocked\|contract_pinned\|append_only\|frozen>]` | 将图上审定的 `agent_assumed` 提升为 `human_pinned`，或直接设置指定模块/路径的四档修改锁等级（`unlocked` / `contract_pinned` / `append_only` / `frozen`） |
 | `adh ui` | 启动本地只读投影 Web 工作台（HTTP + SSE 实时响应快照变化与图上操作指令） |
 | `adh mcp` | 启动本地标准输入输出 / SSE MCP 协作适配器供外部 Agent 调用 |
 
@@ -470,6 +493,7 @@ flowchart LR
 在 `Cooperative` / `Managed` 模式下，`adh mcp` 向 Coding Agent 暴露简洁的只读查询与结构化提议工具（**注意：MCP 仅负责结构化协作，不代替 `adh check` 终局门禁权**）：
 
 - `get_pinned_contracts(scope?)`：返回当前不可擅改的 `human_pinned` 模块边界、数据类型、依赖禁令与硬配额约束；
+- `preflight_check(target_file, planned_imports?)`：供 Agent 在落笔编辑前以 `<10ms` 延迟预检目标文件是否命中 `frozen` / `append_only` 锁，以及拟引入包是否违反 `Capability Whitelist` 或模块分层禁令；
 - `propose_contract_graph(delta_yaml)`：在内环微瀑布编码前提交本轮 `agent_assumed` 结构化增量补丁（`Contract Delta`：`ADDED / MODIFIED / REMOVED`），内建循环依赖预检并原子拒绝任何碰撞 `human_pinned` 条目的修改；
 - `explain_drift(snapshot_id?)`：按文件、行号与精确修复建议返回最新图差分、飞线穿透链与 Linter 报错详情；
 - `propose_constraint_rule(rule_spec)`：根据重复出现的错误模式生成待人类审批的 `ConstraintProposal`。
@@ -500,7 +524,8 @@ ADH 严格区分**受 Git 版本控制的协同架构资产**与**本地可重�
 ├── .adh/
 │   ├── contracts.yaml        # [Git 跟踪] Contract Graph 声明图 (含 human_pinned / agent_assumed 与 spec_revision)
 │   ├── layout.json           # [Git 跟踪] 人类锁定的泳道相对位置与基础设施底座归类覆盖
-│   ├── rules/                # [Git 跟踪] 玻璃房配额配置与已批准的自定义 AST/依赖规则脚本
+│   ├── rules/                # [Git 跟踪] 玻璃房配额配置、guardrails.yaml 宿主护栏与已批准的自定义 AST/依赖规则脚本
+│   │   └── guardrails.yaml   # [Git 跟踪] 路径修改锁 (frozen/append_only/contract_pinned)、能力白名单与爆炸半径配额
 │   ├── out/architecture.html # [.gitignore] 零外部依赖自包含单文件交互架构视图 (供 IDE Webview 嵌入或离线归档)
 │   └── state.db              # [.gitignore] 本地 SQLite WAL 数据库 (Snapshot 观测缓存、Evidence 账本与事件审计日志)
 └── tests/
@@ -563,7 +588,7 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 | **ADR-201** | **聚焦 Vibe Coding，放弃无代码通用流程内核** | Accepted | **取代原 ADR-001**：不再建设脱离软件语义的泛化 Checklist 内核，软件模块、强类型契约与依赖图为一等公民 |
 | **ADR-202** | **外敏内瀑双环控制 + 区分 `agent_assumed` 与 `human_pinned`** | Accepted | 人类无需前置手写或审查全量设计；Agent 内环带编译反馈完成“声明图 $\rightarrow$ 实现 $\rightarrow$ 对齐”，人类审视经实证对齐后的架构图做敏捷拍板与锁定 |
 | **ADR-203** | **契约图收敛为边界、跨界数据类型与公开接口级（禁止内层伪代码）** | Accepted | 吸收 `S01` 字节比 1:1 实测教训，保持声明图极致轻薄；内部私有函数默认 `observed_post_hoc` 自由重构，仅对跨边界调用做上卷监督 |
-| **ADR-204** | **玻璃房受限编码子集优先于通用动态分析** | Accepted | 针对 Agent 编程环境强制限制未豁免动态分发/继承、封堵无 Schema 万能字典暗飞线、物理隔离 `pure` 与 `effectful` 模块、施加复杂度配额与反糊弄扫描 |
+| **ADR-204** | **玻璃房受限编码子集与标准宿主护栏包（`hard_block` / `visual_warning`）优先于通用动态分析** | Accepted | 针对 Agent 编程环境强制限制未豁免动态分发/继承、封堵无 Schema 万能字典暗飞线、物理隔离 `pure`/`effectful`，并通过 `Host Guardrail Pack` 与四档 `mutation_lock` 为任意宿主工程提供零契约冷启动护栏 |
 | **ADR-205** | **第一语言锚定全类型化 Python（支持 Day-1 Dogfooding），第二语言 C++，其余走 `LanguageAdapter`** | Accepted | 明确语言发力优先级；核心图差分与视图引擎保持语言无关 |
 | **ADR-206** | **存量接入“降级 X 光 + `Body-Invariance Lock` 安全硬化”** | Accepted | 允许存量代码带 `UNKNOWN`/`partial` 出图并通过 SCC 显影死结；自动补注解回路必须证明剥离注解后可执行 AST 与 `TYPE_CHECKING` 等价，严禁借类型修改行为 |
 | **ADR-207** | **纯测量与门禁内核，剥离重型调度运行时，仅留 `plan-slices` / `verify-snapshot` 插槽** | Accepted | 不与外部编排器重复造轮子，同时确保通过拓扑切片计算保留未来平滑接入多 Agent 并行的扩展口子 |

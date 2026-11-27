@@ -179,6 +179,12 @@ terms:
     category: control_plane
     definition: "对受控代码执行受限动态分发、暗飞线封堵、pure/effectful 隔离、复杂度配额及反糊弄校验的静态引擎"
     hld_ref: "§5"
+  - id: cp.host_guardrail_pack
+    canonical: Host Guardrail Pack
+    zh: 标准宿主静态护栏包
+    category: control_plane
+    definition: "无需预先建立完整 Contract Graph 即可在任意宿主工程开箱即用的分级确定性静态检查规则集（区分 hard_block 与 visual_warning）"
+    hld_ref: "§5.3"
   - id: cp.language_adapter
     canonical: LanguageAdapter
     zh: 多语言观测与门禁适配器
@@ -248,6 +254,14 @@ enums:
   onboarding_tier:
     - observed_legacy
     - glass_box_strict
+  mutation_lock:
+    - unlocked
+    - contract_pinned
+    - append_only
+    - frozen
+  guardrail_severity:
+    - hard_block
+    - visual_warning
   governance_coverage:
     - required_upfront
     - optional
