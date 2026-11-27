@@ -1,8 +1,25 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:0b149b8457f3b519",
-  "hld_version": "1.0",
+  "source_hash": "sha256:d0adc5ffe8e329cf",
+  "hld_version": "2.0",
   "enums": {
+    "module_role": [
+      "domain_core",
+      "domain",
+      "infrastructure"
+    ],
+    "effect_purity": [
+      "pure",
+      "effectful"
+    ],
+    "contract_origin": [
+      "human_pinned",
+      "agent_assumed"
+    ],
+    "onboarding_tier": [
+      "observed_legacy",
+      "glass_box_strict"
+    ],
     "governance_coverage": [
       "required_upfront",
       "optional",
@@ -72,18 +89,6 @@
       "infrastructure_failure",
       "flaky_test",
       "unknown"
-    ],
-    "integration_execution_status": [
-      "pending",
-      "applied",
-      "failed",
-      "unknown"
-    ],
-    "integration_branch_membership": [
-      "exact_head",
-      "contained",
-      "absent",
-      "unknown"
     ]
   },
   "canonical_terms": [
@@ -91,19 +96,15 @@
     "Node",
     "Relation",
     "Task",
-    "TaskRun",
     "Artifact",
     "Evidence",
     "Event",
     "Command",
     "Policy",
-    "Workflow",
     "Actor",
     "View",
     "Revision",
-    "IntegrationIntent",
     "ConstraintProposal",
-    "HandoffBundle",
     "Managed Object",
     "Observed Object",
     "Analysis Object",
@@ -113,13 +114,16 @@
     "spec_revision",
     "state_version",
     "baseline_ref",
-    "lease_epoch",
     "analysis_generation",
-    "hop_count",
     "input_closure_hash",
+    "Contract Graph",
     "Design IR",
     "Observation IR",
+    "Glass-Box Linter",
+    "LanguageAdapter",
+    "Body-Invariance Lock",
     "Reconciliation Engine",
+    "WorkSlice",
     "QualityGate",
     "Failure Triage",
     "Verification Debt",

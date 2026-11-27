@@ -1,7 +1,7 @@
 # AGENTS.md — ADH Repository Contract
 
 ## Repository Map
-- `docs/architecture/hld.md`: Authoritative High-Level Design (HLD v1.0 Frozen Baseline).
+- `docs/architecture/hld.md`: Authoritative High-Level Design (HLD v2.0 Candidate Baseline).
 - `docs/glossary.yaml`: **Single Source of Truth (SSOT)** for canonical terms, closed enums, deprecated aliases, and Python AST `code_bindings`.
 - `docs/glossary.md` & `schemas/vocabulary.json`: **Generated** from `docs/glossary.yaml` (hash-locked; never edit by hand).
 - `tools/glossary_sync.py`: Declarative generator (`--generate`) and 5-gate alignment checker (`--check`).

@@ -1,5 +1,5 @@
 schema_version: "1.0"
-hld_version: "1.0"
+hld_version: "2.0"
 
 terms:
   # --- Core Entities ---
@@ -7,240 +7,247 @@ terms:
     canonical: Project
     zh: 工程
     category: entity
-    definition: "工程及其运行上下文根对象"
-    hld_ref: "§4.1"
+    definition: "受 ADH 监督的 Git 仓库工程及其 .adh/ 控制平面上下文"
+    hld_ref: "§3.1, §10.1"
   - id: entity.node
     canonical: Node
     zh: 节点
     category: entity
-    definition: "任意具备独立工程意义的可管理对象（与 Task 严格分离）"
+    definition: "工程模型中具备独立边界或语义的对象（如模块、数据类型、公开接口、受保护测试）"
     hld_ref: "§4.1–§4.3"
   - id: entity.relation
     canonical: Relation
     zh: 关系
     category: entity
-    definition: "对象之间具有明确方向与语义的连接边"
-    hld_ref: "§5.2"
+    definition: "对象或模块之间具有明确方向与语义的连接边（依赖、产出/消费、禁止依赖）"
+    hld_ref: "§4.1, §7.1"
   - id: entity.task
     canonical: Task
     zh: 任务
     category: entity
-    definition: "针对工程对象的一次待执行工作活动"
-    hld_ref: "§4.1, §4.3"
-  - id: entity.task_run
-    canonical: TaskRun
-    zh: 任务执行实例
-    category: entity
-    definition: "Task 的一次独立运行实例，独占独立工作区与 lease_epoch"
-    hld_ref: "§4.1, §12.4–§12.5"
+    definition: "针对工程对象或拓扑切片待执行的一轮开发或硬化活动（与持久受管节点严格分离）"
+    hld_ref: "§4.3, §9.3"
   - id: entity.artifact
     canonical: Artifact
     zh: 产物
     category: entity
-    definition: "代码、日志、报告、快照、构建产物等工程输出物"
-    hld_ref: "§4.1"
+    definition: "源码、不可变快照树、观测索引、测试报告等工程输出物"
+    hld_ref: "§6.2, §7.2"
   - id: entity.evidence
     canonical: Evidence
     zh: 验证证据
     category: entity
     definition: "验证器针对不可变快照与输入闭包记录的结果与凭证（成功与失败均属于 Evidence）"
-    hld_ref: "§4.1, §13.2"
+    hld_ref: "§7.2"
   - id: entity.event
     canonical: Event
     zh: 事件
     category: entity
-    definition: "已经发生的不可变工程事实"
-    hld_ref: "§4.1, §9.2"
+    definition: "已经发生的不可变工程与门禁审计事实"
+    hld_ref: "§3.1, §10.1"
   - id: entity.command
     canonical: Command
     zh: 命令
     category: entity
-    definition: "请求系统执行某项状态变更的指令（可被拒绝）"
-    hld_ref: "§4.1, §9.2"
+    definition: "通过 CLI、MCP 或 UI 请求执行架构变更、锁定或门禁检查的指令"
+    hld_ref: "§2.2, §9.1–§9.2"
   - id: entity.policy
     canonical: Policy
     zh: 策略
     category: entity
-    definition: "用于决定门禁、权限或治理行为是否合法的规则"
-    hld_ref: "§4.1"
-  - id: entity.workflow
-    canonical: Workflow
-    zh: 工作流
-    category: entity
-    definition: "对开发活动、前置依赖与执行预算的编排定义"
-    hld_ref: "§4.1, §11"
+    definition: "用于决定玻璃房约束、门禁放行或变更审批权限的确定性规则"
+    hld_ref: "§5.2, §7.2"
   - id: entity.actor
     canonical: Actor
     zh: 参与者
     category: entity
-    definition: "人类监督者、Agent、工程工具或外部服务"
-    hld_ref: "§4.1, §17.3"
+    definition: "人类监督者、外部 Coding Agent 或静态/测试分析工具"
+    hld_ref: "§2.1, §3.1"
   - id: entity.view
     canonical: View
     zh: 视图
     category: entity
-    definition: "对统一工程模型的一种可视化投影（非权威数据源）"
-    hld_ref: "§4.1, §15.1"
+    definition: "基于统一工程模型按五规则防蜘蛛网投影生成的只读架构可视化视图（非权威数据源）"
+    hld_ref: "§8.1"
   - id: entity.revision
     canonical: Revision
     zh: 版本
     category: entity
-    definition: "对象或设计基线的不可变版本"
-    hld_ref: "§4.1, §14.1"
-  - id: entity.integration_intent
-    canonical: IntegrationIntent
-    zh: 集成意图
-    category: entity
-    definition: "跨 Git 引用更新与 SQLite 提交的持久化集成事务记录"
-    hld_ref: "§12.6"
+    definition: "契约基线或快照的不可变版本标识"
+    hld_ref: "§3.1, §4.3"
   - id: entity.constraint_proposal
     canonical: ConstraintProposal
     zh: 约束演进提案
     category: entity
-    definition: "由重复失败模式提炼的候选规则提案，须人工审批后方可生效"
-    hld_ref: "§11.4"
-  - id: entity.handoff_bundle
-    canonical: HandoffBundle
-    zh: 交接包
-    category: entity
-    definition: "租约重派时由前序运行封装的只读上下文包（补丁、报告、进度摘要）"
-    hld_ref: "§12.5"
+    definition: "由人类纠偏或重复失败模式提炼的候选门禁规则提案，须人类审批后方可写入生效规则集"
+    hld_ref: "§7.3"
 
   # --- Object Tiers ---
   - id: tier.managed
     canonical: Managed Object
     zh: 受管对象
     category: object_tier
-    definition: "具备稳定工程身份、治理策略与多维状态生命周期的核心对象"
-    hld_ref: "§4.1.1"
+    definition: "具备永久 design_id、契约来源属性与治理策略的核心受管契约对象"
+    hld_ref: "§4.3"
   - id: tier.observed
     canonical: Observed Object
     zh: 观测对象
     category: object_tier
-    definition: "从源码或构建产物中提取、可随快照重建的实现索引对象"
-    hld_ref: "§4.1.1"
+    definition: "从源码不可变快照中静态提取、可随时重建的符号与关系索引对象"
+    hld_ref: "§4.3"
   - id: tier.analysis
     canonical: Analysis Object
     zh: 分析对象
     category: object_tier
-    definition: "针对特定快照按需计算的细粒度 AST/CFG/DFG/SSA 分析产物"
-    hld_ref: "§4.1.1, §5.1"
+    definition: "针对特定快照按需计算的 SCC 分量、AST/CFG 等瞬态分析产物，不污染受管主数据"
+    hld_ref: "§4.3, §6.3"
 
   # --- Triple Identities ---
   - id: identity.design_id
     canonical: design_id
     zh: 永久工程身份
     category: identity
-    definition: "ADH 内核中受管对象的稳定主键，不随源码重命名或文件移动而改变"
-    hld_ref: "§4.1.1"
+    definition: "ADH 中受管对象的稳定主键，不随源码文件搬迁而改变；重命名需显式变更或经 Linter 校验的 @adh 锚点"
+    hld_ref: "§4.3"
   - id: identity.symbol_identity
     canonical: symbol_identity
     zh: 工具链符号身份
     category: identity
-    definition: "编译器或分析器提供的符号定位符（如 Clang USR / SCIP），重命名或改签名时可变化"
-    hld_ref: "§4.1.1, §7.3"
+    definition: "编译器或静态分析器提供的符号定位符（如 Python 全限定符号 / Clang USR / SCIP），重命名或改签名时可变化"
+    hld_ref: "§4.3, §6.1"
   - id: identity.snapshot_identity
     canonical: snapshot_identity
     zh: 不可变快照身份
     category: identity
-    definition: "分析与验证所针对的确定性输入快照标识（如 Git Tree OID 或 Bundle 哈希）"
-    hld_ref: "§4.1.1, §7.4"
+    definition: "静态观测与门禁验证所针对的确定性输入快照标识（如私有 index 生成的 Git Tree OID）"
+    hld_ref: "§4.3, §6.2"
 
   # --- Versioning & Fencing ---
   - id: ver.spec_revision
     canonical: spec_revision
     zh: 设计定义版本
     category: versioning
-    definition: "仅当 Node.spec 发生语义变更时递增，避免状态更新污染设计基线"
-    hld_ref: "§4.2, §18.3"
+    definition: "仅当 Contract Graph 发生语义变更时递增，避免状态或缓存刷新污染设计基线"
+    hld_ref: "§3.1, §4.3"
   - id: ver.state_version
     canonical: state_version
     zh: 状态并发版本
     category: versioning
-    definition: "随 Node.status 迁移单调递增的乐观锁版本号"
-    hld_ref: "§4.2, §8.4, §18.3"
+    definition: "随本地受管状态更新单调递增的乐观锁版本号"
+    hld_ref: "§3.1"
   - id: ver.baseline_ref
     canonical: baseline_ref
     zh: 基线引用
     category: versioning
-    definition: "权威状态所属的目标分支或基线作用域（隔离多分支脑裂）"
-    hld_ref: "§4.2, §8.4"
-  - id: ver.lease_epoch
-    canonical: lease_epoch
-    zh: 租约围栏令牌
-    category: versioning
-    definition: "跨重启持久化且单调递增的执行租约围栏代数（Fencing Token）"
-    hld_ref: "§9.3, §12.5"
+    definition: "权威契约与观测状态所属的目标 Git 分支作用域（隔离多分支切换脑裂）"
+    hld_ref: "§3.1, §4.4"
   - id: ver.analysis_generation
     canonical: analysis_generation
     zh: 分析代数围栏
     category: versioning
-    definition: "工作区观测分析的单调递增代数，防止慢速旧分析覆盖新观测状态"
-    hld_ref: "§7.4"
-  - id: ver.hop_count
-    canonical: hop_count
-    zh: 因果跳数
-    category: versioning
-    definition: "同一 correlation_id 下事件因果链的自动触发跳数，用于循环熔断"
-    hld_ref: "§9.3, §10.4"
+    definition: "快照观测分析的单调递增代数，防止慢速旧分析结果覆盖新快照观测"
+    hld_ref: "§6.2"
   - id: ver.input_closure_hash
     canonical: input_closure_hash
     zh: 有效输入闭包哈希
     category: versioning
-    definition: "按验证器 Input Closure Profile 计算的确定性输入指纹"
-    hld_ref: "§13.2"
+    definition: "按验证器 Input Closure Profile 计算的确定性输入指纹，用于精确判定 Evidence 是否失效"
+    hld_ref: "§7.2"
 
   # --- Control Plane & Verification Concepts ---
+  - id: cp.contract_graph
+    canonical: Contract Graph
+    zh: 边界与接口契约声明图
+    category: control_plane
+    definition: "仅声明模块边界、跨界数据类型、公开接口签名与允许依赖关系的轻量结构化设计声明图"
+    hld_ref: "§4.1"
   - id: cp.design_ir
     canonical: Design IR
     zh: 软件设计中间表示
     category: control_plane
-    definition: "统一的结构化软件设计模型，可派生投影视图、任务图与一致性检查"
-    hld_ref: "§6.1"
+    definition: "结构化软件设计中间表示（在 HLD v2.0 中收敛具象为接口级 Contract Graph）"
+    hld_ref: "§4.1"
   - id: cp.observation_ir
     canonical: Observation IR
     zh: 统一观测模型
     category: control_plane
-    definition: "承载五维正交观测元数据（分析方法、模态、可靠性、完整性、来源）的统一产出"
-    hld_ref: "§7.2"
+    definition: "承载五维正交观测元数据（分析方法、模态、可靠性、完整性、来源）的跨语言统一提取模型"
+    hld_ref: "§6.1"
+  - id: cp.glass_box_linter
+    canonical: Glass-Box Linter
+    zh: 玻璃房静态门禁检查器
+    category: control_plane
+    definition: "对受控代码执行受限动态分发、暗飞线封堵、pure/effectful 隔离、复杂度配额及反糊弄校验的静态引擎"
+    hld_ref: "§5"
+  - id: cp.language_adapter
+    canonical: LanguageAdapter
+    zh: 多语言观测与门禁适配器
+    category: control_plane
+    definition: "将特定编程语言编译器/分析工具桥接为统一 Observation IR 与玻璃房规则检查的轻量适配协议"
+    hld_ref: "§6.1"
+  - id: cp.body_invariance_lock
+    canonical: Body-Invariance Lock
+    zh: 函数体可执行语义不变性锁
+    category: control_plane
+    definition: "在自动为存量 Python 补齐类型注解时，强制证明剥离注解与 TYPE_CHECKING 块后可执行 AST 完全等价的安全锁"
+    hld_ref: "§6.4"
   - id: cp.reconciler
     canonical: Reconciliation Engine
     zh: 协调引擎
     category: control_plane
-    definition: "基于不可变快照持续比较期望设计、观测实现与有效证据的幂等协调器"
-    hld_ref: "§3.1, §3.3"
+    definition: "基于不可变快照比对 Contract Graph 与 Observation IR、执行内部边上卷并幂等输出偏离判定的引擎"
+    hld_ref: "§3.2, §7.1"
+  - id: cp.work_slice
+    canonical: WorkSlice
+    zh: 可并行拓扑任务切片
+    category: control_plane
+    definition: "由 Slice Planner 依据契约依赖与不相交路径白名单导出的外部并行施工切片数据结构"
+    hld_ref: "§9.3"
   - id: verif.quality_gate
     canonical: QualityGate
     zh: 质量门禁
     category: verification
-    definition: "依据策略与有效证据判定节点或集成候选是否放行的裁判规则"
-    hld_ref: "§13.3"
+    definition: "综合图差分、玻璃房 Linter 与有效 Evidence 判定代码快照是否放行的裁判规则"
+    hld_ref: "§7.2"
   - id: verif.failure_triage
     canonical: Failure Triage
     zh: 失败归因仲裁
     category: verification
-    definition: "将门禁失败精确分流并在全局返工预算内保证有限步终止的仲裁机制"
-    hld_ref: "§11.4"
+    definition: "将门禁与测试失败精确分流并在全局返工预算内保证有限步终止的仲裁机制"
+    hld_ref: "§7.3"
   - id: verif.debt
     canonical: Verification Debt
     zh: 验证债务
     category: verification
-    definition: "由失效证据与门禁积压实时派生的可视化可信度指标"
-    hld_ref: "§13.5"
+    definition: "由失效证据（STALE）、阻塞门禁与待重验积压实时派生的可信度指标"
+    hld_ref: "§7.2, §8.2"
   - id: verif.oracle
     canonical: Test Oracle
     zh: 测试预言机
     category: verification
-    definition: "独立于被测实现错误逻辑的验收判定基准"
-    hld_ref: "§11.2"
+    definition: "与 Agent 写权限物理隔离的独立受保护验收测试基准"
+    hld_ref: "§7.2"
   - id: gov.dcr
     canonical: DesignChangeRequest
     zh: 设计变更请求
     category: governance
-    definition: "请求修改受控设计基线的结构化变更提案"
-    hld_ref: "§14.2"
+    definition: "当实现不可避免地触碰已锁定 human_pinned 契约时生成的结构化审批提案"
+    hld_ref: "§2.2"
 
 enums:
+  module_role:
+    - domain_core
+    - domain
+    - infrastructure
+  effect_purity:
+    - pure
+    - effectful
+  contract_origin:
+    - human_pinned
+    - agent_assumed
+  onboarding_tier:
+    - observed_legacy
+    - glass_box_strict
   governance_coverage:
     - required_upfront
     - optional
@@ -299,16 +306,6 @@ enums:
     - infrastructure_failure
     - flaky_test
     - unknown
-  integration_execution_status:
-    - pending
-    - applied
-    - failed
-    - unknown
-  integration_branch_membership:
-    - exact_head
-    - contained
-    - absent
-    - unknown
 
 deprecated_aliases:
   effective_input_hash:
@@ -316,13 +313,13 @@ deprecated_aliases:
     reason: "已按验证器特定输入闭包重命名"
   governance_tier:
     replacement: "governance.coverage + governance.change_authority"
-    reason: "已拆分为三维正交设计治理模型"
+    reason: "已拆分为正交设计治理模型"
   interface_materialized:
     replacement: "INTERFACE_AVAILABLE / LINKABLE_AVAILABLE"
     reason: "已细化为四级产物依赖里程碑"
   OBSERVED_INTERNAL:
     replacement: "observed_post_hoc / OBSERVED_POST_HOC"
-    reason: "统一归入三维治理覆盖率与一致性状态"
+    reason: "统一归入治理覆盖率与内部边上卷规则"
   interface_ready:
     replacement: INTERFACE_AVAILABLE
     reason: "避免仅凭状态位误判跨工作区产物可用"
@@ -359,11 +356,3 @@ code_bindings:
     symbol: REVALIDATION_STATES
     kind: set
     enum: revalidation_scheduling
-  - file: spikes/s07_crash_recovery/recovery.py
-    symbol: EXECUTION_STATUS
-    kind: set
-    enum: integration_execution_status
-  - file: spikes/s07_crash_recovery/recovery.py
-    symbol: BRANCH_MEMBERSHIP
-    kind: set
-    enum: integration_branch_membership
