@@ -64,6 +64,7 @@ HLD v2.0 吸取 v1.0 过度平台化的教训，将以下能力明确划出系�
 - **不内置主动多 Agent 调度器运行时**：不负责拉起/强杀外部 Agent 进程、持久化租约续期、多 Git Worktree 生命周期托管或投机合并队列；仅保留纯数据切片规划与候选快照海关裁决插槽（第 9.3 节）。
 - **不做跨函数指针别名级通用值数据流（DFG）与 100% 形式化正确性证明**：静态提取专注模块包含、直接调用、类型持有与接口级数据类型流向，放弃高噪音、不可判定的跨容器值流跟踪。
 - **不做重型开放插件市场与企业级多角色 RBAC**：本地单人开发者/小团队监督场景采用仓库级显式规则与受保护路径隔离，不引入复杂组织权限体系。
+- **不做纯只读代码知识图谱或纯长文本 Markdown 规范框架**：只读检索图谱会把 Agent 拉出的违规飞线当成既成事实喂给后续会话（缺乏期望契约对撞与硬门禁拦截）；纯长文本 Markdown 规范驱动（SDD）则只是把“读长篇代码”替换成“读长篇自然语言文档”，缺少编译器级静态图核对与拓扑视觉压缩。
 
 ---
 
@@ -100,7 +101,7 @@ flowchart TD
 
 传统瀑布在单轮内也会失败的另一根源在于“单向无反馈假设”——在未碰真实编译器与依赖库前，顶层设计往往存在技术盲区或幻觉。ADH 的内环不是单向死瀑布，而是**带静态与编译反馈的闭环微瀑布**：
 
-1. **先声明接口，再写实现**：针对结构性任务，Agent 必须先向 ADH 提交或更新本轮接口级 `Contract Graph`（标记新增/变更部分的 `contract_origin` 为 `agent_assumed`），再着手编写实现代码。
+1. **先声明接口增量，再写实现**：针对结构性任务，Agent 必须先向 ADH 提交本轮接口级 **契约增量补丁（`Contract Delta`：`ADDED / MODIFIED / REMOVED`）** 来更新 `Contract Graph`（而非每轮全量重写整份 `.adh/contracts.yaml`，从而节省 Token 并避免误删无关模块），提交时内核原子校验零碰撞冲突（不得触碰已有 `human_pinned` 契约，新增/变更部分统一标记 `contract_origin: agent_assumed`），再着手编写实现代码。
 2. **双向偏离消解机制**：每次局部验证或静态比对出现偏离时，按原因分流处理：
    - **实现跑偏（Executor 责任）**：出现未声明跨模块飞线、公开签名不符 `MISMATCHED`、漏实现 `MISSING` 或触发 `Glass-Box Linter` 违规 $\rightarrow$ 直接打回给代码实现步，附上精确文件、行号与修复指引，不打扰人类。
    - **设计撞墙（`agent_assumed` 修订权）**：若编译或实现过程证实 Agent 本轮自行脑补的 `agent_assumed` 契约存在类型死锁、循环导入或需求歧义（`spec_ambiguity`），允许在 `planner_approval` 权限下**回跳修订本轮 `Contract Graph` 草稿**并重跑校验，直至交付给人类的是“图能自洽、码能跑通、图码严格一致”的诚实基线。
@@ -292,6 +293,8 @@ relations:
 不同语言的编译器前端与静态工具链各具差异，但 ADH 核心控制引擎（图差分、边上卷、五规则可视化、切片导出）完全语言无关，通过统一的 **`LanguageAdapter`** 接口与语言无关的 **`Observation IR`** 解耦：
 
 - **精确划定抽取范围**：只抽取**文件包含/导入依赖（`include`/`import`）**、**直接与可解析方法调用边**、**符号与类包含关系**，以及**基于公开接口签名的“架构级数据类型流向”（Producer $\rightarrow$ Consumer）**；明确放弃高噪音的指针别名与容器内部元素级细粒度值流（DFG）。
+- **纯代码结构确定性（禁止自然语言文档边污染 / No Prose Poisoning）**：`Observation IR` 仅提取源码与构建配置中的结构与类型语义关系，严禁将自然语言文档、Markdown、注释或工单的 LLM 弱语义推断边混入架构拓扑图稀释信噪比；同时配套按文件 `SHA256` 哈希的增量提取缓存，保证高频修改下的亚秒级重扫性能。
+- **严禁自研复杂多语言编译前端**：吸取历史静态可视化工具因维护多语言自研解析器而停更耗竭的教训，`LanguageAdapter` 必须薄封装成熟编译器/类型检查器（Python `ast` + `Pyright`、C++ `libclang`）或标准 `SCIP`/`LSP` 索引协议，绝不自行维护重型语言解析器。
 - **五维正交观测元数据（诚实表达非理想边界）**：为兼顾存量混合代码（`observed_legacy`）、局部残缺编辑态及跨语言语义差异，每条 `Observation IR` 观测记录携带五个正交属性：
   1. **`analysis_method`**：`syntactic | static_semantic | dynamic | inferred`
   2. **`relation_modality`**：`must | may | unknown`
@@ -321,9 +324,10 @@ Agent 跨多文件连续改代码时（例如先改数据结构文件、再改�
 当接入一个此前从未用过 ADH 的存量仓库时，核心目标是不做任何代码改动先“照 X 光片”，流程如下：
 
 1. **全量符号与依赖提取（能画多少画多少）**：在 `observed_legacy` 模式下，对当前快照运行 Python `ast`/静态解析或 C++ `libclang` 提取。对于存量代码里因缺少注解、动态分发或缺少构建头文件无法解析的局部调用，在关系上诚实标记 `relation_modality: unknown` / `completeness: partial`，绝不阻塞出图。
-2. **Tarjan SCC 循环死结识别与缩点分层**：
+2. **Tarjan SCC 循环死结识别、社区聚类与 God Nodes 引力诊断**：
    - 运行 **Tarjan 强连通分量（SCC）** 算法，将互相循环引用/导入的模块打包成超节点并作为**高优先级架构债务警报**向人类显影；
-   - 在缩点后的 **Condensation DAG** 上计算拓扑层级与每个模块的**扇入度（Fan-in）与业务扇出度（Fan-out）**，筛选出“高扇入、零业务扇出”的候选底座集合。
+   - 在缩点后的 **Condensation DAG** 上计算拓扑层级与每个模块的**扇入度（Fan-in）与业务扇出度（Fan-out）**，筛选出“高扇入、零业务扇出”的候选底座集合；
+   - 针对目录边界模糊或平铺堆砌的存量代码库，补充运行**社区发现聚类（如 Leiden / Louvain 算法）**以揭示隐式紧耦合功能团簇，并输出 **God Nodes（高扇入/高扇出引力黑洞）诊断清单**，辅助人类判断某个枢纽节点究竟应该下沉归入 `infrastructure`，还是作为过度膨胀的上帝业务模块予以拆分。
 3. **底座剥离的人机协同纠偏**：纯图算法无法区分**横切基础设施（`Logger`、`Metrics`、`Config` — 应归为 `infrastructure` 沉底）** 与 **核心领域数据模型（`ASTNode`、`Order` — 应归为 `domain_core` 留驻主画布）**，因为两者在拓扑结构上同为全图高扇入底层节点。因此，X-Ray 采用 **“算法按扇入度初筛 + 结合目录/命名与符号形态生成角色建议 + 人类在图上一键切换 `domain_core` / `infrastructure`”** 的混合机制。
 
 ## 6.4 Python 安全硬化协议（`Body-Invariance Lock`）
@@ -332,8 +336,9 @@ Agent 跨多文件连续改代码时（例如先改数据结构文件、再改�
 - **循环导入崩溃**：在模块顶部直接加写 `from pkg.other import HeavyClass` 极易触发原本不存在的运行时 `ImportError` 循环导入异常；
 - **借修类型之名篡改业务逻辑**：当静态类型检查器暴露历史代码隐藏的不一致时，LLM 往往为了快速消掉类型报错而直接改写函数体里的分支条件、加粗暴强转或把参数类型错误地窄化。
 
-为此，ADH 规定针对存量模块的自动类型硬化命令（`adh harden`）必须在 **`Body-Invariance Lock`（AST 函数体可执行语义不变性锁）** 下运行：
+为此，ADH 规定针对存量模块的自动类型硬化命令（`adh harden`）必须在 **`Body-Invariance Lock`（AST 函数体可执行语义不变性锁）** 下按以下安全顺序运行：
 
+0. **低开销运行时类型采样前置（Pre-Seed）**：当目标 Python 模块具备可运行测试套件时，`adh harden` 优先利用 **`Python 3.12+ sys.monitoring`** 进行低开销运行时参数与返回值类型采样，以真实观测到的具体类型集合作为注解种子，随后再交由 `Pyright` 校验与补全——避免仅靠 LLM 静态猜测把原本接受鸭子类型（如 `str | Path`）的参数错误窄化。
 1. **导入安全前置规则**：所有被修改文件顶部强制注入 `from __future__ import annotations`（延迟注解字符串求值），跨模块仅供类型标注使用的导入必须包裹在 `if TYPE_CHECKING:` 块内，确保零运行时导入副作用。
 2. **AST 等价性硬校验**：ADH 在修改前后分别用 Python 标准库 `ast.parse` 解析源码，执行**规范化剥离变换**（清除所有参数/返回值/变量类型标注、清除 `from __future__ import annotations` 与 `if TYPE_CHECKING:` 块及纯粹类型别名定义），然后比对修改前后的可执行 AST 结构：
    - **必须 100% 结构等价**：凡擅自改动任何一句可执行语句、控制流分支、表达式或默认值的补丁一律硬拦截拒绝；
@@ -385,9 +390,12 @@ Agent 跨多文件连续改代码时（例如先改数据结构文件、再改�
 
 # 8. 反蜘蛛网架构可视化系统（Visualization Engine）
 
-## 8.1 可视化作为统一模型的只读投影（`View`）
+## 8.1 可视化作为统一模型的双模只读投影（`View`）
 
-图形工作台（`adh ui`）不是独立数据来源，而是由 `Projection Engine` 从 `Contract Graph`、最新 `Observation IR`、`Evidence` 与布局锚点实时派生的只读 `View`。
+架构可视化不是独立数据来源，而是由 `Projection Engine` 从 `Contract Graph`、最新 `Observation IR`、`Evidence` 与布局锚点实时派生的只读 `View`。为消除程序员在 IDE/终端与独立浏览器窗口之间来回切换的心流摩擦（历史代码地图工具失败的重要诱因之一），同一前端投影核支持**双模同源交付**：
+
+1. **零外部依赖自包含单文件交互 HTML（`.adh/out/architecture.html`）**：支持随 `adh xray --html` / `adh diff --html` 或提交钩子离线生成，可直接在 **VS Code / Cursor 侧边栏 Webview** 中常驻嵌入打开，或随关键快照留档，无需联网 CDN 与额外服务进程；
+2. **`adh ui` 本地双向工作台**：复用同一套交互前端视图核，通过本地 HTTP + SSE 与内核直连，进一步提供图上一键 `Pin`（将 `agent_assumed` 锁定写入 `.adh/contracts.yaml`）、触发重验与发起纠偏指令等写操作通道。
 
 在 Stage 0 `S03`（见 [Wave 2 实测报告](../spikes/wave2-s10-s02-s09-s03.md)）的 4 节点微型样例实验中，纯图界面相对 CI 日志并未体现明显优势；进一步审视发现，原 v1.0 第 15 章罗列的 14 种平铺视图与完成率百分比色块，一方面容易在施工阶段营造虚假的 `100%` 掌控感，另一方面项目规模一旦突破 20 个模块，若无严格视觉降噪策略，拓扑图必然退化为无法阅读的“蜘蛛网”。
 
@@ -447,11 +455,11 @@ flowchart LR
 
 | 命令 | 核心用途 |
 |---|---|
-| `adh init` | 在现有 Git 仓库初始化 `.adh/` 工作区（默认以 `Observed-first` 扫描建立初始快照，不强制要求预先手写契约） |
-| `adh xray` | 运行存量静态提取 + Tarjan SCC 循环死结诊断 + 分层与 `infrastructure` 底座候选识别 |
-| `adh harden <module_paths>` | 在 `Body-Invariance Lock` AST 保护下安全驱动存量 Python 模块类型注解与门面导出硬化 |
+| `adh init [--install-hooks]` | 在现有 Git 仓库初始化 `.adh/` 工作区（默认以 `Observed-first` 扫描建立初始快照，不强制预先手写契约）；加 `--install-hooks` 可一键零配置将 `.mcp.json`、宿主 Skill/规则指引、Agent `Stop` Hook 及 Git `pre-commit` Hook 自动注入主流宿主（如 Claude Code / Cursor / Codex） |
+| `adh xray [--html]` | 运行存量静态提取 + Tarjan SCC 循环死结、Leiden/Louvain 社区聚类与 God Nodes 诊断；支持 `--html` 导出单文件自包含交互视图 |
+| `adh harden <module_paths>` | 在 `sys.monitoring` 运行时采样辅助与 `Body-Invariance Lock` AST 保护下安全驱动存量 Python 模块类型注解与门面导出硬化 |
 | `adh lint` | 基于不可变当前工作区快照执行 `Glass-Box Linter`（分发、暗飞线、`pure/effectful`、复杂度配额、反糊弄） |
-| `adh diff [base_snapshot]` | 输出两版快照之间或最新快照与 `Contract Graph` 之间的结构/飞线/假设增量报告 |
+| `adh diff [base_snapshot] [--html]` | 输出两版快照之间或最新快照与 `Contract Graph` 之间的结构/飞线/假设增量报告；支持 `--html` 导出嵌入式差分视图 |
 | `adh check` | **终审门禁入口**（推荐绑定 Agent `Stop` Hook 与 `git pre-commit`）：聚合快照契约差分 + 边上卷 + `Glass-Box Linter` + 待清算受保护门禁测试 |
 | `adh pin <design_id>` | 将图上审定的 `agent_assumed` 模块/数据类型/接口锁定提升为 `human_pinned` 基线 |
 | `adh ui` | 启动本地只读投影 Web 工作台（HTTP + SSE 实时响应快照变化与图上操作指令） |
@@ -462,7 +470,7 @@ flowchart LR
 在 `Cooperative` / `Managed` 模式下，`adh mcp` 向 Coding Agent 暴露简洁的只读查询与结构化提议工具（**注意：MCP 仅负责结构化协作，不代替 `adh check` 终局门禁权**）：
 
 - `get_pinned_contracts(scope?)`：返回当前不可擅改的 `human_pinned` 模块边界、数据类型、依赖禁令与硬配额约束；
-- `propose_contract_graph(delta_yaml)`：在内环微瀑布编码前提交本轮 `agent_assumed` 接口增量声明（带循环依赖与 `human_pinned` 冲突预检）；
+- `propose_contract_graph(delta_yaml)`：在内环微瀑布编码前提交本轮 `agent_assumed` 结构化增量补丁（`Contract Delta`：`ADDED / MODIFIED / REMOVED`），内建循环依赖预检并原子拒绝任何碰撞 `human_pinned` 条目的修改；
 - `explain_drift(snapshot_id?)`：按文件、行号与精确修复建议返回最新图差分、飞线穿透链与 Linter 报错详情；
 - `propose_constraint_rule(rule_spec)`：根据重复出现的错误模式生成待人类审批的 `ConstraintProposal`。
 
@@ -493,6 +501,7 @@ ADH 严格区分**受 Git 版本控制的协同架构资产**与**本地可重�
 │   ├── contracts.yaml        # [Git 跟踪] Contract Graph 声明图 (含 human_pinned / agent_assumed 与 spec_revision)
 │   ├── layout.json           # [Git 跟踪] 人类锁定的泳道相对位置与基础设施底座归类覆盖
 │   ├── rules/                # [Git 跟踪] 玻璃房配额配置与已批准的自定义 AST/依赖规则脚本
+│   ├── out/architecture.html # [.gitignore] 零外部依赖自包含单文件交互架构视图 (供 IDE Webview 嵌入或离线归档)
 │   └── state.db              # [.gitignore] 本地 SQLite WAL 数据库 (Snapshot 观测缓存、Evidence 账本与事件审计日志)
 └── tests/
     └── protected/            # 受路径隔离保护的独立 Test Oracle 目录
@@ -558,9 +567,9 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 | **ADR-205** | **第一语言锚定全类型化 Python（支持 Day-1 Dogfooding），第二语言 C++，其余走 `LanguageAdapter`** | Accepted | 明确语言发力优先级；核心图差分与视图引擎保持语言无关 |
 | **ADR-206** | **存量接入“降级 X 光 + `Body-Invariance Lock` 安全硬化”** | Accepted | 允许存量代码带 `UNKNOWN`/`partial` 出图并通过 SCC 显影死结；自动补注解回路必须证明剥离注解后可执行 AST 与 `TYPE_CHECKING` 等价，严禁借类型修改行为 |
 | **ADR-207** | **纯测量与门禁内核，剥离重型调度运行时，仅留 `plan-slices` / `verify-snapshot` 插槽** | Accepted | 不与外部编排器重复造轮子，同时确保通过拓扑切片计算保留未来平滑接入多 Agent 并行的扩展口子 |
-| **ADR-208** | **三面物理形态（CLI/Hooks 硬门禁 + MCP 协作 + 本地 Web 视图）** | Accepted | 明确 MCP 因被动性无法承担门禁，强制通过宿主 Hooks 与 Git Hook 实现不依赖模型自觉的真实控制权 |
+| **ADR-208** | **三面物理形态（CLI/Hooks 硬门禁 + MCP 协作 + 本地视图）与一键宿主注入** | Accepted | 明确 MCP 因被动性无法承担门禁，强制通过 `adh init --install-hooks` 挂载宿主 Hooks 与 Git Hook 实现不依赖模型自觉的真实控制权 |
 | **ADR-209** | **继承 Stage 0 验证的核心工程不变量**：三类对象与三重身份分离（`@adh` 锚点规则）、不可变快照与 `analysis_generation` 围栏、独立 `Test Oracle`、正交 `Evidence` 有效性/闭包与有界归因棘轮 | Accepted | 完整保留 Stage 0 实证最硬核的正确性根基，防止“只有看图、没有真凭实据”的架构退化 |
-| **ADR-210** | **五规则防蜘蛛网投影取代多视图平铺与进度百分比** | Accepted | 以 `infrastructure` 沉底、`Delta + 1-Hop`、边聚合冒泡、固定泳道与假设/偏离高亮作为单一核心可视化协议 |
+| **ADR-210** | **五规则防蜘蛛网双模投影取代多视图平铺与进度百分比** | Accepted | 以 `infrastructure` 沉底、`Delta + 1-Hop`、边聚合冒泡、固定泳道与假设/偏离高亮作为单一投影核，同时输出可嵌入 IDE 的离线单文件 HTML 与 `adh ui` 双向工作台 |
 
 ---
 
