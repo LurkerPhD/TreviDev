@@ -111,6 +111,14 @@ def mcp() -> None:
     serve(repo())
 
 
+@app.command()
+@protected
+def ui(port: int = typer.Option(0, min=0, max=65535)) -> None:
+    """Serve the local review workbench and print its private loopback URL."""
+    from adh.interfaces.workbench import serve
+    serve(repo(), port)
+
+
 @app.command(hidden=True)
 @protected
 def hook(event: str, json: bool = False) -> None:

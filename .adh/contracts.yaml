@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 5
+spec_revision: 6
 layers:
 - Host
 - Analysis
@@ -143,6 +143,8 @@ modules:
   - adh/interfaces/folder_sync.py
   - adh/interfaces/harden.py
   - adh/interfaces/mcp.py
+  - adh/interfaces/workbench.py
+  - adh/interfaces/workbench_page.py
   exports: []
   target_path: adh/interfaces
   language: python
