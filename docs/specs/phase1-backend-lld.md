@@ -64,8 +64,9 @@ adh graph create-module domain --member src/core.py --purity pure --json
 adh pin domain --actor maintainer --json
 adh lock tests/protected/oracle.py --path --lock frozen --json
 adh check --json
-adh xray --html [--repo /path/to/repo --out /tmp/xray.html]
-adh diff HEAD --html
+adh observe [--repo /path/to/repo --scope "src/*" --out-contract /tmp/c.yaml --out /tmp/xray.html]
+adh xray --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/xray.html]
+adh diff HEAD --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/diff.html]
 ```
 
 运行 `adh init --install-hooks` 会合并 Claude Code 的 Edit/Write/NotebookEdit 与 Stop 配置，并接续既有 Git pre-commit。宿主事件通过 stdin 传入 JSON；PreToolUse 可拒绝写入，PostToolUse 在写入后返回诊断，Stop 和 Git 执行终审。见 [Claude Code Hooks 协议](https://code.claude.com/docs/en/hooks)。终审从 Git blob 重新解析，离线投影可复用带校验的每文件 SHA256 缓存。锁定文件与策略同批改动时仍校验原基线策略。`adh check`/`lint` 遇到 hard_block 返回 1，参数或运行错误返回 2；xray/diff 保留违规供检查。单文件 HTML 分别写入 `.adh/out/architecture.html` 和 `.adh/out/diff.html`。

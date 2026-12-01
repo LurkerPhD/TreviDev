@@ -34,11 +34,15 @@ def _node(key: str, module: Module | None, layout: dict) -> dict:
     }
 
 
+MAX_CHANNEL_SAMPLES = 50
+MAX_BLIND_SPOT_SAMPLES = 200
+
+
 def _channel(pair: tuple[str, str], observations: list[ObservedEdge], markers: list[dict], payload: list[str]) -> dict:
     return {
         "source": pair[0], "target": pair[1], "count": len(observations), "issues": markers,
         "payload_types": payload,
-        "observations": [e.model_dump(mode="json") for e in observations],
+        "observations": [e.model_dump(mode="json") for e in observations[:MAX_CHANNEL_SAMPLES]],
     }
 
 
@@ -125,6 +129,6 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
         "oracles": _oracles(graph, ir, base_ir),
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
         "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
-        "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"],
+        "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"][:MAX_BLIND_SPOT_SAMPLES],
         **topology(ids, arcs, {m.design_id for m in graph.modules if m.module_role == "infrastructure"}),
     }

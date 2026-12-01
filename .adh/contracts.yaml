@@ -30,6 +30,7 @@ modules:
   members:
   - adh/engine/__init__.py
   - adh/engine/analysis.py
+  - adh/engine/bootstrap.py
   - adh/engine/dependencies.py
   - adh/engine/mutation_ops.py
   - adh/engine/mutations.py
@@ -137,6 +138,10 @@ interfaces:
   module: engine
   qualified_name: adh.engine.analysis.analyze
   signature: '(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None=None, layout: dict[str, int] | None=None) -> dict'
+- design_id: engine.bootstrap_graph
+  module: engine
+  qualified_name: adh.engine.bootstrap.bootstrap_graph
+  signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str] | None=None) -> ContractGraph'
 - design_id: engine.render_html
   module: engine
   qualified_name: adh.engine.projection.render_html
