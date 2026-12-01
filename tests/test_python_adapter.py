@@ -105,3 +105,10 @@ def test_invalid_or_misaddressed_cache_records_rebuilt_from_blobs():
     keys = list(cache.rows)
     cache.rows[keys[0]], cache.rows[keys[1]] = cache.rows[keys[1]], "{}"
     assert observe("tree", files, cache) == ir and cache.writes == 4
+
+
+def test_partial_exports_do_not_become_authoritative_privacy_boundaries():
+    files = {"literal.py": b"__all__: list[str] = ['one']\n__all__ += ['two']\n__all__.append('three')\n",
+             "computed.py": b"__all__ = ['one']\n__all__.extend(configured_names())\n"}
+    ir = observe("tree", files)
+    assert ir.explicit_exports == ["literal.py"] and ir.exports["literal.py"] == ["one", "three", "two"]

@@ -8,14 +8,12 @@ import tokenize
 from dataclasses import fields
 from typing import Protocol
 
-from pydantic import ValidationError
-
 from adh.contracts.models import ObservationIR, ObservedEdge, ObservedSymbol, Provenance
 from .python_facts import FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
-VERSION = f"3.cpython-{sys.version_info.major}.{sys.version_info.minor}"
+VERSION = f"4.cpython-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 class FactCache(Protocol):
@@ -36,7 +34,7 @@ def _decode_cache(key: str, value: str) -> FileFacts | None:
         if not isinstance(record, dict) or set(record) != {f.name for f in fields(FileFacts)}:
             return None
         return FACTS_FORMAT.validate_python(record)
-    except (ValueError, TypeError, RecursionError, ValidationError):
+    except (ValueError, TypeError, RecursionError):
         return None
 
 

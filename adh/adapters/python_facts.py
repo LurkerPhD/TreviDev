@@ -75,6 +75,14 @@ def annotation(node: ast.AST | None) -> str:
     return ast.unparse(node) if node is not None else ""
 
 
+def string_list(value: ast.AST) -> list[str] | None:
+    if isinstance(value, (ast.Tuple, ast.List)):
+        names = [item.value for item in value.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+        if len(names) == len(value.elts):
+            return names
+    return None
+
+
 def lexical_nodes(node):
     for child in ast.iter_child_nodes(node):
         yield child
@@ -202,16 +210,45 @@ class FactVisitor(ast.NodeVisitor):
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     self.facts.assignments.append(target.id)
-                    if target.id == "__all__" and isinstance(node.value, (ast.Tuple, ast.List)):
-                        values = [a.value for a in node.value.elts if isinstance(a, ast.Constant) and isinstance(a.value, str)]
-                        if len(values) == len(node.value.elts):
-                            self.facts.exports = values
+                    if target.id == "__all__":
+                        self.facts.exports = string_list(node.value) if node in self.direct else None
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node):
         if not self.scope and isinstance(node.target, ast.Name):
             self.facts.assignments.append(node.target.id)
+            if node.target.id == "__all__" and node.value is not None:
+                self.facts.exports = string_list(node.value) if node in self.direct else None
         self.generic_visit(node)
+
+    def visit_AugAssign(self, node):
+        if not self.scope and expression(node.target) == ["__all__"]:
+            names = string_list(node.value) if node in self.direct and isinstance(node.op, ast.Add) else None
+            self._extend_exports(names)
+        self.generic_visit(node)
+
+    def visit_Expr(self, node):
+        call = node.value
+        if not self.scope and isinstance(call, ast.Call) and expression(call.func)[:1] == ["__all__"]:
+            self._extend_exports(self._export_method(node))
+        self.generic_visit(node)
+
+    def _extend_exports(self, names: list[str] | None) -> None:
+        if self.facts.exports is None or names is None:
+            self.facts.exports = None
+        else:
+            self.facts.exports.extend(names)
+
+    def _export_method(self, node) -> list[str] | None:
+        call = node.value
+        if node not in self.direct or len(call.args) != 1:
+            return None
+        method, value = expression(call.func)[-1], call.args[0]
+        if method == "append" and isinstance(value, ast.Constant) and isinstance(value.value, str):
+            return [value.value]
+        if method == "extend":
+            return string_list(value)
+        return None
 
 
 def parse_file(data: bytes) -> FileFacts:
