@@ -3,6 +3,7 @@
 from collections import Counter
 
 from adh.contracts.models import ContractGraph, Module, ObservationIR, ObservedEdge
+from adh.contracts.ownership import effective_status
 from adh.engine.dependencies import assess_edges, rolled_edges
 from adh.engine.reconciliation import reconcile
 from adh.engine.topology import topology
@@ -93,6 +94,19 @@ def _burn_down(graph: ContractGraph, ir: ObservationIR, base: ObservationIR | No
             "change": {key: current[key] - prior[key] for key in ("matched", "forbidden_edges", "unowned_files")}}
 
 
+def _oracles(graph: ContractGraph, ir: ObservationIR, base: ObservationIR | None) -> list[dict]:
+    changed = set()
+    if base is not None:
+        changed = {p for p in set(ir.files) | set(base.files) if ir.file_hashes.get(p) != base.file_hashes.get(p)}
+    by_id = {m.design_id: set(m.members) for m in graph.modules}
+    items = []
+    for o in graph.oracles:
+        target_files = set().union(*(by_id.get(t, set()) for t in o.targets))
+        items.append({"design_id": o.design_id, "path": o.path, "targets": o.targets,
+                      "status": effective_status(graph, o), "stale": bool(target_files & changed)})
+    return items
+
+
 def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None = None,
             layout: dict[str, int] | None = None) -> dict:
     """Analyze the given snapshot only. Files without contracts remain X-Ray nodes."""
@@ -108,6 +122,7 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
         "nodes": nodes, "edges": _channels(graph, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
+        "oracles": _oracles(graph, ir, base_ir),
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
         "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
         "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"],

@@ -62,17 +62,20 @@ def test_relative_import_boundary_frozen_by_public_contract() -> None:
     finding(found, "mutation_lock.contract_pinned", "pkg/a.py")
 
 
-def test_frozen_symbol_member_keeps_neighbor_editable() -> None:
+def test_frozen_file_member_blocks_any_edit() -> None:
     from adh.adapters.python import observe
 
-    old = {"a.py": b"def protected() -> int:\n    return 1\n\ndef neighbor() -> int:\n    return 2\n"}
-    graph = ContractGraph(modules=[Module(design_id="locked", members=["a.py::a.protected"], mutation_lock="frozen")])
+    old = {"a.py": b"def protected() -> int:\n    return 1\n", "b.py": b"def neighbor() -> int:\n    return 2\n"}
+    graph = ContractGraph(modules=[
+        Module(design_id="locked", members=["a.py"], mutation_lock="frozen"),
+        Module(design_id="free", members=["b.py"], mutation_lock="unlocked"),
+    ])
     previous = observe("old", old)
-    for replacing, expected in ((b"return 1", True), (b"return 2", False)):
-        new = {"a.py": old["a.py"].replace(replacing, b"return 3")}
+    for target, expected in (("a.py", True), ("b.py", False)):
+        new = {**old, target: old[target].replace(b"return", b"return 0 +")}
         found = evaluate(graph, GuardrailConfig(), old, new, previous, observe("new", new))
         if expected:
-            finding(found, "mutation_lock.frozen", "a.py")
+            finding(found, "mutation_lock.frozen", target)
         else:
             assert not found
 

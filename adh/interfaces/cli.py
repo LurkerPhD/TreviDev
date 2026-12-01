@@ -2,12 +2,14 @@
 import json as jsonlib
 import sys
 
+from pathlib import Path
+
 import typer
 
 from adh.adapters import git
 from adh.interfaces import graph, hooks
 from adh.interfaces.output import emit, protected, repo
-from adh.interfaces.workflow import cached_projection, export_html, inspect_snapshot, path_lock
+from adh.interfaces.workflow import cached_projection, export_html, inspect_readonly, inspect_snapshot, path_lock, sync_policy_digest
 from adh.storage import config
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -33,16 +35,23 @@ def init(install_hooks: bool = False, json: bool = False) -> None:
     if install_hooks:
         hooks.install(project)
     result = inspect_snapshot(project)
+    sync_policy_digest(project)
     emit({"initialized": True, "hooks_installed": install_hooks, "snapshot_identity": result["snapshot_identity"],
           "progress": result["progress"], "ok": result["ok"], "findings": result["findings"]}, json)
 
 
 def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
-             gate: bool = False, staged: bool = False) -> None:
-    project = repo()
-    result = inspect_snapshot(project, base, staged) if gate else cached_projection(project, base)
-    if html:
-        export_html(project, result, filename)
+             gate: bool = False, staged: bool = False,
+             target_repo: Path | None = None, out: Path | None = None) -> None:
+    project = git.root(target_repo.resolve()) if target_repo is not None else repo()
+    if gate:
+        result = inspect_snapshot(project, base, staged)
+    elif (project / ".adh").is_dir():
+        result = cached_projection(project, base)
+    else:
+        result = inspect_readonly(project, base)
+    if html or out is not None:
+        export_html(project, result, filename, out=out)
     emit(result, json)
     if gate and not result["ok"]:
         raise typer.Exit(1)
@@ -50,14 +59,18 @@ def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
 
 @app.command()
 @protected
-def xray(html: bool = False, json: bool = False) -> None:
-    _inspect(json, html, "architecture.html")
+def xray(html: bool = False, json: bool = False,
+         target_repo: Path | None = typer.Option(None, "--repo"),
+         out: Path | None = typer.Option(None, "--out")) -> None:
+    _inspect(json, html, "architecture.html", target_repo=target_repo, out=out)
 
 
 @app.command()
 @protected
-def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, json: bool = False) -> None:
-    _inspect(json, html, "diff.html", base_snapshot)
+def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, json: bool = False,
+         target_repo: Path | None = typer.Option(None, "--repo"),
+         out: Path | None = typer.Option(None, "--out")) -> None:
+    _inspect(json, html, "diff.html", base_snapshot, target_repo=target_repo, out=out)
 
 
 @app.command()

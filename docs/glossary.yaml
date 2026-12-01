@@ -255,6 +255,8 @@ terms:
 enums:
   relation_kind: [depends_on, produces, consumes, forbidden_dependency]
   observation_kind: [import, call]
+  contract_status: [observed, draft, pinned, pending_delete]
+  contract_language: [python, cpp]
   module_role:
     - domain_core
     - domain
@@ -362,6 +364,8 @@ deprecated_aliases:
 code_bindings:
   - {file: adh/contracts/vocabulary.py, symbol: RelationKind, kind: literal, enum: relation_kind}
   - {file: adh/contracts/vocabulary.py, symbol: ObservationKind, kind: literal, enum: observation_kind}
+  - {file: adh/contracts/vocabulary.py, symbol: ContractStatus, kind: literal, enum: contract_status}
+  - {file: adh/contracts/vocabulary.py, symbol: ContractLanguage, kind: literal, enum: contract_language}
   - {file: adh/contracts/vocabulary.py, symbol: ModuleRole, kind: literal, enum: module_role}
   - {file: adh/contracts/vocabulary.py, symbol: EffectPurity, kind: literal, enum: effect_purity}
   - {file: adh/contracts/vocabulary.py, symbol: ContractOrigin, kind: literal, enum: contract_origin}

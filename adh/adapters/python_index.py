@@ -9,9 +9,9 @@ from pathlib import PurePosixPath
 from .python_facts import Call, Definition, FileFacts, ImportSite
 
 
-def module_name(file: str) -> str:
+def module_name(file: str, strip_src: bool = True) -> str:
     parts = list(PurePosixPath(file).with_suffix("").parts)
-    if parts[:1] == ["src"]:
+    if strip_src and parts[:1] == ["src"] and file != "src/__init__.py":
         parts = parts[1:]
     if parts[-1:] == ["__init__"]:
         parts.pop()
@@ -32,8 +32,9 @@ class SnapshotIndex:
         self.owners: dict[str, str] = {}
         self.ambiguous: set[str] = set()
         self.facts = files
+        self.strip_src = "src/__init__.py" not in files
         for file in files:
-            mod = module_name(file)
+            mod = module_name(file, self.strip_src)
             if mod in self.modules:
                 self.ambiguous.add(mod)
             self.modules[mod] = file

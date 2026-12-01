@@ -16,10 +16,38 @@ app = typer.Typer(no_args_is_help=True)
 @app.command()
 @protected
 def create_module(design_id: str, name: str = "", parent: str | None = None,
-                  member: list[str] | None = None, role: str = "domain", purity: str = "effectful",
+                  member: list[str] | None = None, language: str = "python",
+                  role: str = "domain", purity: str = "effectful",
                   tier: str = "glass_box_strict", lane: str = "Domain", json: bool = False) -> None:
     mutation("create_module", json, design_id=design_id, name=name or design_id, parent=parent,
-             members=member or [], module_role=role, effect_purity=purity, onboarding_tier=tier, lane=lane)
+             members=member or [], language=language, module_role=role, effect_purity=purity,
+             onboarding_tier=tier, lane=lane)
+
+
+@app.command("remove-module")
+@protected
+def remove_module(design_id: str, approve: bool = False, json: bool = False) -> None:
+    mutation("remove_module", json, approve, design_id=design_id)
+
+
+@app.command()
+@protected
+def rename(design_id: str, new_id: str, approve: bool = False, json: bool = False) -> None:
+    mutation("rename", json, approve, design_id=design_id, new_id=new_id)
+
+
+@app.command("set-exports")
+@protected
+def set_exports(design_id: str, exports: list[str] | None = typer.Argument(None),
+                approve: bool = False, json: bool = False) -> None:
+    mutation("set_exports", json, approve, design_id=design_id, exports=exports or [])
+
+
+@app.command("set-layers")
+@protected
+def set_layers(layers: list[str] | None = typer.Argument(None),
+               approve: bool = False, json: bool = False) -> None:
+    mutation("set_layers", json, approve, layers=layers or [])
 
 
 @app.command()
@@ -58,9 +86,35 @@ def set_target_path(design_id: str, path: str | None = typer.Argument(None),
 @app.command()
 @protected
 def set_interface(design_id: str, module: str, qualified_name: str, signature: str,
-                  approve: bool = False, json: bool = False) -> None:
+                  language: str | None = None, approve: bool = False, json: bool = False) -> None:
     mutation("set_interface", json, approve, design_id=design_id, module=module,
-             qualified_name=qualified_name, signature=signature)
+             qualified_name=qualified_name, signature=signature, language=language)
+
+
+@app.command("remove-interface")
+@protected
+def remove_interface(design_id: str, approve: bool = False, json: bool = False) -> None:
+    mutation("remove_interface", json, approve, design_id=design_id)
+
+
+@app.command("remove-edge")
+@protected
+def remove_edge(source: str, target: str, kind: str | None = None,
+                approve: bool = False, json: bool = False) -> None:
+    mutation("remove_edge", json, approve, source=source, target=target, kind=kind)
+
+
+@app.command("set-oracle")
+@protected
+def set_oracle(design_id: str, path: str, target: list[str] | None = None,
+               approve: bool = False, json: bool = False) -> None:
+    mutation("set_oracle", json, approve, design_id=design_id, path=path, targets=target or [])
+
+
+@app.command("mark-delete")
+@protected
+def mark_delete(design_id: str, approve: bool = False, json: bool = False) -> None:
+    mutation("mark_delete", json, approve, design_id=design_id)
 
 
 @app.command()

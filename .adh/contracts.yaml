@@ -1,7 +1,13 @@
-# Phase 1 self-supervision baseline approved by the task and HLD section 10.2.
-schema_version: '2.0'
+# Phase 1 self-supervision baseline (Contract Graph Protocol v2.1).
+schema_version: '2.1'
 baseline_ref: main
-spec_revision: 1
+spec_revision: 2
+layers:
+- Host
+- Analysis
+- Adapters
+- Storage
+- Contracts
 modules:
 - design_id: contracts
   name: Domain contracts
@@ -11,12 +17,13 @@ modules:
   - adh/contracts/ownership.py
   - adh/contracts/vocabulary.py
   target_path: adh/contracts
+  language: python
   module_role: domain_core
   effect_purity: pure
   onboarding_tier: glass_box_strict
+  mutation_lock: contract_pinned
   lane: Contracts
-  contract_origin: human_pinned
-  change_authority: human_approval
+  status: pinned
   confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: engine
   name: Graph engine
@@ -24,17 +31,19 @@ modules:
   - adh/engine/__init__.py
   - adh/engine/analysis.py
   - adh/engine/dependencies.py
+  - adh/engine/mutation_ops.py
   - adh/engine/mutations.py
   - adh/engine/projection.py
   - adh/engine/reconciliation.py
   - adh/engine/topology.py
   target_path: adh/engine
+  language: python
   module_role: domain
   effect_purity: pure
   onboarding_tier: glass_box_strict
+  mutation_lock: contract_pinned
   lane: Analysis
-  contract_origin: human_pinned
-  change_authority: human_approval
+  status: pinned
   confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: rules
   name: Host guardrails
@@ -46,12 +55,13 @@ modules:
   - adh/rules/source.py
   - adh/rules/warnings.py
   target_path: adh/rules
+  language: python
   module_role: domain
   effect_purity: pure
   onboarding_tier: glass_box_strict
+  mutation_lock: contract_pinned
   lane: Analysis
-  contract_origin: human_pinned
-  change_authority: human_approval
+  status: pinned
   confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: adapters
   name: Git and Python adapters
@@ -62,12 +72,12 @@ modules:
   - adh/adapters/python_facts.py
   - adh/adapters/python_index.py
   target_path: adh/adapters
+  language: python
   module_role: infrastructure
   effect_purity: effectful
   onboarding_tier: glass_box_strict
   lane: Adapters
-  contract_origin: human_pinned
-  change_authority: human_approval
+  status: pinned
   confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: storage
   name: Local state
@@ -76,12 +86,12 @@ modules:
   - adh/storage/config.py
   - adh/storage/state.py
   target_path: adh/storage
+  language: python
   module_role: infrastructure
   effect_purity: effectful
   onboarding_tier: glass_box_strict
   lane: Storage
-  contract_origin: human_pinned
-  change_authority: human_approval
+  status: pinned
   confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: interfaces
   name: CLI and host hooks
@@ -95,86 +105,273 @@ modules:
   - adh/interfaces/output.py
   - adh/interfaces/workflow.py
   target_path: adh/interfaces
+  language: python
   module_role: domain
   effect_purity: effectful
   onboarding_tier: glass_box_strict
   lane: Host
-  contract_origin: human_pinned
-  change_authority: human_approval
+  status: pinned
   confirmed_by: Phase 1 task / HLD section 10.2
 interfaces:
 - design_id: contracts.owner
   module: contracts
   qualified_name: adh.contracts.ownership.owner
   signature: '(graph: ContractGraph, file: str, symbol: str | None=None) -> Module | None'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+- design_id: contracts.effective_status
+  module: contracts
+  qualified_name: adh.contracts.ownership.effective_status
+  signature: '(graph: ContractGraph, item: Managed) -> ContractStatus'
+- design_id: contracts.relative_path
+  module: contracts
+  qualified_name: adh.contracts.models.relative_path
+  signature: '(value: str) -> str'
 - design_id: engine.apply_delta
   module: engine
   qualified_name: adh.engine.mutations.apply_delta
   signature: '(graph: ContractGraph, operations: list[dict[str, Any]], approved: bool=False) -> ContractGraph'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+- design_id: engine.diff
+  module: engine
+  qualified_name: adh.engine.mutations.diff
+  signature: '(before: ContractGraph, after: ContractGraph) -> dict'
 - design_id: engine.analyze
   module: engine
   qualified_name: adh.engine.analysis.analyze
   signature: '(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None=None, layout: dict[str, int] | None=None) -> dict'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: engine.render_html
   module: engine
   qualified_name: adh.engine.projection.render_html
   signature: '(report: dict) -> str'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: rules.preflight
   module: rules
   qualified_name: adh.rules.boundaries.preflight
   signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, operation: str=''write'', planned_imports: Iterable[str]=()) -> list[GuardrailFinding]'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: rules.evaluate
   module: rules
   qualified_name: adh.rules.evaluate.evaluate
-  signature: '(graph: ContractGraph, config: GuardrailConfig, before: dict[str, bytes], after: dict[str, bytes], base_ir: ObservationIR, ir: ObservationIR)
-    -> list[GuardrailFinding]'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+  signature: '(graph: ContractGraph, config: GuardrailConfig, before: dict[str, bytes], after: dict[str, bytes], base_ir: ObservationIR, ir: ObservationIR) -> list[GuardrailFinding]'
+- design_id: rules.appended_only
+  module: rules
+  qualified_name: adh.rules.boundaries.appended_only
+  signature: '(path: str, old: bytes | None, new: bytes | None) -> bool'
+- design_id: rules.changed_locks
+  module: rules
+  qualified_name: adh.rules.boundaries.changed_locks
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, old: bytes | None, new: bytes | None, old_source: Source | None, new_source: Source | None) -> list[GuardrailFinding]'
+- design_id: rules.locks
+  module: rules
+  qualified_name: adh.rules.boundaries.locks
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str) -> set[str]'
+- design_id: rules.cpp_suppression
+  module: rules
+  qualified_name: adh.rules.evaluate.cpp_suppression
+  signature: '(path: str, before: bytes, after: bytes) -> list[GuardrailFinding]'
+- design_id: rules.diff_rules
+  module: rules
+  qualified_name: adh.rules.evaluate.diff_rules
+  signature: '(path: str, old: Source | None, new: Source, config: GuardrailConfig) -> list[GuardrailFinding]'
+- design_id: rules.module_rules
+  module: rules
+  qualified_name: adh.rules.evaluate.module_rules
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, old: Source | None, new: Source) -> list[GuardrailFinding]'
+- design_id: rules.sources
+  module: rules
+  qualified_name: adh.rules.evaluate.sources
+  signature: '(files: dict[str, bytes], config: GuardrailConfig, reuse: dict[bytes, Source]) -> Sources'
+- design_id: rules.capability_findings
+  module: rules
+  qualified_name: adh.rules.python_policy.capability_findings
+  signature: '(config: GuardrailConfig, path: str, names: Iterable[tuple[int, str]]) -> list[GuardrailFinding]'
+- design_id: rules.references
+  module: rules
+  qualified_name: adh.rules.python_policy.references
+  signature: '(source: Source) -> list[tuple[int, str]]'
+- design_id: rules.block
+  module: rules
+  qualified_name: adh.rules.source.block
+  signature: '(rule: str, path: str, line: int, message: str, fix: str) -> GuardrailFinding'
+- design_id: rules.matches
+  module: rules
+  qualified_name: adh.rules.source.matches
+  signature: '(path: str, patterns: Iterable[str]) -> bool'
+- design_id: rules.parse
+  module: rules
+  qualified_name: adh.rules.source.parse
+  signature: '(blob: bytes) -> Source'
 - design_id: adapters.capture
   module: adapters
   qualified_name: adh.adapters.git.capture
   signature: '(repo: Path, staged: bool=False) -> str'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+- design_id: adapters.capture_from_tree
+  module: adapters
+  qualified_name: adh.adapters.git.capture_from_tree
+  signature: '(repo: Path, head_tree: str | None, staged: bool=False) -> str'
+- design_id: adapters.git
+  module: adapters
+  qualified_name: adh.adapters.git.git
+  signature: '(repo: Path, *args: str, data: bytes | None=None, index: Path | None=None) -> bytes'
+- design_id: adapters.root
+  module: adapters
+  qualified_name: adh.adapters.git.root
+  signature: '(cwd: Path) -> Path'
+- design_id: adapters.branch
+  module: adapters
+  qualified_name: adh.adapters.git.branch
+  signature: '(repo: Path) -> str'
+- design_id: adapters.tree
+  module: adapters
+  qualified_name: adh.adapters.git.tree
+  signature: '(repo: Path, ref: str | None=None) -> str'
+- design_id: adapters.blobs
+  module: adapters
+  qualified_name: adh.adapters.git.blobs
+  signature: '(repo: Path, oid: str) -> dict[str, bytes]'
 - design_id: adapters.observe
   module: adapters
   qualified_name: adh.adapters.python.observe
   signature: '(snapshot_identity: str, files: dict[str, bytes], cache: FactCache | None=None) -> ObservationIR'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
 - design_id: storage.graph_from
   module: storage
   qualified_name: adh.storage.config.graph_from
   signature: '(raw: bytes | None, ref: str) -> ContractGraph'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+- design_id: storage.rules_from
+  module: storage
+  qualified_name: adh.storage.config.rules_from
+  signature: '(raw: bytes | None) -> GuardrailConfig'
+- design_id: storage.dump
+  module: storage
+  qualified_name: adh.storage.config.dump
+  signature: '(model: ContractGraph | GuardrailConfig) -> str'
+- design_id: storage.layout_from
+  module: storage
+  qualified_name: adh.storage.config.layout_from
+  signature: '(raw: bytes | None) -> dict[str, int]'
+- design_id: storage.sync_layout
+  module: storage
+  qualified_name: adh.storage.config.sync_layout
+  signature: '(repo: Path, graph: ContractGraph) -> None'
+- design_id: storage.initialize
+  module: storage
+  qualified_name: adh.storage.config.initialize
+  signature: '(repo: Path, ref: str) -> None'
+- design_id: storage.atomic_write
+  module: storage
+  qualified_name: adh.storage.config.atomic_write
+  signature: '(path: Path, text: str) -> None'
 - design_id: interfaces.inspect_snapshot
   module: interfaces
   qualified_name: adh.interfaces.workflow.inspect_snapshot
   signature: '(repo: Path, base: str | None=None, staged: bool=False) -> dict'
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
 data_types:
+- design_id: contracts.ContractGraph
+  module: contracts
+  name: ContractGraph
+  qualified_name: adh.contracts.models.ContractGraph
+  fields:
+    schema_version: str
+    baseline_ref: str
+    spec_revision: int
+    layers: list[str]
+    modules: list[Module]
+    interfaces: list[PublicInterface]
+    data_types: list[DataType]
+    relations: list[Relation]
+    oracles: list[OracleContract]
+- design_id: contracts.Module
+  module: contracts
+  name: Module
+  qualified_name: adh.contracts.models.Module
+  fields:
+    name: str
+    parent: str | None
+    members: list[str]
+    exports: list[str]
+    target_path: str | None
+    language: ContractLanguage
+    module_role: ModuleRole
+    effect_purity: EffectPurity
+    onboarding_tier: OnboardingTier
+    mutation_lock: MutationLock
+    lane: str
+    status: ContractStatus
+- design_id: contracts.PublicInterface
+  module: contracts
+  name: PublicInterface
+  qualified_name: adh.contracts.models.PublicInterface
+  fields:
+    module: str
+    qualified_name: str
+    signature: str
+    language: ContractLanguage | None
+- design_id: contracts.DataType
+  module: contracts
+  name: DataType
+  qualified_name: adh.contracts.models.DataType
+  fields:
+    module: str
+    name: str
+    qualified_name: str | None
+    kind: str
+    fields: dict[str, str]
+    language: ContractLanguage | None
+- design_id: contracts.Relation
+  module: contracts
+  name: Relation
+  qualified_name: adh.contracts.models.Relation
+  fields:
+    source: str
+    target: str
+    kind: RelationKind
+    payload_types: list[str]
+    rationale: str
+- design_id: contracts.ObservationIR
+  module: contracts
+  name: ObservationIR
+  qualified_name: adh.contracts.models.ObservationIR
+  fields:
+    snapshot_identity: str
+    files: list[str]
+    file_hashes: dict[str, str]
+    symbols: list[ObservedSymbol]
+    edges: list[ObservedEdge]
+    errors: dict[str, str]
+    exports: dict[str, list[str]]
+    explicit_exports: list[str]
+- design_id: contracts.ObservedEdge
+  module: contracts
+  name: ObservedEdge
+  qualified_name: adh.contracts.models.ObservedEdge
+  fields:
+    is_reexport: bool
+    source_symbol: str
+    target_file: str | None
+    target_symbol: str | None
+    kind: ObservationKind
+- design_id: contracts.ObservedSymbol
+  module: contracts
+  name: ObservedSymbol
+  qualified_name: adh.contracts.models.ObservedSymbol
+  fields:
+    symbol_identity: str
+    signature: str | None
+    design_id: str | None
+    fields: dict[str, str]
+- design_id: contracts.GuardrailConfig
+  module: contracts
+  name: GuardrailConfig
+  qualified_name: adh.contracts.models.GuardrailConfig
+  fields:
+    path_locks: dict[str, MutationLock]
+    capability_whitelist: dict[str, list[str]]
+    manifest_paths: list[str]
+    import_packages: dict[str, str]
+    extra_dependencies: list[str]
+    core_paths: list[str]
+    entry_points: list[str]
+    scan_paths: list[str]
+    max_changed_modules: int
+    max_deleted_lines: int
+    max_file_lines: int
+    max_function_complexity: int
 - design_id: contracts.GuardrailFinding
   module: contracts
   name: GuardrailFinding
@@ -186,9 +383,36 @@ data_types:
     line: int
     message: str
     suggested_fix: str
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+- design_id: contracts.Managed
+  module: contracts
+  name: Managed
+  qualified_name: adh.contracts.models.Managed
+  fields:
+    design_id: str
+    status: ContractStatus | None
+    contract_origin: ContractOrigin
+    governance_coverage: GovernanceCoverage
+    change_authority: ChangeAuthority
+    confirmed_by: str | None
+- design_id: contracts.OracleContract
+  module: contracts
+  name: OracleContract
+  qualified_name: adh.contracts.models.OracleContract
+  fields:
+    path: str
+    targets: list[str]
+- design_id: contracts.ContractLanguage
+  module: contracts
+  name: ContractLanguage
+  qualified_name: adh.contracts.vocabulary.ContractLanguage
+  kind: alias
+  fields: {}
+- design_id: contracts.MutationLock
+  module: contracts
+  name: MutationLock
+  qualified_name: adh.contracts.vocabulary.MutationLock
+  kind: alias
+  fields: {}
 - design_id: contracts.Provenance
   module: contracts
   name: Provenance
@@ -198,9 +422,32 @@ data_types:
     version: str
     snapshot_identity: str
     config_hash: str
-  contract_origin: human_pinned
-  change_authority: human_approval
-  confirmed_by: Phase 1 task / HLD section 10.2
+- design_id: rules.Source
+  module: rules
+  name: Source
+  qualified_name: adh.rules.source.Source
+  fields:
+    tree: ast.Module
+    aliases: dict[str, str]
+    imports: list[tuple[int, str]]
+    comments: list[tuple[int, str]]
+    lines: list[str]
+- design_id: adapters.LanguageAdapter
+  module: adapters
+  name: LanguageAdapter
+  qualified_name: adh.adapters.LanguageAdapter
+  fields: {}
+- design_id: storage.Store
+  module: storage
+  name: Store
+  qualified_name: adh.storage.state.Store
+  fields: {}
+- design_id: storage.StorageError
+  module: storage
+  name: StorageError
+  qualified_name: adh.storage.state.StorageError
+  kind: alias
+  fields: {}
 relations:
 - from: engine
   to: contracts
@@ -255,4 +502,16 @@ relations:
   kind: forbidden_dependency
 - from: rules
   to: interfaces
+  kind: forbidden_dependency
+- from: engine
+  to: rules
+  kind: forbidden_dependency
+- from: rules
+  to: engine
+  kind: forbidden_dependency
+- from: adapters
+  to: storage
+  kind: forbidden_dependency
+- from: storage
+  to: adapters
   kind: forbidden_dependency

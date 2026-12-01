@@ -9,8 +9,7 @@ import textwrap
 from pathlib import Path
 
 from adh.adapters import git
-from adh.rules import preflight
-from adh.rules.boundaries import appended_only, changed_locks, locks
+from adh.rules.boundaries import appended_only, changed_locks, locks, preflight
 from adh.rules.evaluate import cpp_suppression, diff_rules, module_rules, sources
 from adh.rules.python_policy import capability_findings, references
 from adh.rules.source import Source, block, matches, parse
@@ -28,8 +27,10 @@ def _host_settings(path: Path) -> dict:
     hooks = settings.setdefault("hooks", {})
     for event in ("PreToolUse", "PostToolUse", "Stop"):
         entry = {"hooks": [{"type": "command", "command": hook_command(event)}]}
-        if event != "Stop":
+        if event == "PreToolUse":
             entry["matcher"] = "Edit|Write|NotebookEdit"
+        elif event == "PostToolUse":
+            entry["matcher"] = "Edit|Write|NotebookEdit|Bash"
         items = hooks.setdefault(event, [])
         if entry not in items:
             items.append(entry)
@@ -152,8 +153,11 @@ def _appends(path: Path, rel: str, inputs: dict, snippet: str) -> bool:
         return appended_only(rel, previous, snippet.encode())
     old = inputs.get("old_string", "")
     contents = path.read_bytes() if path.is_file() and old else b""
-    return bool(old and not inputs.get("replace_all") and contents.endswith(old.encode())
-                and contents.count(old.encode()) == 1 and snippet.startswith(old))
+    old_bytes = old.encode()
+    if not old or inputs.get("replace_all") or contents.count(old_bytes) != 1:
+        return False
+    updated = contents.replace(old_bytes, snippet.encode(), 1)
+    return appended_only(rel, contents, updated)
 
 
 def _plan(repo: Path, rel: str, inputs: dict, check_append: bool, check_imports: bool) -> tuple[str, list[str]]:
@@ -172,6 +176,10 @@ def _plan(repo: Path, rel: str, inputs: dict, check_append: bool, check_imports:
 
 def _preflight(repo: Path, payload: dict) -> list[GuardrailFinding]:
     rel = _target(repo, payload)
+    if rel in {config.CONTRACT, config.RULES}:
+        return [block("policy.frozen_for_agent", rel, 1,
+                      "Contract and guardrail policy files cannot be edited directly by the agent.",
+                      "Use adh graph commands or request human approval.")]
     original = _selected(repo, "HEAD", [config.CONTRACT, config.RULES])
     live = {p: (repo / p).read_bytes() for p in (config.CONTRACT, config.RULES) if (repo / p).is_file()}
     policies = _policies(original, live)
@@ -180,7 +188,37 @@ def _preflight(repo: Path, payload: dict) -> list[GuardrailFinding]:
     return [item for graph, rules in policies for item in preflight(graph, rules, rel, operation, names)]
 
 
+def _check_bash_tamper(repo: Path) -> list[GuardrailFinding]:
+    from contextlib import closing
+    from adh.interfaces.workflow import database, policy_digest
+
+    head_oid = git.tree(repo)
+    head_files = _selected(repo, head_oid, [config.CONTRACT, config.RULES])
+    live_c = (repo / config.CONTRACT).read_bytes() if (repo / config.CONTRACT).is_file() else None
+    live_r = (repo / config.RULES).read_bytes() if (repo / config.RULES).is_file() else None
+    if live_c == head_files.get(config.CONTRACT) and live_r == head_files.get(config.RULES):
+        return []
+    approved = None
+    if (repo / ".adh/state.db").is_file():
+        with closing(database(repo)) as store:
+            approved = store.policy_digest(git.branch(repo))
+    if approved is not None and approved == policy_digest(live_c, live_r):
+        return []
+    findings: list[GuardrailFinding] = []
+    for path_str, live_val in ((config.CONTRACT, live_c), (config.RULES, live_r)):
+        head_val = head_files.get(path_str)
+        if live_val != head_val:
+            if head_val is not None:
+                config.atomic_write(repo / path_str, head_val.decode("utf-8"))
+            findings.append(block("policy.unapproved_change", path_str, 1,
+                                  "Unapproved Bash modification to policy file was detected and reverted.",
+                                  "Use approved adh graph / pin / lock workflows instead of editing policy files."))
+    return findings
+
+
 def _feedback(repo: Path, payload: dict) -> list[GuardrailFinding]:
+    if payload.get("tool_name") == "Bash":
+        return _check_bash_tamper(repo)
     rel = _target(repo, payload)
     paths = [config.CONTRACT, config.RULES, rel]
     baseline = git.tree(repo)

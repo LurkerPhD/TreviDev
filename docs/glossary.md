@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:747ba9e9613a2e21 | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:12abc6f321235545 | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:747ba9e9613a2e21`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:12abc6f321235545`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
@@ -56,6 +56,8 @@
 |---|---|---|
 | `relation_kind` | `depends_on`, `produces`, `consumes`, `forbidden_dependency` | `adh/contracts/vocabulary.py:RelationKind` |
 | `observation_kind` | `import`, `call` | `adh/contracts/vocabulary.py:ObservationKind` |
+| `contract_status` | `observed`, `draft`, `pinned`, `pending_delete` | `adh/contracts/vocabulary.py:ContractStatus` |
+| `contract_language` | `python`, `cpp` | `adh/contracts/vocabulary.py:ContractLanguage` |
 | `module_role` | `domain_core`, `domain`, `infrastructure` | `adh/contracts/vocabulary.py:ModuleRole` |
 | `effect_purity` | `pure`, `effectful` | `adh/contracts/vocabulary.py:EffectPurity` |
 | `contract_origin` | `human_pinned`, `agent_assumed` | `adh/contracts/vocabulary.py:ContractOrigin` |

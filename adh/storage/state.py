@@ -18,10 +18,13 @@ class Store:
         CREATE TABLE IF NOT EXISTS state (
             baseline_ref TEXT PRIMARY KEY, spec_revision INTEGER NOT NULL DEFAULT 0,
             state_version INTEGER NOT NULL DEFAULT 0, analysis_generation INTEGER NOT NULL DEFAULT 0,
-            snapshot_identity TEXT
+            snapshot_identity TEXT, policy_digest TEXT
         );
         CREATE TABLE IF NOT EXISTS syntax_cache (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
+        cols = {row[1] for row in self.db.execute("PRAGMA table_info(state)").fetchall()}
+        if "policy_digest" not in cols:
+            self.db.execute("ALTER TABLE state ADD COLUMN policy_digest TEXT")
 
     def close(self) -> None:
         self.db.close()
@@ -55,11 +58,24 @@ class Store:
                 (oid, oid, revision, ref, generation))
             return changed.rowcount == 1
 
-    def update_graph(self, ref: str, revision: int) -> None:
+    def update_graph(self, ref: str, revision: int, policy_digest: str | None = None) -> None:
         self.ensure(ref)
-        self.db.execute("""UPDATE state SET spec_revision=?,
-            analysis_generation=analysis_generation+1 WHERE baseline_ref=?""",
-            (revision, ref))
+        if policy_digest is not None:
+            self.db.execute("""UPDATE state SET spec_revision=?, policy_digest=?,
+                analysis_generation=analysis_generation+1 WHERE baseline_ref=?""",
+                (revision, policy_digest, ref))
+        else:
+            self.db.execute("""UPDATE state SET spec_revision=?,
+                analysis_generation=analysis_generation+1 WHERE baseline_ref=?""",
+                (revision, ref))
+
+    def set_policy_digest(self, ref: str, digest: str) -> None:
+        self.ensure(ref)
+        self.db.execute("UPDATE state SET policy_digest=? WHERE baseline_ref=?", (digest, ref))
+
+    def policy_digest(self, ref: str) -> str | None:
+        row = self.db.execute("SELECT policy_digest FROM state WHERE baseline_ref=?", (ref,)).fetchone()
+        return row[0] if row else None
 
     def state(self, ref: str) -> dict:
         self.ensure(ref)

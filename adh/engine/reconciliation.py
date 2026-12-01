@@ -6,8 +6,7 @@ from dataclasses import dataclass, field
 from adh.contracts.models import (
     ContractGraph, DataType, GuardrailFinding, Module, ObservationIR, ObservedSymbol, PublicInterface,
 )
-from adh.contracts.ownership import owner
-from adh.contracts.vocabulary import MappingVerdict
+from adh.contracts.ownership import effective_status, owner
 
 
 def diagnostic(rule: str, hard: bool, file: str, line: int, message: str, fix: str) -> dict:
@@ -17,7 +16,7 @@ def diagnostic(rule: str, hard: bool, file: str, line: int, message: str, fix: s
 
 @dataclass(frozen=True)
 class Match:
-    verdict: MappingVerdict
+    verdict: str
     reason: str
     file: str
     line: int = 1
@@ -106,6 +105,13 @@ def _symbol(item: DataType | PublicInterface, module: Module, graph: ContractGra
     if anchors and _semantic(anchors[0]):
         s = anchors[0]
         return Match("CANDIDATE_REMAP", f"Confirm the unique anchor at {s.symbol_identity}", s.file, s.line)
+    return _fallback_match(item, name, file, files, ir)
+
+
+def _fallback_match(item: DataType | PublicInterface, name: str, file: str,
+                    files: set[str], ir: ObservationIR) -> Match:
+    if isinstance(item, DataType) and item.kind == "alias" and any(item.name in ir.exports.get(f, []) for f in files):
+        return Match("MATCHED", f"Declared alias {item.name} is exported", file)
     if files & ir.errors.keys():
         return Match("UNKNOWN", "A member could not be analyzed", file)
     return Match("MISSING", f"Declared symbol {name} was not observed", file)
@@ -164,5 +170,5 @@ def reconcile(graph: ContractGraph, ir: ObservationIR) -> tuple[list[dict], list
         records.append(match.row(item.design_id, item.module, item.governance_coverage == "required_upfront"))
     records += _exports(graph, ir, index, declared)
     pinned = {item.design_id for item in [*graph.modules, *graph.interfaces, *graph.data_types]
-              if item.contract_origin == "human_pinned"}
+              if effective_status(graph, item) == "pinned"}
     return records, _findings(records, pinned)

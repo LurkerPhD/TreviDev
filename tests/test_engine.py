@@ -33,10 +33,9 @@ def report_for(src, dst, relations, edges, base=None):
     return analyze(graph, ir, base)
 
 
-def test_cross_directory_logical_edges_and_symbol_override():
+def test_cross_directory_logical_edges_and_file_ownership():
     src = module("api", "physical/old.py", target_path="stale/directory")
-    src.members.append("physical/mixed.py")
-    dst = module("core", "physical/mixed.py::physical.mixed._internal", target_path="where/else")
+    dst = module("core", "physical/mixed.py", target_path="where/else")
     observed = edge("physical/old.py", "physical/mixed.py", target_symbol="physical.mixed._internal")
     report = report_for(src, dst, [], [observed])
     assert [(e["source"], e["target"]) for e in report["edges"]] == [("api", "core")]
@@ -59,9 +58,10 @@ def test_certain_expected_edges_only_block_and_preserve_legacy_debt():
     assert all(f["severity"] == "visual_warning" for f in report["findings"])
     hidden = hit.model_copy(update={"target_symbol": "b._new"})
     report = report_for(src, dst, [relation], [hidden], base)
-    assert [f["rule_id"] for f in report["findings"] if f["severity"] == "hard_block"] == ["edge.private_import"]
+    assert {f["rule_id"] for f in report["findings"] if f["severity"] == "hard_block"} == {"edge.private_import", "edge.undeclared_symbol"}
     weak = hidden.model_copy(update={"relation_modality": "may", "soundness": "unsound"})
     assert all(f["severity"] == "visual_warning" for f in report_for(src, dst, [relation], [weak])["findings"])
+    src.status = "draft"
     src.contract_origin = "agent_assumed"
     assert all(f["severity"] == "visual_warning" for f in report_for(src, dst, [relation], [hit])["findings"])
 

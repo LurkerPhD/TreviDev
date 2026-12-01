@@ -128,7 +128,7 @@ def observe(snapshot_identity: str, files: dict[str, bytes], cache: FactCache | 
             report.errors[path] = str(exc)
     index = SnapshotIndex(parsed)
     for path, facts in parsed.items():
-        mod = module_name(path)
+        mod = module_name(path, index.strip_src)
         if mod not in index.modules:
             report.errors[path] = f"ambiguous import root for {mod}"
             continue

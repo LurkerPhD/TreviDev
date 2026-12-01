@@ -3,102 +3,42 @@ from __future__ import annotations
 
 from typing import Any
 
-from adh.contracts.models import ContractGraph, Managed, Module, PublicInterface, Relation
+from adh.contracts.models import ContractGraph, PublicInterface
+from adh.engine import mutation_ops as ops
 
-
-def node(graph: ContractGraph, design_id: str) -> Managed:
-    for item in [*graph.modules, *graph.interfaces, *graph.data_types]:
-        if item.design_id == design_id:
-            return item
-    raise ValueError(f"unknown design_id {design_id!r}")
-
-
-def module(graph: ContractGraph, design_id: str) -> Module:
-    item = node(graph, design_id)
-    if not isinstance(item, Module):
-        raise ValueError(f"expected module: {design_id}")
-    return item
-
-
-def _create(graph: ContractGraph, design_id: str, **fields: Any) -> None:
-    item = Module(design_id=design_id, **fields)
-    if item.contract_origin == "human_pinned":
-        raise ValueError("create a draft, then pin it")
-    graph.modules.append(item)
-
-
-def _promote(graph: ContractGraph, design_id: str) -> None:
-    item = module(graph, design_id)
-    if item.parent is None:
-        raise ValueError("module is already at the root")
-    item.parent = module(graph, item.parent).parent
-
-
-def _demote(graph: ContractGraph, design_id: str, new_parent: str) -> None:
-    item = module(graph, design_id)
-    if module(graph, new_parent).parent != item.parent:
-        raise ValueError("demote requires a sibling container")
-    item.parent = new_parent
-
-
-def _reparent(graph: ContractGraph, design_id: str, new_parent: str | None) -> None:
-    module(graph, design_id).parent = new_parent
-
-
-def _members(graph: ContractGraph, design_id: str, members: list[str]) -> None:
-    module(graph, design_id).members = members
-
-
-def _target(graph: ContractGraph, design_id: str, path: str | None) -> None:
-    module(graph, design_id).target_path = path
-
-
-def _interface(graph: ContractGraph, design_id: str, module: str, qualified_name: str, signature: str) -> None:
-    fields = dict(module=module, qualified_name=qualified_name, signature=signature)
-    for item in graph.interfaces:
-        if item.design_id == design_id:
-            item.module, item.qualified_name, item.signature = module, qualified_name, signature
-            return
-    graph.interfaces.append(PublicInterface(design_id=design_id, **fields))
-
-
-def _edge(graph: ContractGraph, source: str, target: str, kind: str = "depends_on") -> None:
-    relation = Relation(source=source, target=target, kind=kind)
-    if relation not in graph.relations:
-        graph.relations.append(relation)
-
-
-def _forbid(graph: ContractGraph, source: str, target: str) -> None:
-    _edge(graph, source, target, "forbidden_dependency")
-
-
-def _lock(graph: ContractGraph, design_id: str, lock: str) -> None:
-    module(graph, design_id).mutation_lock = lock
-
-
-def _pin(graph: ContractGraph, design_id: str | None = None, actor: str = "human") -> None:
-    if not actor.strip():
-        raise ValueError("pin requires an actor")
-    items = [node(graph, design_id)] if design_id else [*graph.modules, *graph.interfaces, *graph.data_types]
-    for item in items:
-        if item.contract_origin != "human_pinned":
-            item.contract_origin = "human_pinned"
-            item.change_authority = "human_approval"
-            item.confirmed_by = actor
-
+node = ops.node
+module = ops.module
 
 _OPERATIONS = {
-    "create_module": _create, "promote": _promote, "demote": _demote, "reparent": _reparent,
-    "set_members": _members, "set_target_path": _target, "set_interface": _interface,
-    "add_edge": _edge, "forbid_edge": _forbid, "set_lock": _lock, "pin": _pin,
+    "create_module": ops.op_create_module, "remove_module": ops.op_remove_module,
+    "promote": ops.op_promote, "demote": ops.op_demote, "reparent": ops.op_reparent,
+    "rename": ops.op_rename, "set_members": ops.op_members, "set_target_path": ops.op_target,
+    "set_exports": ops.op_exports, "set_layers": ops.op_layers,
+    "set_interface": ops.op_interface, "remove_interface": ops.op_remove_interface,
+    "set_datatype": ops.op_datatype, "remove_datatype": ops.op_remove_datatype,
+    "add_edge": ops.op_edge, "forbid_edge": ops.op_forbid, "remove_edge": ops.op_remove_edge,
+    "set_oracle": ops.op_oracle, "remove_oracle": ops.op_remove_oracle,
+    "set_lock": ops.op_lock, "mark_delete": ops.op_mark_delete, "pin": ops.op_pin,
 }
 
 
 def _boundary(graph: ContractGraph, pinned: set[str]) -> tuple:
-    items = [*graph.modules, *graph.interfaces, *graph.data_types]
+    items = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
     items_in_scope = [i for i in items if i.design_id in pinned or
                       (isinstance(i, PublicInterface) and i.module in pinned)]
-    return items_in_scope, [r for r in graph.relations if r.source in pinned]
+    return items_in_scope, [r for r in graph.relations if r.source in pinned], graph.layers
+
+
+def _check_layer_order(graph: ContractGraph, args: dict[str, Any], approved: bool) -> None:
+    if approved or not graph.layers:
+        return
+    src = module(graph, args["source"])
+    dst = module(graph, args["target"])
+    if dst.module_role == "infrastructure":
+        return
+    if src.lane in graph.layers and dst.lane in graph.layers:
+        if graph.layers.index(src.lane) > graph.layers.index(dst.lane):
+            raise ValueError("layer inversion: downstream cannot depend on upstream without explicit approval")
 
 
 def _apply_one(draft: ContractGraph, operation: dict, approved: bool) -> bool:
@@ -106,9 +46,11 @@ def _apply_one(draft: ContractGraph, operation: dict, approved: bool) -> bool:
     action = args.pop("op", None)
     if action not in _OPERATIONS:
         raise ValueError(f"unknown graph operation: {action}")
-    pinned = {i.design_id for i in [*draft.modules, *draft.interfaces, *draft.data_types]
-              if i.contract_origin == "human_pinned"}
+    pinned = {i.design_id for i in [*draft.modules, *draft.interfaces, *draft.data_types, *draft.oracles]
+              if i.status == "pinned" or i.contract_origin == "human_pinned"}
     before = draft.model_copy(deep=True)
+    if action == "add_edge" and args.get("kind", "depends_on") != "forbidden_dependency":
+        _check_layer_order(draft, args, approved)
     try:
         _OPERATIONS[action](draft, **args)
     except TypeError as error:
@@ -126,7 +68,7 @@ def apply_delta(graph: ContractGraph, operations: list[dict[str, Any]], approved
         if operation.get("op") == "pin" and len(operations) > 1 and not approved:
             raise ValueError("pin separately or explicitly approve the entire delta")
         approved_change |= _apply_one(draft, operation, approved)
-    checked = ContractGraph.model_validate(draft.model_dump())
+    checked = ContractGraph.model_validate(draft.model_dump(by_alias=True))
     if approved_change and checked != graph:
         checked.spec_revision += 1
     return checked
@@ -138,6 +80,10 @@ def _one(graph: ContractGraph, op: str, approved: bool = False, **fields: object
 
 def create_module(graph: ContractGraph, design_id: str, **fields: object) -> ContractGraph:
     return _one(graph, "create_module", design_id=design_id, **fields)
+
+
+def remove_module(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "remove_module", approved, design_id=design_id)
 
 
 def promote(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
@@ -152,6 +98,10 @@ def reparent(graph: ContractGraph, design_id: str, new_parent: str | None, *, ap
     return _one(graph, "reparent", approved, design_id=design_id, new_parent=new_parent)
 
 
+def rename(graph: ContractGraph, design_id: str, new_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "rename", approved, design_id=design_id, new_id=new_id)
+
+
 def set_members(graph: ContractGraph, design_id: str, members: list[str], *, approved: bool = False) -> ContractGraph:
     return _one(graph, "set_members", approved, design_id=design_id, members=members)
 
@@ -160,23 +110,65 @@ def set_target_path(graph: ContractGraph, design_id: str, path: str | None, *, a
     return _one(graph, "set_target_path", approved, design_id=design_id, path=path)
 
 
+def set_exports(graph: ContractGraph, design_id: str, exports: list[str], *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_exports", approved, design_id=design_id, exports=exports)
+
+
+def set_layers(graph: ContractGraph, layers: list[str], *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_layers", approved, layers=layers)
+
+
 def set_interface(graph: ContractGraph, design_id: str, module: str, qualified_name: str, signature: str,
-                  *, approved: bool = False) -> ContractGraph:
+                  language: str | None = None, *, approved: bool = False) -> ContractGraph:
     return _one(graph, "set_interface", approved, design_id=design_id, module=module,
-                qualified_name=qualified_name, signature=signature)
+                qualified_name=qualified_name, signature=signature, language=language)
+
+
+def remove_interface(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "remove_interface", approved, design_id=design_id)
+
+
+def set_datatype(graph: ContractGraph, design_id: str, module: str, name: str, kind: str = "class",
+                 fields: dict[str, str] | None = None, qualified_name: str | None = None,
+                 language: str | None = None, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_datatype", approved, design_id=design_id, module=module, name=name,
+                kind=kind, fields=fields or {}, qualified_name=qualified_name, language=language)
+
+
+def remove_datatype(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "remove_datatype", approved, design_id=design_id)
 
 
 def add_edge(graph: ContractGraph, source: str, target: str, kind: str = "depends_on",
-             *, approved: bool = False) -> ContractGraph:
-    return _one(graph, "add_edge", approved, source=source, target=target, kind=kind)
+             rationale: str = "", *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "add_edge", approved, source=source, target=target, kind=kind, rationale=rationale)
 
 
-def forbid_edge(graph: ContractGraph, source: str, target: str, *, approved: bool = False) -> ContractGraph:
-    return _one(graph, "forbid_edge", approved, source=source, target=target)
+def forbid_edge(graph: ContractGraph, source: str, target: str, rationale: str = "",
+                *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "forbid_edge", approved, source=source, target=target, rationale=rationale)
+
+
+def remove_edge(graph: ContractGraph, source: str, target: str, kind: str | None = None,
+                *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "remove_edge", approved, source=source, target=target, kind=kind)
+
+
+def set_oracle(graph: ContractGraph, design_id: str, path: str, targets: list[str],
+               *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_oracle", approved, design_id=design_id, path=path, targets=targets)
+
+
+def remove_oracle(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "remove_oracle", approved, design_id=design_id)
 
 
 def set_lock(graph: ContractGraph, design_id: str, lock: str, *, approved: bool = False) -> ContractGraph:
     return _one(graph, "set_lock", approved, design_id=design_id, lock=lock)
+
+
+def mark_delete(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "mark_delete", approved, design_id=design_id)
 
 
 def pin(graph: ContractGraph, design_id: str | None = None, actor: str = "human") -> ContractGraph:
@@ -185,7 +177,7 @@ def pin(graph: ContractGraph, design_id: str | None = None, actor: str = "human"
 
 def diff(before: ContractGraph, after: ContractGraph) -> dict:
     def entries(graph: ContractGraph) -> dict:
-        items = {i.design_id: i.model_dump() for i in [*graph.modules, *graph.interfaces, *graph.data_types]}
+        items = {i.design_id: i.model_dump() for i in [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]}
         for r in graph.relations:
             items[f"{r.source} → {r.target} ({r.kind})"] = r.model_dump(by_alias=True)
         return items

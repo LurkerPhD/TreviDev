@@ -1,6 +1,6 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:747ba9e9613a2e21",
+  "source_hash": "sha256:12abc6f321235545",
   "hld_version": "2.0",
   "enums": {
     "relation_kind": [
@@ -12,6 +12,16 @@
     "observation_kind": [
       "import",
       "call"
+    ],
+    "contract_status": [
+      "observed",
+      "draft",
+      "pinned",
+      "pending_delete"
+    ],
+    "contract_language": [
+      "python",
+      "cpp"
     ],
     "module_role": [
       "domain_core",

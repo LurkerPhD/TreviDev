@@ -15,12 +15,14 @@ _SUPPRESS = re.compile(r"#\s*(?:type\s*:\s*ignore\b|noqa\b|pragma\s*:\s*no\s*(?:
 _SKIPS = frozenset(("pytest.mark.skip", "pytest.mark.skipif", "pytest.skip", "pytest.importorskip",
                     "unittest.skip", "unittest.skipIf", "unittest.skipUnless"))
 _EFFECT_MODULES = frozenset(("subprocess", "sqlite3", "socket", "httpx", "requests", "aiohttp",
-                             "urllib.request", "shutil", "secrets", "tempfile", "multiprocessing"))
+                             "urllib.request", "http.client", "glob", "shutil", "secrets", "tempfile", "multiprocessing"))
 _EFFECT_SYMBOLS = frozenset(("os.getenv", "os.environ", "os.environb", "os.putenv", "os.unsetenv",
                              "os.remove", "os.unlink", "os.rename", "os.replace", "os.mkdir", "os.makedirs",
                              "os.open", "os.write", "os.read", "os.listdir", "os.scandir", "os.getcwd",
-                             "os.system", "os.chmod", "os.link", "os.symlink", "os.chdir", "os.walk",
+                             "os.system", "os.popen", "os.chmod", "os.link", "os.symlink", "os.chdir", "os.walk",
                              "os.rmdir", "os.truncate", "os.fsync", "os.stat", "os.utime",
+                             "os.path.exists", "os.path.isfile", "os.path.isdir",
+                             "pathlib.Path.cwd", "pathlib.Path.home",
                              "builtins.open", "io.open", "time.time", "time.monotonic",
                              "time.perf_counter", "datetime.datetime.now", "time.sleep"))
 _PATH_IO = frozenset(("write_text", "write_bytes", "read_text", "read_bytes", "open", "mkdir", "touch",
@@ -76,16 +78,20 @@ def broad_handler(node: ast.ExceptHandler, aliases: dict[str, str]) -> bool:
     return any(qualified(t, aliases).removeprefix("builtins.") in {"BaseException", "Exception"} for t in types)
 
 
-def silent(stmt: ast.stmt) -> bool:
+def silent(stmt: ast.stmt, aliases: dict[str, str]) -> bool:
     if isinstance(stmt, ast.Pass):
         return True
     if not isinstance(stmt, ast.Return):
         return False
     value = stmt.value
-    if value is None or isinstance(value, ast.Constant) and value.value is None:
+    if value is None:
+        return True
+    if isinstance(value, ast.Constant) and value.value in (None, "", b"", False, 0):
         return True
     if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
         return not value.elts
+    if isinstance(value, ast.Call) and not value.args and not value.keywords:
+        return qualified(value.func, aliases) in {"set", "list", "dict", "tuple", "frozenset"}
     return isinstance(value, ast.Dict) and not value.keys
 
 
@@ -93,7 +99,7 @@ def fail_loud(path: str, source: Source, changes: set[int]) -> list[GuardrailFin
     result = []
     for node in ast.walk(source.tree):
         if isinstance(node, ast.ExceptHandler) and broad_handler(node, source.aliases):
-            if all(silent(stmt) for stmt in node.body) and changes.intersection(range(node.lineno, (node.end_lineno or node.lineno) + 1)):
+            if all(silent(stmt, source.aliases) for stmt in node.body) and changes.intersection(range(node.lineno, (node.end_lineno or node.lineno) + 1)):
                 result.append(block("fail_loud", path, node.lineno, "Broad exception silently discards a failure.",
                                     "Catch the specific recoverable error or propagate the failure."))
         if isinstance(node, ast.Call) and node.lineno in changes and not test_path(path):
@@ -103,16 +109,27 @@ def fail_loud(path: str, source: Source, changes: set[int]) -> list[GuardrailFin
     return result
 
 
+def _bind_path_node(node: ast.AST, aliases: dict[str, str], bound: set[str]) -> bool:
+    if isinstance(node, ast.Assign) and is_path(node.value, aliases, bound):
+        added = [t.id for t in node.targets if isinstance(t, ast.Name) and t.id not in bound]
+        bound.update(added)
+        return bool(added)
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id not in bound:
+        ann = qualified(node.annotation, aliases) == "pathlib.Path"
+        val = node.value is not None and is_path(node.value, aliases, bound)
+        if ann or val:
+            bound.add(node.target.id)
+            return True
+    return False
+
+
 def path_bindings(source: Source) -> set[str]:
-    bound = set()
-    for node in ast.walk(source.tree):
-        if isinstance(node, ast.arg) and node.annotation is not None:
-            if qualified(node.annotation, source.aliases) == "pathlib.Path":
-                bound.add(node.arg)
-        if isinstance(node, ast.Assign) and qualified(node.value, source.aliases) == "pathlib.Path()":
-            bound.update(t.id for t in node.targets if isinstance(t, ast.Name))
-        if isinstance(node, ast.AnnAssign) and qualified(node.annotation, source.aliases) == "pathlib.Path":
-            bound.add(qualified(node.target, source.aliases))
+    bound = {node.arg for node in ast.walk(source.tree)
+             if isinstance(node, ast.arg) and node.annotation is not None
+             and qualified(node.annotation, source.aliases) == "pathlib.Path"}
+    nodes = list(ast.walk(source.tree))
+    while any(_bind_path_node(n, source.aliases, bound) for n in nodes):
+        pass
     return bound
 
 

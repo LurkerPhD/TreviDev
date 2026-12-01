@@ -1,6 +1,7 @@
 """Orchestrate the same immutable analysis for CLI and host gates."""
 from __future__ import annotations
 
+import hashlib
 import json
 from contextlib import closing
 from dataclasses import dataclass
@@ -9,13 +10,22 @@ from pathlib import Path
 
 from adh.adapters import LanguageAdapter, git
 from adh.adapters.python import observe
-from adh.contracts.models import ContractGraph, GuardrailConfig, ObservationIR, relative_path
+from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
+from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
 from adh.rules import evaluate
 from adh.storage import config
 from adh.storage.state import Store
+
+
+def policy_digest(contract_bytes: bytes | None, rules_bytes: bytes | None) -> str:
+    h = hashlib.sha256()
+    h.update(contract_bytes or b"")
+    h.update(b"\0")
+    h.update(rules_bytes or b"")
+    return h.hexdigest()
 
 
 def database(repo: Path) -> Store:
@@ -50,7 +60,59 @@ class SnapshotInput:
                    config.rules_from(files.get(config.RULES)))
 
 
-def _baseline_diagnostics(store: Store | None, candidate: SnapshotInput, baseline: SnapshotInput,
+def _module_changed(module_id: str, graph: ContractGraph, base_files: dict[str, bytes], cand_files: dict[str, bytes]) -> bool:
+    for m in graph.modules:
+        if m.design_id == module_id:
+            return any(base_files.get(p) != cand_files.get(p) for p in m.members)
+    return False
+
+
+def _pinned_ids(graph: ContractGraph) -> set[str]:
+    return {i.design_id for i in [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
+            if effective_status(graph, i) == "pinned"}
+
+
+def _policy_tamper(store: Store | None, ref: str, baseline: SnapshotInput, candidate: SnapshotInput) -> list[dict]:
+    if store is None:
+        return []
+    cand_c, cand_r = candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)
+    base_c, base_r = baseline.files.get(config.CONTRACT), baseline.files.get(config.RULES)
+    if cand_c == base_c and cand_r == base_r:
+        return []
+    approved = store.policy_digest(ref)
+    if approved is not None and approved == policy_digest(cand_c, cand_r):
+        return []
+    findings: list[dict] = []
+    if cand_r != base_r:
+        findings.append(GuardrailFinding(
+            rule_id="policy.unapproved_change", severity="hard_block", file=config.RULES, line=1,
+            message="Guardrail policy changed outside approved CLI/UI channel.",
+            suggested_fix="Restore guardrails.yaml from HEAD or apply changes via adh lock / approved workflow.",
+        ).model_dump())
+    if cand_c != base_c and (_pinned_ids(candidate.graph) != _pinned_ids(baseline.graph)
+                             or diff(baseline.graph, candidate.graph)["modified"]):
+        findings.append(GuardrailFinding(
+            rule_id="policy.unapproved_change", severity="hard_block", file=config.CONTRACT, line=1,
+            message="Pinned contracts or status=pinned changed without human pin approval.",
+            suggested_fix="Propose draft changes only and confirm via adh pin or adh graph apply-delta --approve.",
+        ).model_dump())
+    return findings
+
+
+def _relevant_prior(baseline: SnapshotInput, candidate: SnapshotInput, prior_findings: list[dict]) -> list[dict]:
+    mod_by_file = {p: m.design_id for m in baseline.graph.modules for p in m.members}
+    kept = []
+    for f in prior_findings:
+        if f["severity"] != "hard_block":
+            continue
+        mod_id = mod_by_file.get(f["file"])
+        file_changed = baseline.files.get(f["file"]) != candidate.files.get(f["file"])
+        if file_changed or (mod_id and _module_changed(mod_id, baseline.graph, baseline.files, candidate.files)):
+            kept.append(f)
+    return kept
+
+
+def _baseline_diagnostics(store: Store | None, ref: str, candidate: SnapshotInput, baseline: SnapshotInput,
                           current: ObservationIR, earlier: ObservationIR,
                           layout: dict, adapter: LanguageAdapter) -> list[dict]:
     if not ({config.RULES, config.CONTRACT} & baseline.files.keys()):
@@ -62,25 +124,33 @@ def _baseline_diagnostics(store: Store | None, candidate: SnapshotInput, baselin
         earlier = observation(store, baseline.oid, baseline.files, baseline.rules, adapter)
     results = [f.model_dump() for f in evaluate(baseline.graph, baseline.rules, baseline.files,
                                                 candidate.files, earlier, current)]
-    if candidate.graph != baseline.graph:
+    results.extend(_policy_tamper(store, ref, baseline, candidate))
+    approved = (store is not None and store.policy_digest(ref) == policy_digest(
+        candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    if candidate.graph != baseline.graph and not approved:
         prior = analyze(baseline.graph, current, earlier, layout)
-        results.extend(f for f in prior["findings"] if f["severity"] == "hard_block"
-                       and baseline.files.get(f["file"]) != candidate.files.get(f["file"]))
+        results.extend(_relevant_prior(baseline, candidate, prior["findings"]))
     return results
 
 
 def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
-                adapter: LanguageAdapter = observe) -> dict:
+                adapter: LanguageAdapter = observe, cached: bool = True) -> dict:
     candidate = SnapshotInput.read(repo, oid, ref)
     baseline = candidate if oid == base else SnapshotInput.read(repo, base, ref)
-    current = observation(store, oid, candidate.files, candidate.rules, adapter)
-    earlier = current if oid == base else observation(store, base, baseline.files, candidate.rules, adapter)
+    cache_store = store if cached else None
+    current = observation(cache_store, oid, candidate.files, candidate.rules, adapter)
+    earlier = current if oid == base else observation(cache_store, base, baseline.files, candidate.rules, adapter)
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
     diagnostics = list(report["findings"])
-    diagnostics.extend(f.model_dump() for f in evaluate(candidate.graph, candidate.rules, baseline.files,
-                                                        candidate.files, earlier, current))
-    diagnostics.extend(_baseline_diagnostics(store, candidate, baseline, current, earlier, layout, adapter))
+    approved_contract = (candidate.graph != baseline.graph and store is not None
+                         and store.policy_digest(ref) == policy_digest(
+                             candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
+        if approved_contract and finding.rule_id == "mutation_lock.contract_pinned":
+            continue
+        diagnostics.append(finding.model_dump())
+    diagnostics.extend(_baseline_diagnostics(store, ref, candidate, baseline, current, earlier, layout, adapter))
     unique = {json.dumps(f, sort_keys=True): f for f in diagnostics}
     report.update(snapshot_identity=oid, base_snapshot=base, baseline_ref=ref,
                   spec_revision=candidate.graph.spec_revision, findings=list(unique.values()),
@@ -93,9 +163,16 @@ def inspect_snapshot(repo: Path, base: str | None = None, staged: bool = False) 
     return _run(repo, base, staged, cached=False)
 
 
+def inspect_readonly(repo: Path, base: str | None = None) -> dict:
+    ref = git.branch(repo)
+    baseline = git.tree(repo, base)
+    oid = git.capture_from_tree(repo, baseline if base is None else None, staged=False)
+    return _assessment(repo, None, ref, oid, baseline, cached=False)
+
+
 def assess_pair(repo: Path, candidate: str, baseline: str, adapter: LanguageAdapter = observe) -> dict:
     """Gate an existing pair of immutable trees without publishing UI state."""
-    return _assessment(repo, None, git.branch(repo), candidate, baseline, adapter)
+    return _assessment(repo, None, git.branch(repo), candidate, baseline, adapter, cached=False)
 
 
 def cached_projection(repo: Path, base: str | None = None) -> dict:
@@ -108,11 +185,18 @@ def _run(repo: Path, base: str | None, staged: bool, cached: bool) -> dict:
         generation = store.begin(ref)
         baseline = git.tree(repo, base)
         oid = git.capture_from_tree(repo, baseline if base is None else None, staged=staged)
-        report = _assessment(repo, store if cached else None, ref, oid, baseline)
+        report = _assessment(repo, store, ref, oid, baseline, cached=cached)
         if git.branch(repo) != ref or not store.publish(ref, generation, oid, report["spec_revision"]):
             raise ValueError("analysis superseded by a newer request; retry")
         report["state"] = store.state(ref)
         return report
+
+
+def sync_policy_digest(repo: Path) -> None:
+    with closing(database(repo)) as store, store.writer():
+        c = (repo / config.CONTRACT).read_bytes() if (repo / config.CONTRACT).is_file() else None
+        r = (repo / config.RULES).read_bytes() if (repo / config.RULES).is_file() else None
+        store.set_policy_digest(git.branch(repo), policy_digest(c, r))
 
 
 def update_graph(repo: Path, operations: list[dict], approved: bool = False,
@@ -127,14 +211,17 @@ def update_graph(repo: Path, operations: list[dict], approved: bool = False,
         if updated != original:
             updated.baseline_ref = ref
             config.sync_layout(repo, updated)
-            config.atomic_write(path, config.dump(updated))
-            store.update_graph(ref, updated.spec_revision)
+            text = config.dump(updated)
+            config.atomic_write(path, text)
+            r_bytes = (repo / config.RULES).read_bytes() if (repo / config.RULES).is_file() else None
+            store.update_graph(ref, updated.spec_revision, policy_digest(text.encode("utf-8"), r_bytes))
         return {"graph": updated.model_dump(mode="json", by_alias=True), "delta": diff(original, updated),
                 "state": store.state(ref)}
 
 
 def path_lock(repo: Path, pattern: str, lock: str) -> dict:
     relative_path(pattern)
+    ref = git.branch(repo)
     with closing(database(repo)) as store, store.writer():
         path = repo / config.RULES
         policy = config.rules_from(path.read_bytes())
@@ -142,11 +229,14 @@ def path_lock(repo: Path, pattern: str, lock: str) -> dict:
         data["path_locks"][pattern] = lock
         updated = GuardrailConfig.model_validate(data)
         if updated != policy:
-            config.atomic_write(path, config.dump(updated))
+            text = config.dump(updated)
+            config.atomic_write(path, text)
+            c_bytes = (repo / config.CONTRACT).read_bytes() if (repo / config.CONTRACT).is_file() else None
+            store.set_policy_digest(ref, policy_digest(c_bytes, text.encode("utf-8")))
         return {"path": pattern, "mutation_lock": lock}
 
 
-def export_html(repo: Path, report: dict, name: str) -> None:
-    path = repo / ".adh/out" / name
+def export_html(repo: Path, report: dict, name: str, out: Path | None = None) -> None:
+    path = out if out is not None else repo / ".adh/out" / name
     config.atomic_write(path, render_html(report))
     report["html"] = str(path)

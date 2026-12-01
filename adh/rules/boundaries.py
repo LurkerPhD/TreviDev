@@ -9,13 +9,18 @@ from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR
-from adh.contracts.ownership import owner
+from adh.contracts.ownership import effective_status, owner
 from adh.rules.python_policy import capability_findings
 from adh.rules.source import Source, block, definition_shape, matches, public_shape
 
 
 def locks(graph: ContractGraph, config: GuardrailConfig, path: str) -> set[str]:
     active = {str(kind) for pattern, kind in config.path_locks.items() if fnmatchcase(path, pattern)}
+    if fnmatchcase(path, "tests/protected/*"):
+        active.add("frozen")
+    for oracle in graph.oracles:
+        if oracle.path == path and effective_status(graph, oracle) == "pinned":
+            active.add("frozen")
     module = owner(graph, path)
     if module:
         active.add(module.mutation_lock)
@@ -41,13 +46,10 @@ def pinned_shape(source: Source) -> tuple[tuple[str, ...], frozenset[str]]:
     imports = set()
     for node in ast.walk(source.tree):
         if isinstance(node, ast.Import):
-            imports.update(a.name for a in node.names)
+            imports.update(f"import:{a.name}:{a.asname or ''}" for a in node.names)
         if isinstance(node, ast.ImportFrom):
-            prefix = "." * node.level
-            if node.module:
-                imports.add(prefix + node.module)
-            else:
-                imports.update(prefix + alias.name for alias in node.names)
+            prefix = "." * node.level + (node.module or "")
+            imports.update(f"from:{prefix}:{a.name}:{a.asname or ''}" for a in node.names)
     return public_shape(source.tree.body), frozenset(imports)
 
 
@@ -153,10 +155,12 @@ def declarations(config: GuardrailConfig, files: dict[str, bytes]) -> tuple[set[
 
 
 def local_roots(paths: Iterable[str]) -> set[str]:
+    path_set = set(paths)
+    strip_src = "src/__init__.py" not in path_set
     roots = set()
-    for path in paths:
+    for path in path_set:
         if path.endswith(".py"):
-            relative = path.removeprefix("src/")
+            relative = path.removeprefix("src/") if (strip_src and path != "src/__init__.py") else path
             roots.add(relative.partition("/")[0].removesuffix(".py"))
     return roots
 

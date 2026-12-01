@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import ast
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from adh.contracts.vocabulary import (
-    AnalysisMethod, ChangeAuthority, Completeness, ContractOrigin, EffectPurity,
-    GovernanceCoverage, GuardrailSeverity, ModuleRole, MutationLock,
-    ObservationKind, OnboardingTier, RelationKind, RelationModality, Soundness,
+    AnalysisMethod, ChangeAuthority, Completeness, ContractLanguage, ContractOrigin,
+    ContractStatus, EffectPurity, GovernanceCoverage, GuardrailSeverity, ModuleRole,
+    MutationLock, ObservationKind, OnboardingTier, RelationKind, RelationModality, Soundness,
 )
 
 
@@ -22,33 +23,76 @@ def relative_path(value: str) -> str:
     return value
 
 
+def _python_signature(signature: str) -> str:
+    value = signature.strip()
+    prefix = "async " if value.startswith("async ") else ""
+    try:
+        body = ast.parse(f"{prefix}def interface{value.removeprefix(prefix)}:\n    pass").body
+    except SyntaxError as error:
+        raise ValueError("invalid Python interface signature") from error
+    if len(body) != 1 or not isinstance(body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
+        raise ValueError("expected a single Python interface signature")
+    fn = body[0]
+    if len(fn.body) != 1 or not isinstance(fn.body[0], ast.Pass):
+        raise ValueError("expected parameters and return annotation only")
+    result = f"{prefix}({ast.unparse(fn.args)})"
+    return result + (" -> " + ast.unparse(fn.returns) if fn.returns else "")
+
+
+def _sync_status_fields(data: dict[str, Any], default_status: ContractStatus | None) -> dict[str, Any]:
+    out = dict(data)
+    status, origin = out.get("status"), out.get("contract_origin")
+    if status is None and origin is not None:
+        out["status"] = "pinned" if origin == "human_pinned" else "draft"
+    elif status is None and default_status is not None:
+        out["status"] = default_status
+    eff_status = out.get("status")
+    if eff_status == "pinned" and origin is None:
+        out["contract_origin"] = "human_pinned"
+        out.setdefault("change_authority", "human_approval")
+    elif eff_status in ("observed", "draft", "pending_delete") and origin is None:
+        out["contract_origin"] = "agent_assumed"
+    return out
+
+
 class Managed(Record):
     design_id: str = Field(min_length=1)
+    status: ContractStatus | None = None
     contract_origin: ContractOrigin = "agent_assumed"
     governance_coverage: GovernanceCoverage = "required_upfront"
     change_authority: ChangeAuthority = "planner_approval"
     confirmed_by: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def sync_status(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            default = "draft" if cls is Module else None
+            return _sync_status_fields(data, default)
+        return data
 
 
 class Module(Managed):
     name: str = ""
     parent: str | None = None
     members: list[str] = Field(default_factory=list)
+    exports: list[str] = Field(default_factory=list)
     target_path: str | None = None
+    language: ContractLanguage = "python"
     module_role: ModuleRole = "domain"
     effect_purity: EffectPurity = "effectful"
     onboarding_tier: OnboardingTier = "glass_box_strict"
     mutation_lock: MutationLock = "unlocked"
     lane: str = "Domain"
+    status: ContractStatus = "draft"
 
     @field_validator("members")
     @classmethod
     def validate_members(cls, members: list[str]) -> list[str]:
         for member in members:
-            path, sep, anchor = member.partition("::")
-            relative_path(path)
-            if path.endswith("/") or (sep and not all(x.isidentifier() for x in anchor.split("."))):
-                raise ValueError(f"expected exact file or qualified symbol: {member}")
+            if "::" in member or member.endswith("/"):
+                raise ValueError(f"expected file-level repository-relative path: {member!r}")
+            relative_path(member)
         return members
 
     @field_validator("target_path")
@@ -61,23 +105,15 @@ class PublicInterface(Managed):
     module: str
     qualified_name: str
     signature: str
+    language: ContractLanguage | None = None
 
     @field_validator("signature")
     @classmethod
-    def canonical_signature(cls, signature: str) -> str:
+    def validate_signature(cls, signature: str) -> str:
         value = signature.strip()
-        prefix = "async " if value.startswith("async ") else ""
-        try:
-            body = ast.parse(f"{prefix}def interface{value.removeprefix(prefix)}:\n    pass").body
-        except SyntaxError as error:
-            raise ValueError("invalid Python interface signature") from error
-        if len(body) != 1 or not isinstance(body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
-            raise ValueError("expected a single Python interface signature")
-        fn = body[0]
-        if len(fn.body) != 1 or not isinstance(fn.body[0], ast.Pass):
-            raise ValueError("expected parameters and return annotation only")
-        result = f"{prefix}({ast.unparse(fn.args)})"
-        return result + (" -> " + ast.unparse(fn.returns) if fn.returns else "")
+        if not value or "\n" in value:
+            raise ValueError("signature must be a non-empty single line")
+        return value
 
 
 class DataType(Managed):
@@ -86,6 +122,7 @@ class DataType(Managed):
     qualified_name: str | None = None
     kind: str = "class"
     fields: dict[str, str] = Field(default_factory=dict)
+    language: ContractLanguage | None = None
 
 
 class Relation(Record):
@@ -94,6 +131,18 @@ class Relation(Record):
     kind: RelationKind = "depends_on"
     payload_types: list[str] = Field(default_factory=list)
     rationale: str = ""
+
+
+class OracleContract(Managed):
+    path: str
+    targets: list[str] = Field(default_factory=list)
+
+    @field_validator("path")
+    @classmethod
+    def validate_path(cls, value: str) -> str:
+        if value.endswith("/"):
+            raise ValueError(f"oracle path must be a file: {value!r}")
+        return relative_path(value)
 
 
 def unique(items: list[str], label: str) -> None:
@@ -113,29 +162,81 @@ def validate_parents(modules: list[Module]) -> None:
             node = parents[node]
 
 
+def _descendants(root_id: str, children: dict[str, list[str]]) -> set[str]:
+    seen = {root_id}
+    stack = [root_id]
+    while stack:
+        cur = stack.pop()
+        for child in children.get(cur, []):
+            if child not in seen:
+                seen.add(child)
+                stack.append(child)
+    return seen
+
+
 class ContractGraph(Record):
-    schema_version: str = "2.0"
+    schema_version: str = "2.1"
     baseline_ref: str = "main"
     spec_revision: int = Field(default=0, ge=0)
+    layers: list[str] = Field(default_factory=list)
     modules: list[Module] = Field(default_factory=list)
     interfaces: list[PublicInterface] = Field(default_factory=list)
     data_types: list[DataType] = Field(default_factory=list)
     relations: list[Relation] = Field(default_factory=list)
+    oracles: list[OracleContract] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_references(self) -> ContractGraph:
-        items = [*self.modules, *self.interfaces, *self.data_types]
+        items = [*self.modules, *self.interfaces, *self.data_types, *self.oracles]
         unique([m.design_id for m in items], "design_id")
         unique([p for m in self.modules for p in m.members], "member assignment")
         validate_parents(self.modules)
-        modules = {m.design_id for m in self.modules}
-        types = {t.design_id for t in self.data_types}
-        if any(t.module not in modules for t in [*self.interfaces, *self.data_types]):
-            raise ValueError("unknown owning module")
-        for r in self.relations:
-            if not {r.source, r.target} <= modules or not set(r.payload_types) <= types:
-                raise ValueError(f"unknown relation endpoint or payload type: {r}")
+        mod_map = {m.design_id: m for m in self.modules}
+        self._check_containers_and_owners(mod_map)
+        self._normalize_python_signatures(mod_map)
+        self._check_exports(mod_map)
+        self._check_relations_and_oracles(mod_map)
         return self
+
+    def _check_containers_and_owners(self, mod_map: dict[str, Module]) -> None:
+        containers = {m.parent for m in self.modules if m.parent is not None}
+        for cid in containers:
+            if mod_map[cid].members:
+                raise ValueError(f"pure container {cid!r} must not hold direct file members")
+        if any(t.module not in mod_map for t in [*self.interfaces, *self.data_types]):
+            raise ValueError("unknown owning module")
+
+    def _normalize_python_signatures(self, mod_map: dict[str, Module]) -> None:
+        for iface in self.interfaces:
+            if (iface.language or mod_map[iface.module].language) == "python":
+                iface.signature = _python_signature(iface.signature)
+
+    def _check_exports(self, mod_map: dict[str, Module]) -> None:
+        exports_owner = {item.design_id: item.module for item in [*self.interfaces, *self.data_types]}
+        children: dict[str, list[str]] = {}
+        for m in self.modules:
+            if m.parent is not None:
+                children.setdefault(m.parent, []).append(m.design_id)
+        for m in self.modules:
+            allowed = _descendants(m.design_id, children) if m.exports else set()
+            for eid in m.exports:
+                if eid not in exports_owner or exports_owner[eid] not in allowed:
+                    raise ValueError(f"export {eid!r} does not belong to {m.design_id!r}")
+
+    def _check_relations_and_oracles(self, mod_map: dict[str, Module]) -> None:
+        types = {t.design_id for t in self.data_types}
+        for r in self.relations:
+            if not {r.source, r.target} <= mod_map.keys() or not set(r.payload_types) <= types:
+                raise ValueError(f"unknown relation endpoint or payload type: {r}")
+        for o in self.oracles:
+            if not set(o.targets) <= mod_map.keys():
+                raise ValueError(f"unknown oracle target in {o.design_id!r}")
+        if self.layers:
+            unique(self.layers, "layer")
+            layer_set = set(self.layers)
+            for m in self.modules:
+                if m.lane not in layer_set:
+                    raise ValueError(f"module {m.design_id!r} lane {m.lane!r} is not in layers")
 
 
 class Provenance(Record):

@@ -12,8 +12,9 @@ def test_hierarchy_and_ownership_survive_physical_reorganization():
     assert api.module(child, "a").parent == "b"
     assert api.promote(child, "a") == g
     nested = api.create_module(child, "c", parent="a")
+    assert api.module(nested, "a").members == []
+    assert api.module(nested, "a.core").members == ["app/core.py"]
     root = api.reparent(nested, "c", None)
-    assert api.module(root, "a").members == ["app/core.py"]
     assert api.module(root, "a").target_path == "docs/"
     with pytest.raises(ValueError, match="parent"):
         api.reparent(nested, "b", "c")
@@ -36,7 +37,7 @@ def test_pin_and_atomic_approved_semantic_delta():
     assert changed.spec_revision == 2 and len(changed.relations) == 1
     assert api.apply_delta(changed, delta, approved=True) == changed
     assert api.diff(pinned, changed)["modified"]["one"]["after"]["members"] == ["src.py"]
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         api.apply_delta(pinned, [*delta, {"op": "reparent", "design_id": "two", "new_parent": "absent"}], True)
     assert pinned.modules[0].members == [] and not pinned.relations
 
@@ -48,12 +49,14 @@ def test_all_primitives_and_invalid_competing_members():
     g = api.forbid_edge(g, "other", "m")
     g = api.set_lock(g, "m", "frozen")
     g = api.set_target_path(g, "m", "future/")
-    g = api.set_members(g, "m", ["loose/f.py::pkg.run"])
+    g = api.set_members(g, "m", ["loose/f.py"])
     assert g.interfaces[0].signature == "() -> int" and g.relations[0].kind == "forbidden_dependency"
     typed = api.set_interface(g, "m.run", "m", "pkg.run", "( value : int = 1 ) -> int")
     assert typed.interfaces[0].signature == "(value: int=1) -> int"
     assert g.modules[0].mutation_lock == "frozen" and g.spec_revision == 0
     with pytest.raises(ValueError, match="duplicate"):
-        api.set_members(g, "other", ["loose/f.py::pkg.run"])
+        api.set_members(g, "other", ["loose/f.py"])
     with pytest.raises(ValueError):
         api.set_members(g, "other", ["../escape.py"])
+    with pytest.raises(ValueError, match="file-level"):
+        api.set_members(g, "other", ["loose/f.py::pkg.run"])

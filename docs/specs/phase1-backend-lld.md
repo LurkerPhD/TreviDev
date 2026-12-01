@@ -1,19 +1,19 @@
 # Phase 1 后端 LLD
 
-依据 HLD v2.0、需求 §2/4/7–10 和 [S11 实测](../spikes/s11-python-edge-probe.md)。路线 A 使用 CPython AST、显式导入、包重导出与名义类型。条件导入、虚分派标为 `may`，无法定位的调用保留 `unknown`。可选增强器遵守同一 Observation IR 协议。
+依据 HLD v2.0、[图协议规范 v2.1](contract-graph-protocol.md)、需求 §2/4/7–10 和 [S11 实测](../spikes/s11-python-edge-probe.md)。路线 A 使用 CPython AST、显式导入、包重导出与名义类型。条件导入、虚分派标为 `may`，无法定位的调用保留 `unknown`。可选增强器遵守同一 Observation IR 协议。
 
 ## 模块与输入
 
 | 包 | 输入与职责 | 依赖方向 |
 |---|---|---|
 | `contracts` | Pydantic v2 模型、词表及成员归属 | pure · domain_core |
-| `engine` | 图命令、映射、边上卷、SCC、投影 | pure · domain → contracts |
+| `engine` | 图命令、映射、LCA 边上卷、SCC、投影 | pure · domain → contracts |
 | `rules` | 快照文件对、观测、策略 → 诊断 | pure · domain → contracts |
 | `adapters` | 私有 Git index / Git blob、AST 提取 | effectful → contracts |
 | `storage` | YAML/JSON、WAL 状态与 SHA256 缓存 | effectful → contracts |
 | `interfaces` | Typer CLI、宿主 Hooks、工作流编排 | effectful → 上述包 |
 
-ContractGraph 包含 schema_version、baseline_ref、spec_revision 和四张列表。Module 以 design_id 为主键，包含 name、parent、members、target_path、module_role、effect_purity、contract_origin、mutation_lock、onboarding_tier、governance_coverage、change_authority 与 lane。成员使用精确 POSIX 相对路径或 `file.py::qualified.symbol`，最具体的声明优先。同一锚点只能有一个所有者，父链无环。target_path 仅用于展示。PublicInterface 记录 design_id、module、qualified_name 及规范化 signature；DataType 另记录类型和注解字段。Relation 使用 YAML 的 from/to、kind、payload_types 和可选理由。
+ContractGraph 遵循 [图协议规范 v2.1](contract-graph-protocol.md)：包含 `schema_version`（`"2.1"`）、`baseline_ref`、`spec_revision`、`layers` 与 `modules` / `interfaces` / `data_types` / `relations` / `oracles`。`Module` 以 `design_id` 为主键，包含 `name`、`parent`、`members`、`exports`、`target_path`、`language`、`module_role`、`effect_purity`、`onboarding_tier`、`mutation_lock`、`governance_coverage`、`change_authority`、`lane`、`status`（并与 `contract_origin` 同步投影）。`members` 严格采用文件级仓库相对 POSIX 路径，1 个文件最多归属 1 个叶子模块；父容器 `members` 必须为空，且通过 `exports` 声明对外暴露的接口/类型 ID。`target_path` 声明期望物理路径，供 Phase 2 目录整理 Skill 使用。`PublicInterface` 记录 `design_id`、`module`、`qualified_name`、`language` 及原生单行 `signature`（`language == "python"` 时规范化校验）；`DataType` 另记录 `kind` 与 `fields`。`Relation` 使用 `from/to`、`kind`、`payload_types` 和可选 `rationale`。`OracleContract` 绑定黑盒验收测试路径与 `targets` 模块。
 
 ObservationIR 记录 snapshot_identity、files、symbols、edges、errors 与 exports。每个符号带 file、line、symbol_identity、signature、可选 design_id、fields；边带 file、line、source_symbol、target_file、target_symbol、kind。两类记录均附 analysis_method、relation_modality、soundness、completeness 与 provenance（分析器、版本、快照、配置哈希）。静态提取只读不可变 blob；缓存按 AST 版本及文件内容 SHA256 寻址，每次跨文件解析使用当次快照的模块索引。
 
@@ -28,15 +28,18 @@ GuardrailConfig 包含 path_locks、capability_whitelist、manifest_paths、impo
 以下为逻辑参数；CLI 子命令使用连字符。每个变更产生一份完整校验的新图。草稿与观察刷新不推进 spec_revision，首次 pin 或获明确认可的既有期望态变更推进一次。同批原子命令只计一次；重复调用无语义变化时版本保持原值。
 
 ```text
-create_module(design_id, name?, parent?, members?, role?, purity?, tier?, lane?)
-promote(design_id)                       # parent → grandparent
-demote(design_id, new_parent)             # 浅层同组 → 子模块
-reparent(design_id, new_parent|null)
-set_members(design_id, members)           set_target_path(design_id, path|null)
-set_interface(design_id, module, qualified_name, signature)
-add_edge(source, target, kind)            forbid_edge(source, target)
-set_lock(design_id, lock)                 pin(design_id?, actor)
-apply_delta(operations, approved=false)   diff(before, after)
+create_module(design_id, name?, parent?, members?, language?, role?, purity?, tier?, lane?)
+remove_module(design_id)                 rename(design_id, new_id)
+promote(design_id)                       demote(design_id, new_parent)
+reparent(design_id, new_parent|null)     set_exports(design_id, exports)
+set_members(design_id, members)          set_target_path(design_id, path|null)
+set_layers(layers)                       set_lock(design_id, lock)
+set_interface(design_id, module, qualified_name, signature, language?)
+remove_interface(design_id)              set_datatype(...) / remove_datatype(design_id)
+add_edge(source, target, kind)           forbid_edge(source, target) / remove_edge(source, target, kind?)
+set_oracle(design_id, path, targets)     remove_oracle(design_id)
+mark_delete(design_id)                   pin(design_id?, actor)
+apply_delta(operations, approved=false)  diff(before, after)
 ```
 
 既有 pinned 边界的语义修改须显式确认；批处理遇错不写入。逻辑升降层只改 parent。映射依公开接口、签名和经查重的锚点产生六种 mapping_verdict。路径未知或解析失败单列。仅确定性证据可触发结构硬阻断；草稿与动态推断供审查。棘轮以基线中的违规身份为参照，避免行号移动重开旧债。无契约也可执行宿主规则。
@@ -61,7 +64,7 @@ adh graph create-module domain --member src/core.py --purity pure --json
 adh pin domain --actor maintainer --json
 adh lock tests/protected/oracle.py --path --lock frozen --json
 adh check --json
-adh xray --html
+adh xray --html [--repo /path/to/repo --out /tmp/xray.html]
 adh diff HEAD --html
 ```
 

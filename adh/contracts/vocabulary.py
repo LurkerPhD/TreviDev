@@ -3,6 +3,8 @@ from typing import Literal
 
 RelationKind = Literal["depends_on", "produces", "consumes", "forbidden_dependency"]
 ObservationKind = Literal["import", "call"]
+ContractStatus = Literal["observed", "draft", "pinned", "pending_delete"]
+ContractLanguage = Literal["python", "cpp"]
 ModuleRole = Literal["domain_core", "domain", "infrastructure"]
 EffectPurity = Literal["pure", "effectful"]
 ContractOrigin = Literal["human_pinned", "agent_assumed"]
