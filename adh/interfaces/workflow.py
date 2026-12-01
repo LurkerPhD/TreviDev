@@ -122,11 +122,14 @@ def _baseline_diagnostics(store: Store | None, ref: str, candidate: SnapshotInpu
     if candidate.rules != baseline.rules:
         current = observation(store, candidate.oid, candidate.files, baseline.rules, adapter)
         earlier = observation(store, baseline.oid, baseline.files, baseline.rules, adapter)
-    results = [f.model_dump() for f in evaluate(baseline.graph, baseline.rules, baseline.files,
-                                                candidate.files, earlier, current)]
-    results.extend(_policy_tamper(store, ref, baseline, candidate))
     approved = (store is not None and store.policy_digest(ref) == policy_digest(
         candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    results = [
+        f.model_dump() for f in evaluate(baseline.graph, baseline.rules, baseline.files,
+                                         candidate.files, earlier, current)
+        if not (approved and candidate.graph != baseline.graph and f.rule_id == "mutation_lock.contract_pinned")
+    ]
+    results.extend(_policy_tamper(store, ref, baseline, candidate))
     if candidate.graph != baseline.graph and not approved:
         prior = analyze(baseline.graph, current, earlier, layout)
         results.extend(_relevant_prior(baseline, candidate, prior["findings"]))

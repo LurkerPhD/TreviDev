@@ -188,31 +188,53 @@ def _preflight(repo: Path, payload: dict) -> list[GuardrailFinding]:
     return [item for graph, rules in policies for item in preflight(graph, rules, rel, operation, names)]
 
 
+def _allow_bash_contract_delta(head_c: bytes | None, live_c: bytes | None, ref: str) -> bool:
+    import yaml
+    from pydantic import ValidationError
+    from adh.contracts.ownership import effective_status
+
+    try:
+        head_g = config.graph_from(head_c, ref)
+        live_g = config.graph_from(live_c, ref)
+    except (ValueError, yaml.YAMLError, ValidationError):
+        return False
+    head_pinned = {i.design_id: i for i in [*head_g.modules, *head_g.interfaces, *head_g.data_types, *head_g.oracles]
+                   if effective_status(head_g, i) == "pinned"}
+    live_pinned = {i.design_id: i for i in [*live_g.modules, *live_g.interfaces, *live_g.data_types, *live_g.oracles]
+                   if effective_status(live_g, i) == "pinned"}
+    if set(head_pinned) != set(live_pinned):
+        return False
+    if any(head_pinned[k] != live_pinned[k] for k in head_pinned):
+        return False
+    head_rels = [r for r in head_g.relations if r.source in head_pinned]
+    live_rels = [r for r in live_g.relations if r.source in head_pinned]
+    return head_rels == live_rels and head_g.layers == live_g.layers
+
+
 def _check_bash_tamper(repo: Path) -> list[GuardrailFinding]:
     from contextlib import closing
     from adh.interfaces.workflow import database, policy_digest
 
-    head_oid = git.tree(repo)
-    head_files = _selected(repo, head_oid, [config.CONTRACT, config.RULES])
+    ref = git.branch(repo)
+    head_files = _selected(repo, git.tree(repo), [config.CONTRACT, config.RULES])
+    head_c, head_r = head_files.get(config.CONTRACT), head_files.get(config.RULES)
     live_c = (repo / config.CONTRACT).read_bytes() if (repo / config.CONTRACT).is_file() else None
     live_r = (repo / config.RULES).read_bytes() if (repo / config.RULES).is_file() else None
-    if live_c == head_files.get(config.CONTRACT) and live_r == head_files.get(config.RULES):
+    if live_c == head_c and live_r == head_r:
         return []
-    approved = None
+    if live_r == head_r and _allow_bash_contract_delta(head_c, live_c, ref):
+        return []
     if (repo / ".adh/state.db").is_file():
-        with closing(database(repo)) as store:
-            approved = store.policy_digest(git.branch(repo))
-    if approved is not None and approved == policy_digest(live_c, live_r):
-        return []
+        with closing(database(repo)) as store, store.writer():
+            store.set_policy_digest(ref, policy_digest(head_c, head_r))
     findings: list[GuardrailFinding] = []
-    for path_str, live_val in ((config.CONTRACT, live_c), (config.RULES, live_r)):
-        head_val = head_files.get(path_str)
+    for path_str, live_val, head_val in ((config.CONTRACT, live_c, head_c), (config.RULES, live_r, head_r)):
         if live_val != head_val:
             if head_val is not None:
                 config.atomic_write(repo / path_str, head_val.decode("utf-8"))
             findings.append(block("policy.unapproved_change", path_str, 1,
                                   "Unapproved Bash modification to policy file was detected and reverted.",
-                                  "Use approved adh graph / pin / lock workflows instead of editing policy files."))
+                                  "Use approved human pin / lock workflows instead of modifying policy via Bash."))
     return findings
 
 

@@ -160,3 +160,39 @@ def test_p2_readonly_xray_without_adh_dir(tmp_path: Path):
     assert res.exit_code == 0
     assert not (tmp_path / ".adh").exists()
     assert out_html.is_file()
+
+
+def test_approved_contract_pinned_evolution_and_bash_self_pin_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    git.git(tmp_path, "init", "-q", "-b", "main")
+    git.git(tmp_path, "config", "user.name", "Test")
+    git.git(tmp_path, "config", "user.email", "test@example.invalid")
+    (tmp_path / "m.py").write_text("def a() -> int:\n    return 1\n")
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["init", "--json"], catch_exceptions=False).exit_code == 0
+    g = ContractGraph(
+        modules=[Module(design_id="m", members=["m.py"], mutation_lock="contract_pinned", status="pinned")],
+        interfaces=[PublicInterface(design_id="m.a", module="m", qualified_name="m.a", signature="() -> int", status="pinned")],
+    )
+    (tmp_path / config.CONTRACT).write_text(config.dump(g))
+    git.git(tmp_path, "add", ".adh", ".gitignore", "m.py")
+    git.git(tmp_path, "commit", "-qm", "pinned baseline")
+
+    # Test B: Agent running `adh pin` inside Bash cannot self-approve via PostToolUse(Bash)
+    assert runner.invoke(app, ["graph", "create-module", "rogue", "--member", "r.py", "--json"], catch_exceptions=False).exit_code == 0
+    assert runner.invoke(app, ["pin", "rogue", "--actor", "agent", "--json"], catch_exceptions=False).exit_code == 0
+    bash_hits = hook_handle(tmp_path, "PostToolUse", {"cwd": str(tmp_path), "tool_name": "Bash", "tool_input": {"command": "adh pin"}})
+    assert any(f["rule_id"] == "policy.unapproved_change" for f in bash_hits)
+    assert "rogue" not in (tmp_path / config.CONTRACT).read_text()
+
+    # Test A: Unapproved signature edit on contract_pinned module fails; approved delta passes
+    (tmp_path / "m.py").write_text("def a() -> int:\n    return 1\n\ndef b() -> int:\n    return 2\n")
+    bad = runner.invoke(app, ["check", "--json"], catch_exceptions=False)
+    assert bad.exit_code == 1
+    assert any(f["rule_id"] == "mutation_lock.contract_pinned" for f in json.loads(bad.stdout)["findings"])
+
+    assert runner.invoke(app, ["graph", "set-interface", "m.b", "m", "m.b", "() -> int", "--approve", "--json"],
+                         catch_exceptions=False).exit_code == 0
+    ok = runner.invoke(app, ["check", "--json"], catch_exceptions=False)
+    assert ok.exit_code == 0
+
