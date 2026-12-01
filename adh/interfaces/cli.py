@@ -121,6 +121,14 @@ def harden(paths: list[str], test_command: str | None = None, dry_run: bool = Fa
     emit(run_hardening(repo(), paths, test_command, dry_run), json)
 
 
+@app.command()
+@protected
+def mcp() -> None:
+    """Serve the four local query and draft tools over MCP stdio."""
+    from adh.interfaces.mcp import serve
+    serve(repo())
+
+
 @app.command(hidden=True)
 @protected
 def hook(event: str, json: bool = False) -> None:
