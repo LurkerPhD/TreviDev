@@ -58,6 +58,15 @@ def test_scope_excludes_frozen_paths_and_rejects_mutable_ref(tmp_path):
         verify_snapshot(tmp_path, "HEAD", None)
 
 
+def test_slice_detects_mode_only_change_outside_write_scope(tmp_path):
+    fixture(tmp_path)
+    caller = next(s for s in plan_slices(tmp_path)["slices"] if s["design_ids"] == ["caller"])
+    git.git(tmp_path, "update-index", "--chmod=+x", "--", "base.py")
+    oid = git.git(tmp_path, "write-tree").decode().strip()
+    result = verify_snapshot(tmp_path, oid, caller["slice_id"])
+    assert any(f["rule_id"] == "slice.scope" and f["file"] == "base.py" for f in result["findings"])
+
+
 def test_constraint_review_binds_exact_rule_and_preserves_ratchet(tmp_path):
     import pytest
     from adh.interfaces.mcp import Cooperation, constraint
