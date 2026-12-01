@@ -1,0 +1,50 @@
+# Phase 1 后端 LLD
+
+依据 HLD v2.0、需求 §2/4/7–10 和 [S11 实测](../spikes/s11-python-edge-probe.md)。路线 A 使用 CPython AST、显式导入、包重导出与名义类型。条件导入、虚分派标为 `may`，无法定位的调用保留 `unknown`。可选增强器遵守同一 Observation IR 协议。
+
+## 模块与输入
+
+| 包 | 输入与职责 | 依赖方向 |
+|---|---|---|
+| `contracts` | Pydantic v2 模型、词表及成员归属 | pure · domain_core |
+| `engine` | 图命令、映射、边上卷、SCC、投影 | pure · domain → contracts |
+| `rules` | 快照文件对、观测、策略 → 诊断 | pure · domain → contracts |
+| `adapters` | 私有 Git index / Git blob、AST 提取 | effectful → contracts |
+| `storage` | YAML/JSON、WAL 状态与 SHA256 缓存 | effectful → contracts |
+| `interfaces` | Typer CLI、宿主 Hooks、工作流编排 | effectful → 上述包 |
+
+ContractGraph 包含 schema_version、baseline_ref、spec_revision 和四张列表。Module 以 design_id 为主键，包含 name、parent、members、target_path、module_role、effect_purity、contract_origin、mutation_lock、onboarding_tier、governance_coverage、change_authority 与 lane。成员使用精确 POSIX 相对路径或 `file.py::qualified.symbol`，最具体的声明优先。同一锚点只能有一个所有者，父链无环。target_path 仅用于展示。PublicInterface 记录 design_id、module、qualified_name 及规范化 signature；DataType 另记录类型和注解字段。Relation 使用 YAML 的 from/to、kind、payload_types 和可选理由。
+
+ObservationIR 记录 snapshot_identity、files、symbols、edges、errors 与 exports。每个符号带 file、line、symbol_identity、signature、可选 design_id、fields；边带 file、line、source_symbol、target_file、target_symbol、kind。两类记录均附 analysis_method、relation_modality、soundness、completeness 与 provenance（分析器、版本、快照、配置哈希）。静态提取只读不可变 blob；缓存按 AST 版本及文件内容 SHA256 寻址，每次跨文件解析使用当次快照的模块索引。
+
+GuardrailConfig 包含 path_locks、capability_whitelist、manifest_paths、import_packages（导入名到分发名）、extra_dependencies、core_paths、entry_points、scan_paths，以及 max_changed_modules、max_deleted_lines、max_file_lines、max_function_complexity。锁/能力路径使用仓库相对 glob；模块归属单独按 members 解析。基线策略对同一候选内的解锁仍有效。诊断记录形如
+
+```json
+{"rule_id":"mutation_lock.frozen","severity":"hard_block","file":"src/a.py","line":1,"message":"Frozen file changed","suggested_fix":"Restore the file from the baseline."}
+```
+
+## 命令与版本
+
+以下为逻辑参数；CLI 子命令使用连字符。每个变更产生一份完整校验的新图。草稿与观察刷新不推进 spec_revision，首次 pin 或获明确认可的既有期望态变更推进一次。同批原子命令只计一次；重复调用无语义变化时版本保持原值。
+
+```text
+create_module(design_id, name?, parent?, members?, role?, purity?, tier?, lane?)
+promote(design_id)                       # parent → grandparent
+demote(design_id, new_parent)             # 浅层同组 → 子模块
+reparent(design_id, new_parent|null)
+set_members(design_id, members)           set_target_path(design_id, path|null)
+set_interface(design_id, module, qualified_name, signature)
+add_edge(source, target, kind)            forbid_edge(source, target)
+set_lock(design_id, lock)                 pin(design_id?, actor)
+apply_delta(operations, approved=false)   diff(before, after)
+```
+
+既有 pinned 边界的语义修改须显式确认；批处理遇错不写入。逻辑升降层只改 parent。映射依公开接口、签名和经查重的锚点产生六种 mapping_verdict。路径未知或解析失败单列。仅确定性证据可触发结构硬阻断；草稿与动态推断供审查。棘轮以基线中的违规身份为参照，避免行号移动重开旧债。无契约也可执行宿主规则。
+
+## 快照、状态和投影
+
+交互命令将 HEAD、当前跟踪文件与非忽略的新文件捕获为 Git tree。pre-commit 校验真正待提交的 index，基线为 HEAD tree；首次提交按空树处理。候选和基线分析均从 Git 对象读取。运行时数据库、输出和缓存排除在候选外。PreToolUse 按锁预检写路径，PostToolUse 提供修改后的检查反馈，Stop 与 pre-commit 执行终审。
+
+SQLite 使用 WAL。分支状态表按当前 Git ref 隔离，保存 spec_revision、state_version、analysis_generation 和最近权威 snapshot_identity。先领分析代数，再提取并按代数比较发布；慢结果不能覆盖新的结果。状态写入在短事务中序列化，YAML 原子替换后可从 Git 管理的契约重新同步状态。解析缓存表按版本化 SHA256 键存储可验证的解析数据。layout.json 保存稳定泳道内的槽位。
+
+同一报告供 JSON 和离线 HTML 消费，含节点、聚合有向边、来源位置、SCC、缩点层序、底座候选、高扇入扇出模块、MATCHED 分子/分母、违禁边与未归属文件数。HTML 默认展示变更与一跳邻域，支持展开其余节点、底座收纳、违规穿透、固定槽位、锁与偏离高亮。两版快照差分包含变动文件与有向边。通过静态分析定位的循环和依赖保留其置信边界。
