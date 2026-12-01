@@ -107,7 +107,7 @@ def lint(json: bool = False) -> None:
 @protected
 def plan_slices(json: bool = False) -> None:
     """List disjoint write scopes, pinned signatures and prerequisite artifacts."""
-    from adh.interfaces.workflow import plan_slices as plan
+    from adh.interfaces.graph import plan_slices as plan
     emit(plan(repo()), json)
 
 
@@ -115,7 +115,7 @@ def plan_slices(json: bool = False) -> None:
 @protected
 def verify_snapshot(snapshot_id: str, slice_id: str | None = typer.Option(None, "--slice"), json: bool = False) -> None:
     """Gate an immutable Git candidate against HEAD and an optional baseline slice."""
-    from adh.interfaces.workflow import verify_snapshot as verify
+    from adh.interfaces.graph import verify_snapshot as verify
     result = verify(repo(), snapshot_id, slice_id)
     emit(result, json)
     if not result["ok"]:
@@ -132,6 +132,14 @@ def sync_folders(dry_run: bool = False, approve: str | None = None, json: bool =
     emit(synchronize(repo(), approve), json)
 
 
+@app.command("constraint")
+@protected
+def constraint_rule(source: str, target: str, rationale: str, approve: str | None = None, json: bool = False) -> None:
+    """Preview a forbidden dependency or approve its exact reviewed version."""
+    from adh.interfaces.mcp import constraint
+    emit(constraint(repo(), {"source": source, "target": target, "rationale": rationale}, approve), json)
+
+
 @app.command()
 @protected
 def harden(paths: list[str], test_command: str | None = None, dry_run: bool = False, json: bool = False) -> None:
@@ -143,7 +151,7 @@ def harden(paths: list[str], test_command: str | None = None, dry_run: bool = Fa
 @app.command()
 @protected
 def mcp() -> None:
-    """Serve the four local query and draft tools over MCP stdio."""
+    """Serve local queries and proposals over MCP stdio."""
     from adh.interfaces.mcp import serve
     serve(repo())
 
