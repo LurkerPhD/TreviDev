@@ -4,9 +4,9 @@
 
 **总体架构与技术规范 v2.0（Candidate Baseline · 候选架构基线）**  
 **文档状态：Candidate Baseline v2.0（取代 v1.0 通用过程平台基线；核心聚焦 Vibe Coding 架构透视、玻璃房静态可分析约束、图码差分门禁与渐进硬化，待真实多模块工程实测后收敛定版）**  
-**日期：2026-11-27**
+**日期：2026-12-01**
 
-> 本文总结了 HLD v1.0 及 Stage 0 十项原型验证（`S01`–`S10`，实测报告见 [docs/spikes/](../spikes/wave3-s05-s06-s07.md)）后的根本性范围重聚焦：果断剥离脱离软件领域的通用无代码 Checklist 内核、自研 Workflow DSL 与重型多 Agent 调度运行时，回归 **“不写实现代码，但通过高信噪比架构视图与确定性边界门禁，牢牢握住 Vibe Coding 控制权”** 这一第一需求。所有核心术语与闭合枚举受 [docs/glossary.yaml](../glossary.yaml) 单一权威源与 `tools/glossary_sync.py` 声明式对齐校验。
+> 本文总结了 HLD v1.0 及 Stage 0 十项原型验证（`S01`–`S10`，实测报告见 [docs/spikes/](../spikes/wave3-s05-s06-s07.md)）后的根本性范围重聚焦：果断剥离脱离软件领域的通用无代码 Checklist 内核与自研 Workflow DSL，将开发模式下的多 Agent 调度运行时延后至 Phase 1–2 之后的独立上层，回归 **“以确定性图协议后端与机械硬门禁牢牢握住 Vibe Coding 控制权”** 这一第一需求。所有核心术语与闭合枚举受 [docs/glossary.yaml](../glossary.yaml) 单一权威源与 `tools/glossary_sync.py` 声明式对齐校验。
 
 ## 目录
 
@@ -42,7 +42,7 @@
 | **契约静默漂移（Contract Drift）** | Agent 为绕开局部编译报错，擅自修改公开函数参数、放宽返回语义、更改跨模块结构体字段，却未向人类显式上报影响面 | “编译通过 + 表面冒烟通过”无法暴露接口语义已被悄然篡改 |
 | **奖励黑客式糊弄（Shortcut / Reward Hacking）** | 遇复杂边界或上下文压力时，在完整签名外壳下写入 `TODO: fallback` 空壳、吞掉异常返回默认空值、写出与架构冲突的注释合理化绕过，甚至顺手削弱测试断言以求绿灯 | 静态结构完全对齐、自建测试全部通过，但核心行为已被架空或旁路 |
 
-因此，**单纯的“开发进度百分比可视化”是伪解药**。人类监督者真正需要的是：**高信噪比的真实架构与语义差分视图（知情权） + 确定性静态/测试边界门禁（控制权）**。
+因此，**单纯的 LLM 自报“开发进度百分比”是伪解药（Greenwashing）**；但在长达数百个 Commit 的大型重构中，**基于确定性实证的客观进度与燃尽测量**（已匹配受管契约数 / 总契约数、违禁边与遗留引用燃尽数、`VALID` vs `STALE` 受保护测试覆盖率）是真实的核心诉求。人类监督者需要的是：**高信噪比的真实架构与客观进度视图（知情权） + 确定性静态/测试边界门禁（控制权）**。
 
 ## 1.2 产品定位与三大核心场景
 
@@ -61,7 +61,7 @@ HLD v2.0 吸取 v1.0 过度平台化的教训，将以下能力明确划出系�
 
 - **不做脱离软件工程领域的通用无代码流程/Checklist 内核**：废除 v1.0 `ADR-001` 的“纯通用无类型节点内核优先”假设，软件模块、契约签名、编译单元与静态依赖是一等公民。
 - **不自研声明式 Workflow DSL 与通用流程引擎**：Agent 内部微瀑布与外层协作由轻量控制逻辑与宿主 Hooks 驱动，不重新发明通用编排语言。
-- **不内置主动多 Agent 调度器运行时**：不负责拉起/强杀外部 Agent 进程、持久化租约续期、多 Git Worktree 生命周期托管或投机合并队列；仅保留纯数据切片规划与候选快照海关裁决插槽（第 9.3 节）。
+- **Phase 1–2 暂不内置主动多 Agent 调度器运行时**：核心测量与门禁层对开发执行来源完全无感知；**开发模式**在设计上支持按图协议拓扑启动和调度 Agent，但作为独立上层模块挂接在纯数据 `WorkSlice` / `verify-snapshot` 插槽之上（第 9.3 节），不侵入核心层。
 - **不做跨函数指针别名级通用值数据流（DFG）与 100% 形式化正确性证明**：静态提取专注模块包含、直接调用、类型持有与接口级数据类型流向，放弃高噪音、不可判定的跨容器值流跟踪。
 - **不做重型开放插件市场与企业级多角色 RBAC**：本地单人开发者/小团队监督场景采用仓库级显式规则与受保护路径隔离，不引入复杂组织权限体系。
 - **不做纯只读代码知识图谱或纯长文本 Markdown 规范框架**：只读检索图谱会把 Agent 拉出的违规飞线当成既成事实喂给后续会话（缺乏期望契约对撞与硬门禁拦截）；纯长文本 Markdown 规范驱动（SDD）则只是把“读长篇代码”替换成“读长篇自然语言文档”，缺少编译器级静态图核对与拓扑视觉压缩。
@@ -92,7 +92,8 @@ flowchart TD
 
 ## 2.1 外环（人类 ↔ ADH ↔ Agent）：先图协议拍板、再按轮敏捷演进
 
-1. **写代码前必须先有接口级图协议并经人认可**：人+Agent 的交互可以随时对需求与架构发起敏捷变更，但**单轮实施代码之前必须先在图协议层面拍板对齐**——Agent 提出仅包含模块边界、跨界数据类型与公开接口的轻量 `Contract Graph`（或 `Contract Delta`），经人类在 30 秒内审图确认后方可执行编码，从源头上消灭方向性误解导致的整轮废码。
+1. **写代码前必须先有接口级图协议并经人认可**：人+Agent 的交互可以随时对需求与架构发起敏捷变更，但**单轮实施代码之前必须先在图协议层面拍板对齐**——Agent 提出仅包含模块边界、跨界数据类型与公开接口的轻量 `Contract Graph`（或 `Contract Delta`），经人类审图确认（`Pin`）后方可执行编码，从源头上消灭方向性误解导致的整轮废码。
+2. **不违约不打扰原则与多来源平等刷新**：只要图协议清晰，且实施过程未违反已 `Pin` 契约、硬门禁与受保护测试，内环实现应持续推进与自动测量而不打扰人类；仅在契约碰撞、硬阻断返工耗尽或出现歧义时打断升级。无论代码来自**未来开发模式内置调度的 Agent**（返回即自动刷新）、**人类古法编程手写**，还是**人类自管上下文的外部 Agent 会话**，均通过不可变快照刷新平等接入同一套测量与门禁内核。
 2. **以“经实证对齐的架构图”作为跨轮敏捷纠偏靶子**：内环交付时，ADH 向人类展示由真代码静态提取与门禁校验双重背书的架构演化 Diff 图。人类不必通读数千行源码，即可随时看图发起下一轮需求细化或局部重构指令。
 3. **契约来源显式分流（`contract_origin`）**：所有受管契约严格区分两种状态与权限语义：
    - **`agent_assumed`**：Agent 起草提议的模块边界、数据类型与公开接口（在视图中以**虚线高亮**呈现），待人类拍板认可。
@@ -117,7 +118,10 @@ flowchart TD
 **为什么 ADH 不能仅仅做成“一个 MCP Server”？**  
 MCP（Model Context Protocol）本质上是面向 LLM 的被动工具调用协议：模型在急于收尾或上下文衰减时完全可以跳过调用校验工具；MCP 也无法向人类提供可交互的图形化拓扑工作台；且 MCP 进程生命周期通常绑定单次对话，无法独立承载与 Git 仓库共生的长期基线与快照缓存。
 
-因此，ADH 的物理本体是一个**与当前 Git 仓库绑定、以本地 CLI 与领域内核引擎（`.adh/`）为中心、向外暴露三面薄外壳**的单机工具系统：
+因此，ADH 的物理本体是一个**与当前 Git 仓库绑定、以本地 CLI 与领域内核引擎（`.adh/`）为中心、向外暴露三面薄外壳**的单机工具系统，并在内部严格划分两层边界：
+
+- **确定性内核层（0 LLM 调用，执行来源无关）**：快照捕获、静态符号/依赖提取、图差分、硬门禁校验与客观进度统计不调用任何 LLM，也不依赖在线 Agent 会话，对“谁改了代码”完全无感知；
+- **按需语义泛化层（Agent 常备，只提议不裁决）**：本框架假设绝大部分代码由 Agent 生成，并可按需调用 Agent 执行语义泛化（起草图协议/`Contract Delta`、存量模糊归类、目录整理迁移、失败归因与规则提案、以及未来开发模式的施工调度）；但**泛化层只能产出草稿或提案，绝不参与硬门禁 `PASS / BLOCKED` 最终裁决**。
 
 ```mermaid
 flowchart LR
@@ -175,7 +179,7 @@ flowchart LR
 
 因此，HLD v2.0 正式废除易于滑向伪代码明细的“执行级内部步骤设计”概念，将结构化设计中间表示（**`Design IR`**）明确收敛并具象为 **`Contract Graph`（边界与接口契约声明图）**。它**只建模以下四类边界资产**，严禁侵入函数体内部实现逻辑（**多级递归接口协议规则**：在任意层级上，图协议永远只精确到该层模块的公开接口；唯有当某个大模块/子系统体量或复杂度超出单层认知/配额上限时，才在其内部向下递归派生一层**子级图协议**以声明子模块边界与子模块间公开接口，叶子模块内部私有实现始终保持 `observed_post_hoc` 自治）：
 
-1. **模块边界（`Module`）**：逻辑模块标识、归属源码路径通配符（`paths`）、架构角色（`module_role`）、副作用纯度（`effect_purity`）、治理准入层级（`onboarding_tier`）与固定可视化泳道（`lane`）。
+1. **模块边界（`Module`）**：逻辑模块标识、可选父容器标识（`parent`，支持升层/降层/`reparent`）、显式逻辑成员表（**`members`**：当前实际归属的文件路径或符号锚点，硬门禁实时按 `members` 判归属，不依赖物理目录前缀）、可选期望物理目录（**`target_path`**：供独立目录整理 Skill 按需迁移文件与重写 import；目录通配符 `paths` 仅作逻辑与物理目录一致时的简写）、架构角色（`module_role`）、副作用纯度（`effect_purity`）、治理准入层级（`onboarding_tier`）与固定可视化泳道（`lane`）。
 2. **跨边界数据类型（`DataType`）**：在模块之间作为输入或输出流转的核心结构体 / `@dataclass` / `Pydantic` 模型 / 联合类型定义及关键字段契约。
 3. **公开接口签名（`PublicInterface`）**：模块对外暴露的函数、类方法或抽象门面，包含规范化参数列表、强类型参数注解与返回类型。
 4. **允许依赖与边界禁令（`Relation`）**：允许的模块间依赖边（`depends_on` / `produces` / `consumes`）及显式禁止的跨层依赖边（`forbidden_dependency`）。
@@ -189,7 +193,7 @@ flowchart LR
 | **`module_role`** | `domain_core \| domain \| infrastructure` | 区分核心领域数据契约（`domain_core`，如 `ASTNode`，必须留在主画布展示流向）、普通业务模块（`domain`）与横切工具底座（`infrastructure`，如 `Logger`、`Config`，默认沉底折叠） |
 | **`effect_purity`** | `pure \| effectful` | 声明模块是否允许接触 I/O、文件系统、网络、子进程、环境变量或全局系统状态；`pure` 模块受第 5.2 节静态物理隔离 |
 | **`contract_origin`** | `human_pinned \| agent_assumed` | 区分人类已拍板锁定的红线契约与本轮 Agent 自行脑补的草稿假设 |
-| **`onboarding_tier`** | `observed_legacy \| glass_box_strict` | `observed_legacy` 用于存量历史模块（允许降级观测与局部未知）；`glass_box_strict` 用于新代码与硬化后模块（全量强制执行第 5 章约束） |
+| **`onboarding_tier`** | `observed_legacy \| glass_box_strict` | 老仓库引入硬门禁按**模块级波次重构 + 棘轮门禁**执行：`observed_legacy` 用于尚未纳入当前重构清单的历史模块（挂棘轮门禁禁止新增违规边/文件继续膨胀）；一旦圈入重构波次或任何新建模块，立即切至 `glass_box_strict`（全量强制执行第 5 章约束） |
 | **`mutation_lock`** | `unlocked \| contract_pinned \| append_only \| frozen` | `unlocked` 允许探索期自由修改；`contract_pinned` **锁壳不锁芯**（锁死公开签名与依赖边界，允许修内部实现）；`append_only` **只增不改**（用于迁移/注册表/公开协议）；`frozen` **字节级全冻结**（禁改一字，适用于已验收核/测试集/无关模块禁区） |
 | **`governance_coverage`** | `required_upfront \| optional \| observed_post_hoc` | 默认政策“契约从严、内部从宽”：模块边界、跨边界 `DataType` 与 `PublicInterface` 默认 `required_upfront`（先声明后施工）；私有辅助函数默认 `observed_post_hoc`（自由拆分、仅对跨模块调用边做上卷监督）；特定过渡符号可按需标为 `optional` |
 | **`change_authority`** | `human_approval \| planner_approval \| executor_self_amend` | 默认联动映射：`human_pinned` 绑定 `human_approval`；`agent_assumed` 绑定 `planner_approval`（允许内环技术纠偏）；`observed_post_hoc` 内部私有辅助绑定 `executor_self_amend` |
@@ -219,7 +223,9 @@ baseline_ref: "main"
 modules:
   - design_id: "mod.ir_types"
     name: "IRTypes"
-    paths: ["src/compiler/ir_types.py"]
+    parent: null
+    members: ["src/compiler/ir_types.py"]
+    target_path: "src/compiler/ir_types.py"
     module_role: domain_core
     effect_purity: pure
     onboarding_tier: glass_box_strict
@@ -231,7 +237,9 @@ modules:
 
   - design_id: "mod.parser"
     name: "Parser"
-    paths: ["src/compiler/parser/**"]
+    parent: null
+    members: ["src/compiler/parser/lexer.py", "src/compiler/parser/stmt.py"]
+    target_path: "src/compiler/parser/"
     module_role: domain
     effect_purity: pure
     onboarding_tier: glass_box_strict
@@ -274,7 +282,7 @@ relations:
 
 ## 5.1 核心思想：Analyzable by Construction
 
-传统静态分析工具之所以既笨重又充满 `may-call` 模糊盲区，是因为它们必须迁就人类程序员自由编写的深层类继承、全局状态、动态反射和回调迷宫。但在 ADH 管理的 Vibe Coding 场景下，**编写新代码的是 Agent，而人类并不嫌对 Agent 的纪律太严苛**。
+传统静态分析工具之所以既笨重又充满 `may-call` 模糊盲区，是因为它们必须迁就人类程序员自由编写的深层类继承、全局状态、动态反射和回调迷宫。而在 ADH 管理的 Vibe Coding 场景下，Agent 并不天然遵守自然语言规范，也并不比人类更少犯错——**Agent 真正具备的优势是对确定性机械硬门禁零情绪抵触、零沉没成本包袱**；只要将纪律编码为不可绕过的静态门禁并输出 `Agent-Actionable Diagnostics`，Agent 就能严格遵守远超人类团队日常容忍度的工程约束。
 
 因此，ADH 采用 **Analyzable by Construction（通过结构受限编码子集换取可分析性）** 策略：对所有标记为 `glass_box_strict` 的模块强制开启 `Glass-Box Linter`，把 Agent 约束在一个“静态工具一眼能看穿、且无法靠糊弄代码蒙混过关”的玻璃房里写代码。
 
@@ -420,7 +428,7 @@ Agent 跨多文件连续改代码时（例如先改数据结构文件、再改�
 
 在 Stage 0 `S03`（见 [Wave 2 实测报告](../spikes/wave2-s10-s02-s09-s03.md)）的 4 节点微型样例实验中，纯图界面相对 CI 日志并未体现明显优势；进一步审视发现，原 v1.0 第 15 章罗列的 14 种平铺视图与完成率百分比色块，一方面容易在施工阶段营造虚假的 `100%` 掌控感，另一方面项目规模一旦突破 20 个模块，若无严格视觉降噪策略，拓扑图必然退化为无法阅读的“蜘蛛网”。
 
-因此，HLD v2.0 砍掉冗余的平铺报表与进度百分比，确立 **“单主干架构演化图 + 侧边语义细节抽屉”** 交互形态，并强制执行以下 **五条防蜘蛛网投影规则**。
+因此，HLD v2.0 砍掉冗余的平铺报表与**虚假的 LLM 自报进度百分比**，改为提供**客观证据进度面板**（已匹配契约比、违禁边/遗留引用燃尽数、`VALID`/`STALE` 受保护测试覆盖）+ **“单主干架构演化图 + 侧边语义细节抽屉”**交互形态，并强制执行以下 **五条防蜘蛛网投影规则**。
 
 ## 8.2 五条硬性防蜘蛛网投影规则
 
@@ -432,8 +440,8 @@ Agent 跨多文件连续改代码时（例如先改数据结构文件、再改�
    模块 A 调用模块 B 的 15 个公开方法并传递 4 个数据结构，在模块主画布上**合并绘制为 1 条有向聚合通道边**，边标签仅标注关键流转 `DataType` 名称（点击边才在右侧抽屉展开具体函数级契约与源码位置）。同时执行**异常穿透原则**：哪怕被折叠模块的最深层私有函数偷拉了一条未声明的跨模块调用，该边也绝不可被折叠掩盖，必须穿透胶囊边界置顶高亮渲染为红色飞线。
 4. **Rule 4 · 固定分层泳道与坐标锚定（Pinned Layer Lanes）**  
    摒弃跨轮次每次全图重排的力导向或自动布局算法（每次增删节点就全局洗牌会摧毁人类已建立的空间心理地图）。主画布按软件数据流阶段划分为固定水平/垂直泳道（如编译器为 `Frontend | Middle-IR | Backend | Runtime`）。任何被人类锁定（`human_pinned`）的模块，其相对泳道槽位坐标持久保存在 `.adh/layout.json` 中；后续轮次 Agent 新增的模块仅能就近插入增量空位，**老模块跨轮永远停在记忆原位**。
-5. **Rule 5 · 四套极简决策视觉语义（取代进度百分比）**  
-   不再展示误导性的“完成率 `75%`”，主画布边框与连线只编码人类下一轮敏捷决策真正需要立刻识别的四种信息：
+5. **Rule 5 · 四套极简决策视觉语义（辅以客观实证燃尽指标）**  
+   不展示误导性的 LLM 自报“完成率 `75%`”，主画布旁仅展示基于确定性快照的客观进度与燃尽指标（`MATCHED` 契约数、违禁边/遗留引用燃尽数、`VALID/STALE` 覆盖率），主画布边框与连线只编码人类下一轮敏捷决策真正需要立刻识别的视觉信息：
 
 ```mermaid
 flowchart LR
@@ -472,6 +480,15 @@ flowchart LR
 
 # 9. 对外接口与外部并行编排插槽
 
+## 9.0 图协议后端优先与核心命令原语（Graph Mutation API & Folder-Sync Skill）
+
+ADH 优先建设以 `Contract Graph` 为核心的后端引擎，沉淀四组稳定原语；CLI、MCP、Hooks、目录整理 Skill 与次优先级的 Web 画布均作为驱动同一后端原语的薄客户端：
+
+1. **图协议变更命令（Graph Mutation API）**：`create_module`、`promote`（拖出父模块升层）、`demote`（拖入某模块降层）、`reparent`（跨父容器移动）、`set_members`、`set_target_path`、`set_interface`、`add_edge`、`forbid_edge`、`set_lock`、`pin`（递增 `spec_revision`）、`apply_delta`、`diff`；
+2. **确定性硬门禁引擎**：执行四档 `mutation_lock`、`Host Guardrail Pack`、`Glass-Box Linter` 与边上卷校验，输出 `Agent-Actionable Diagnostics`；
+3. **观测与客观进度查询 API**：基于不可变快照提取符号与带 `soundness` 的依赖边，查询 `MATCHED` 契约数、违禁边/遗留引用燃尽数与 `VALID`/`STALE` 证据覆盖率；
+4. **独立目录同步 Skill / 命令（Folder-Sync Skill）**：只读消费 `Contract Graph` 的 `members` 与 `target_path`，按需扫描 `current_path != target_path` 的成员并执行物理文件搬迁、import 重写与 `members` 同步。
+
 ## 9.1 CLI 与 Hooks 命令集
 
 `adh` CLI 既是人类终端入口，也是挂载至外部 Coding Agent 宿主钩子与 Git Hook 的确定性门禁引擎，所有命令均支持 `--json` 输出结构化机器诊断：
@@ -498,9 +515,9 @@ flowchart LR
 - `explain_drift(snapshot_id?)`：按文件、行号与精确修复建议返回最新图差分、飞线穿透链与 Linter 报错详情；
 - `propose_constraint_rule(rule_spec)`：根据重复出现的错误模式生成待人类审批的 `ConstraintProposal`。
 
-## 9.3 外部调度预留插槽（Orchestration Seam）
+## 9.3 开发模式远期调度与外部编排插槽（Orchestration Seam）
 
-ADH 在 HLD v2.0 中**不内置主动进程调度器、租约表与并发合并队列**（不当“包工头”），但因为测量工具天然掌握了“模块接口契约 + 源码路径映射 + 允许依赖拓扑”，所以可以在核心边界保留一个极干净的**纯数据与海关插槽**，供外部任意单 Agent 循环、Agent Swarm 脚本或人类按需并行拆派：
+ADH 在 Phase 1–2 **暂不内置主动进程调度器、租约表与并发合并队列**，核心层保持对开发执行来源无感知；但因为测量工具天然掌握了“模块接口契约 + 逻辑成员 `members` 映射 + 允许依赖拓扑”，所以在核心边界保留极干净的**纯数据与海关插槽**，供**未来开发模式原生 Agent 启动/调度上层**、外部 Agent Swarm 脚本或人类按需并行拆派：
 
 1. **`adh plan-slices --json`（输出可并行工作切片 `WorkSlice`）**  
    根据当前 `Contract Graph` 拓扑依赖、各模块路径白名单及实测偏离缺口，自动计算并导出一组可直接派发的 **`WorkSlice`** 清单：
@@ -575,9 +592,10 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 
 | 实施阶段 | 核心交付能力 | 阶段闭环验收门槛 |
 |---|---|---|
-| **Phase 1：零契约护栏与存量摸底测量 MVP** | **零契约护栏优先落地**（`Host Guardrail Pack`：四档 `mutation_lock`、`Capability Whitelist`、防 `# type: ignore` / 跳测作弊、依赖清单锁 + `adh init --install-hooks` 毫秒级 `PreToolUse` / `PostToolUse` / `Stop` 钩子）+ Git 不可变快照捕获 + Python `ast` / `Pyright` `Observation IR`（含依赖边提取）+ Tarjan SCC/扇入诊断与单文件五规则架构视图（含跨快照 Diff） | 零前置契约即可在任意 Python 仓库立即可拦 `frozen` 越界与压制符作弊；对真实 20+ 模块 Python 仓库与 ADH 自身运行 `adh xray --html` 与 `adh diff`，能在 5 秒内定位循环依赖与结构变化，在此真实规模上重测 `S03` |
-| **Phase 2：接口级图协议拍板闭环、玻璃房 Linter 与安全硬化** | 完整 `Contract Graph` 闭环（先提交接口计划图 / `Contract Delta`，人拍板认可后再编码）+ 公开契约比对与私有调用边上卷抓飞线 + Python `Glass-Box Linter`（`pure/effectful` 与复杂度配额）+ `sys.monitoring` 采样与 `Body-Invariance Lock`（`adh harden`）+ `adh mcp`（含 `preflight_check`）+ `adh ui` 双向工作台 | Coding Agent 在先图协议后实现模式下完成 ADH 自身真实模块开发：未认可前无法绕过协议编码，故意制造跨层飞线或偷改公开签名时被 `adh check` 精准拦截；运行 `adh harden` 可证明修改前后可执行 AST 零漂移 |
-| **Phase 3：受保护验收闭包、规则棘轮与 C++ 扩展** | 受保护 `Test Oracle` 与 `input_closure_hash` 延迟重验/`Verification Debt` 跟踪 + `Failure Triage` 与 `.adh/rules/` `ConstraintProposal` 审批固化 + **第二语言 `C++ LanguageAdapter`**（复用 `S04` `libclang` 管线与 C++ 玻璃房规则）+ `adh plan-slices` 并行切片导出插槽 | 成功使用同一套图差分与五规则视图同时监督 Python 主项目与 C++ 编译样例；验证因底层内部函数语义变动精确标红上游 `STALE` 测试并在最终门禁清零 |
+| **Phase 1：图协议后端核、零契约护栏与存量测量 MVP** | **零契约护栏优先落地**（`Host Guardrail Pack`：四档 `mutation_lock`、`Capability Whitelist`、防 `# type: ignore` / 跳测作弊、依赖清单锁 + `adh init --install-hooks` 毫秒级 `PreToolUse` / `PostToolUse` / `Stop` 钩子）+ 核心 `Contract Graph` 模型与 Graph Mutation API（含 `members` / `target_path`、升/降层与 `reparent`）+ Git 不可变快照捕获 + Python `ast` / `Pyright` `Observation IR`（含依赖边提取）、客观进度/燃尽统计与 Tarjan SCC/单文件视图 | 零前置契约即可在任意 Python 仓库立即可拦 `frozen` 越界与压制符作弊；对真实 20+ 模块 Python 仓库与 ADH 自身运行 `adh xray --html` 与 `adh diff`，能在 5 秒内定位循环依赖与结构变化，在此真实规模上重测 `S03` |
+| **Phase 2：接口级图协议拍板闭环、玻璃房 Linter、目录同步与薄 UI** | 完整 `Contract Graph` 闭环（先提交接口计划图 / `Contract Delta`，人拍板认可后再编码）+ 公开契约比对与私有调用边上卷抓飞线 + Python `Glass-Box Linter`（`pure/effectful` 与复杂度配额）+ `sys.monitoring` 采样与 `Body-Invariance Lock`（`adh harden`）+ `adh mcp`（含 `preflight_check`）+ 独立目录整理 Skill（按 `members`/`target_path` 搬迁对齐）+ 薄交互 `adh ui`（多级拖拽与手动编辑接口） | Coding Agent 在先图协议后实现模式下完成 ADH 自身真实模块开发：未认可前无法绕过协议编码，故意制造跨层飞线或偷改公开签名时被 `adh check` 精准拦截；运行 `adh harden` 可证明修改前后可执行 AST 零漂移 |
+| **Phase 3：受保护验收闭包、规则棘轮与 C++ 扩展** | 受保护 `Test Oracle` 与 `input_closure_hash` 延迟重验/`Verification Debt` 跟踪 + `Failure Triage` 与 `.adh/rules/` `ConstraintProposal` 审批固化 + **第二语言 `C++ LanguageAdapter`**（复用 `S04` `libclang` 管线与 C++ 玻璃房规则）+ `adh plan-slices` / `verify-snapshot` 并行切片插槽 | 成功使用同一套图差分与五规则视图同时监督 Python 主项目与 C++ 编译样例；验证因底层内部函数语义变动精确标红上游 `STALE` 测试并在最终门禁清零 |
+| **Phase 4+（远期）：开发模式 Agent 启动与拓扑调度** | 在 `WorkSlice` 与 `verify-snapshot` 之上挂接开发模式原生 Agent 启动与拓扑并发调度上层（不侵入确定性内核，任务返回自动触发快照刷新与门禁清算） | 能按已 Pin 的多级 `Contract Graph` 拓扑自动派发不相交切片并在返回后自动完成偏离/进度刷新与门禁验收 |
 
 ---
 
@@ -587,14 +605,14 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 |---|---|---|---|
 | **ADR-201** | **聚焦 Vibe Coding，放弃无代码通用流程内核** | Accepted | **取代原 ADR-001**：不再建设脱离软件语义的泛化 Checklist 内核，软件模块、强类型契约与依赖图为一等公民 |
 | **ADR-202** | **外敏内瀑双环控制：先图协议、人认可、再实施 + `agent_assumed` / `human_pinned` 分流** | Accepted | 写代码前先由 Agent 提出轻量接口级图协议（或 `Contract Delta`）并经人类拍板认可后再实施；交付实证对齐的架构图后，人+Agent 可随时发起下一轮敏捷变更 |
-| **ADR-203** | **契约图收敛为边界、跨界数据类型与公开接口级（大模块递归派生多级接口子图，禁止内层伪代码）** | Accepted | 吸收 `S01` 字节比 1:1 实测教训，每一级图协议仅精确到模块公开接口；大模块超限时向下派生子级接口图协议，叶子内部私有函数默认 `observed_post_hoc` 自由重构，仅对跨边界调用做上卷监督 |
+| **ADR-203** | **契约图收敛为边界、跨界数据类型与公开接口级（多级递归 + 逻辑归属 `members` 与物理目录 `target_path` 解耦）** | Accepted | 吸收 `S01` 字节比 1:1 实测教训，每一级图协议仅精确到模块公开接口；大模块向下派生子级接口图协议，叶子内部私有函数默认 `observed_post_hoc` 自由重构；逻辑升降层/`reparent` 通过 `members` 实时生效，物理目录搬迁由独立目录整理 Skill 按 `target_path` 执行 |
 | **ADR-204** | **玻璃房受限编码子集与标准宿主护栏包（`hard_block` / `visual_warning`）优先于通用动态分析** | Accepted | 针对 Agent 编程环境强制限制未豁免动态分发/继承、封堵无 Schema 万能字典暗飞线、物理隔离 `pure`/`effectful`，并通过 `Host Guardrail Pack` 与四档 `mutation_lock` 为任意宿主工程提供零契约冷启动护栏 |
 | **ADR-205** | **第一语言锚定全类型化 Python（支持 Day-1 Dogfooding），第二语言 C++，其余走 `LanguageAdapter`** | Accepted | 明确语言发力优先级；核心图差分与视图引擎保持语言无关 |
 | **ADR-206** | **存量接入“降级 X 光 + `Body-Invariance Lock` 安全硬化”** | Accepted | 允许存量代码带 `UNKNOWN`/`partial` 出图并通过 SCC 显影死结；自动补注解回路必须证明剥离注解后可执行 AST 与 `TYPE_CHECKING` 等价，严禁借类型修改行为 |
-| **ADR-207** | **纯测量与门禁内核，剥离重型调度运行时，仅留 `plan-slices` / `verify-snapshot` 插槽** | Accepted | 不与外部编排器重复造轮子，同时确保通过拓扑切片计算保留未来平滑接入多 Agent 并行的扩展口子 |
+| **ADR-207** | **执行来源无关的确定性内核，Phase 1–2 延后调度运行时并预留 `plan-slices` / `verify-snapshot` 插槽** | Accepted | 测量与门禁内核对开发来源无感知；开发模式远期可挂接上层 Agent 启动与调度，当前 Phase 1–2 仅暴露纯数据 `WorkSlice` 与快照海关接口 |
 | **ADR-208** | **三面物理形态（CLI/Hooks 硬门禁 + MCP 协作 + 本地视图）与一键宿主注入** | Accepted | 明确 MCP 因被动性无法承担门禁，强制通过 `adh init --install-hooks` 挂载宿主 Hooks 与 Git Hook 实现不依赖模型自觉的真实控制权 |
 | **ADR-209** | **继承 Stage 0 验证的核心工程不变量**：三类对象与三重身份分离（`@adh` 锚点规则）、不可变快照与 `analysis_generation` 围栏、独立 `Test Oracle`、正交 `Evidence` 有效性/闭包与有界归因棘轮 | Accepted | 完整保留 Stage 0 实证最硬核的正确性根基，防止“只有看图、没有真凭实据”的架构退化 |
-| **ADR-210** | **五规则防蜘蛛网双模投影取代多视图平铺与进度百分比** | Accepted | 以 `infrastructure` 沉底、`Delta + 1-Hop`、边聚合冒泡、固定泳道与假设/偏离高亮作为单一投影核，同时输出可嵌入 IDE 的离线单文件 HTML 与 `adh ui` 双向工作台 |
+| **ADR-210** | **五规则防蜘蛛网双模投影与客观实证燃尽指标取代 LLM 自报百分比** | Accepted | 以 `infrastructure` 沉底、`Delta + 1-Hop`、边聚合冒泡、固定泳道与假设/偏离高亮作为单一投影核，同时输出可嵌入 IDE 的离线单文件 HTML、薄交互 `adh ui` 与客观契约/违禁边燃尽指标 |
 
 ---
 
