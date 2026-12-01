@@ -40,11 +40,22 @@ class Snapshot(Arguments):
     base_snapshot: str | None = None
 
 
+class RuleSpec(Arguments):
+    source: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+    rationale: str = Field(min_length=1)
+
+
+class Constraint(Arguments):
+    rule_spec: RuleSpec
+
+
 TOOLS = {
     "get_pinned_contracts": (Scope, "Read approved module boundaries, signatures, data types and rules."),
     "preflight_check": (Edit, "Check a planned edit and imports against current path and dependency rules."),
     "propose_contract_graph": (Proposal, "Apply an unapproved draft delta; pinned boundaries are protected."),
     "explain_drift": (Snapshot, "Explain current findings and drift from an optional baseline."),
+    "propose_constraint_rule": (Constraint, "Preview a forbidden dependency for a local human reviewer."),
 }
 
 
@@ -120,6 +131,34 @@ def _import_file(names, symbol):
     return None
 
 
+def constraint(repo, rule_spec, approval=None):
+    spec = RuleSpec.model_validate(rule_spec).model_dump()
+    operation = {"op": "forbid_edge", **spec}
+    ref = git.branch(repo)
+    with closing(database(repo)) as store, store.writer():
+        path = repo / config.CONTRACT
+        previous, rules = path.read_bytes(), (repo / config.RULES).read_bytes()
+        base = _trusted(repo, ref, store, previous, rules)
+        graph = config.graph_from(previous, ref)
+        pinned = {m.design_id for m in graph.modules if effective_status(graph, m) == "pinned"}
+        if not {spec["source"], spec["target"]} <= pinned or spec["source"] == spec["target"]:
+            raise ValueError("choose two distinct pinned modules for this constraint")
+        candidate = apply_delta(graph, [operation], approved=True)
+        key = _identity(ref, base, [operation])
+        result = {"review_id": key, "branch": ref, "rule": operation, "delta": diff(graph, candidate)}
+        if approval is None:
+            return {**result, "applied": False}
+        if approval != key:
+            raise ValueError("constraint proposal changed since review")
+        name = f".adh/rules/constraints/{key}.json"
+        receipt = (json.dumps(result, sort_keys=True, indent=2) + "\n").encode()
+        updated = config.dump(candidate).encode()
+        config.replace_files(repo, {config.CONTRACT: previous, name: None}, {config.CONTRACT: updated, name: receipt})
+        store.cache_put(f"constraint/{ref}/{name}", hashlib.sha256(receipt).hexdigest())
+        store.update_graph(ref, candidate.spec_revision, policy_digest(updated, rules))
+        return {**result, "applied": True, "receipt": name}
+
+
 def _planned(graph, path, imports, names):
     prov = Provenance(analyzer="preflight", version="1", snapshot_identity="preflight", config_hash="")
     edges = []
@@ -171,6 +210,9 @@ class Cooperation:
 
     def explain_drift(self, base_snapshot=None):
         return cached_projection(self.repo, base_snapshot)
+
+    def propose_constraint_rule(self, rule_spec):
+        return constraint(self.repo, rule_spec)
 
     def call(self, name, arguments):
         params = TOOLS[name][0].model_validate(arguments)

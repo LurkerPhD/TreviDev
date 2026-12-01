@@ -57,6 +57,6 @@ def test_stdio_initialization_listing_and_tool_call(tmp_path):
     init, methods, response, refused = map(json.loads, proc.stdout.splitlines())
     assert init["result"]["protocolVersion"] == "2025-11-25"
     assert {t["name"] for t in methods["result"]["tools"]} == {
-        "get_pinned_contracts", "preflight_check", "propose_contract_graph", "explain_drift"}
+        "get_pinned_contracts", "preflight_check", "propose_contract_graph", "explain_drift", "propose_constraint_rule"}
     assert response["result"]["structuredContent"]["contracts"]["api.work"]["signature"] == "(a)"
     assert refused["error"]["code"] == -32602
