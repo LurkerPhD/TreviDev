@@ -12,7 +12,10 @@ from collections import Counter, defaultdict
 from importlib.util import resolve_name
 from pathlib import Path
 
-from resolver import Index
+if __package__:
+    from .resolver import Index
+else:
+    from resolver import Index
 
 
 # Marked lines have independently specified (cross-module) ground truth.

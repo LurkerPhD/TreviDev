@@ -144,6 +144,11 @@ class ObservedEdge(Observation):
     target_symbol: str | None = None
     kind: ObservationKind
 
+    @property
+    def is_certain(self) -> bool:
+        return (self.relation_modality == "must" and self.soundness == "sound"
+                and self.analysis_method == "static_semantic")
+
 
 class ObservedSymbol(Observation):
     symbol_identity: str
