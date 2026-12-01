@@ -1,0 +1,149 @@
+"""Local FastAPI workbench. The audited offline projection is its only canvas."""
+import asyncio
+from hashlib import sha256
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import secrets
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+import yaml
+
+from adh.adapters import git
+from adh.engine.projection import render_html
+from adh.interfaces.mcp import mutate
+from adh.interfaces.workbench_page import CONTROLS, SCRIPT
+from adh.interfaces.workflow import cached_projection
+from adh.storage import config
+from adh.storage.state import StorageError
+
+
+class Edit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operations: list[dict] = Field(min_length=1)
+    review_id: str | None = None
+    graph_version: str
+
+
+def create_app(repo, origin, secret):
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def local_request(request: Request, call_next):
+        if request.headers.get("host") != urlsplit(origin).netloc:
+            return Response("Local host required", status_code=403)
+        if request.method == "POST":
+            if request.headers.get("origin") != origin or not hmac.compare_digest(
+                    request.headers.get("x-adh-review", ""), secret):
+                return Response("Local review session required", status_code=403)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.get("/", response_class=HTMLResponse)
+    def workspace():
+        html = render_html(cached_projection(repo))
+        return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
+
+    @app.get("/workbench.js")
+    def javascript():
+        return Response(SCRIPT, media_type="application/javascript")
+
+    @app.get("/api/graph")
+    def graph():
+        raw = (repo / config.CONTRACT).read_bytes()
+        data = config.graph_from(raw, git.branch(repo)).model_dump(mode="json", by_alias=True)
+        return {"graph": data, "version": sha256(raw).hexdigest()}
+
+    def change(edit, preview):
+        try:
+            return mutate(repo, edit.operations, human=True, preview=preview, confirmation=edit.review_id,
+                          expected_graph=edit.graph_version)
+        except (ValueError, KeyError, TypeError, OSError, StorageError, yaml.YAMLError) as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.post("/api/preview")
+    def preview(edit: Edit):
+        return change(edit, True)
+
+    @app.post("/api/apply")
+    def apply(edit: Edit):
+        return change(edit, False)
+
+    @app.get("/api/events")
+    async def events(once: bool = False):
+        return StreamingResponse(_events(repo, once), media_type="text/event-stream",
+                                 headers={"X-Accel-Buffering": "no"})
+
+    return app
+
+
+async def _events(repo, once):
+    last = None
+    while True:
+        branch, tree = await asyncio.to_thread(lambda: (git.branch(repo), git.capture(repo)))
+        if (branch, tree) != last:
+            yield "event: snapshot\ndata: " + json.dumps({"branch": branch, "tree": tree}) + "\n\n"
+            last = branch, tree
+        else:
+            yield ": heartbeat\n\n"
+        if once:
+            return
+        await asyncio.sleep(1)
+
+
+class LocalHTTP(BaseHTTPRequestHandler):
+    """Serve a single local ASGI HTTP app, including streamed response body chunks."""
+    def handle_request(self):
+        parts = urlsplit(self.path)
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return self.send_error(400)
+        if not 0 <= length <= 1024 * 1024:
+            return self.send_error(413)
+        body = self.rfile.read(length)
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"}, "http_version": "1.1",
+                 "method": self.command, "scheme": "http", "path": parts.path, "raw_path": parts.path.encode(),
+                 "query_string": parts.query.encode(), "root_path": "", "server": self.server.server_address,
+                 "client": self.client_address, "headers": [(k.lower().encode(), v.encode("latin1")) for k, v in self.headers.items()]}
+
+        received = False
+        async def receive():
+            nonlocal received
+            if not received:
+                received = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await asyncio.Event().wait()
+
+        async def send(event):
+            if event["type"] == "http.response.start":
+                self.send_response(event["status"])
+                for key, val in event.get("headers", []):
+                    self.send_header(key.decode(), val.decode("latin1"))
+                self.end_headers()
+            elif event["type"] == "http.response.body":
+                self.wfile.write(event.get("body", b""))
+                self.wfile.flush()
+
+        try:
+            asyncio.run(self.server.app(scope, receive, send))
+        except (ConnectionError, OSError):
+            self.close_connection = True
+
+    do_GET = handle_request
+    do_POST = handle_request
+
+
+def serve(repo, port):
+    with ThreadingHTTPServer(("127.0.0.1", port), LocalHTTP) as server:
+        origin = f"http://127.0.0.1:{server.server_port}"
+        secret = secrets.token_urlsafe(32)
+        server.app = create_app(repo, origin, secret)
+        print(f"{origin}/#{secret}", flush=True)
+        server.serve_forever()

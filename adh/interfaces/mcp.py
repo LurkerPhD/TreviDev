@@ -85,12 +85,14 @@ def _trusted(repo, ref, store, contract, rules):
     return fingerprint
 
 
-def mutate(repo, operations, *, human=False, preview=False, confirmation=None):
+def mutate(repo, operations, *, human=False, preview=False, confirmation=None, expected_graph=None):
     """Compare-and-apply using the same locked graph state for validation and persistence."""
     ref = git.branch(repo)
     with closing(database(repo)) as store, store.writer():
         path = repo / config.CONTRACT
         contract, rules = path.read_bytes(), (repo / config.RULES).read_bytes()
+        if expected_graph is not None and hashlib.sha256(contract).hexdigest() != expected_graph:
+            raise ValueError("graph changed since display; refresh before reviewing")
         base = _trusted(repo, ref, store, contract, rules)
         graph = config.graph_from(contract, ref)
         candidate = apply_delta(graph, operations, approved=True) if human else _proposal(graph, operations)

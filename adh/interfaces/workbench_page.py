@@ -1,0 +1,112 @@
+"""Graph editing controls added only to the live X-Ray renderer."""
+CONTROLS = """
+<style>
+#editing{background:#fff;border:1px solid #d6dfd8;border-radius:7px;padding:16px;margin:16px 0}
+#editing form{display:flex;gap:12px;align-items:end;flex-wrap:wrap}#editing label{display:grid;gap:4px;color:#465c53;font-size:13px}
+#editing input,#editing select{font:inherit;border:1px solid #a8baaf;border-radius:4px;padding:7px;min-width:9em}
+#editing [hidden]{display:none!important}#editing .primary{background:#265b47;color:white}
+#lift{border:1px dashed #9aaba1;background:#f6f8f3;padding:8px 14px;border-radius:5px;display:inline-block}
+#review-change{border-left:3px solid #406954;padding:10px 14px}#feedback{color:#734019}
+</style><section id="editing"><h2>Contract editor</h2><p id="lift">Drop here to promote one level</p>
+<form id="graph-form"><label>Module<select id="module-id"></select></label>
+<label>Change<select id="action"><option value="set_interface">Edit public signature</option>
+<option value="promote">Promote one level</option><option value="demote">Demote into sibling</option>
+<option value="reparent">Move to container</option><option value="add_edge">Allow dependency</option>
+<option value="forbid_edge">Forbid dependency</option><option value="remove_edge">Remove edge</option>
+<option value="set_target_path">Set target path</option><option value="set_lock">Set mutation lock</option></select></label>
+<label data-actions="demote reparent add_edge forbid_edge remove_edge">Target module<select id="other-id"></select></label>
+<label data-actions="set_interface">Interface ID<input id="iid" list="ids"><datalist id="ids"></datalist></label>
+<label data-actions="set_interface">Qualified name<input id="qname"></label>
+<label data-actions="set_interface">Signature<input id="signature"></label>
+<label data-actions="set_target_path">Target path<input id="target-path"></label>
+<label data-actions="forbid_edge">Rationale<input id="rationale"></label>
+<label data-actions="remove_edge">Kind<select id="kind"><option>depends_on</option><option>produces</option>
+<option>consumes</option><option>forbidden_dependency</option></select></label>
+<label data-actions="set_lock">Lock<select id="lock-value"><option>unlocked</option><option>contract_pinned</option>
+<option>append_only</option><option>frozen</option></select></label>
+<button>Preview change</button><button id="pin-one" type="button">Pin selected module</button></form>
+<div id="review-change" hidden><pre id="change-detail"></pre><button class="primary" id="approve-change">Approve this version</button>
+<button id="cancel-change">Cancel</button></div><p id="feedback" role="status"></p></section>
+"""
+
+SCRIPT = r"""
+(() => {
+'use strict';
+const el = id => document.getElementById(id), key = location.hash.slice(1);
+let graph, version, pending, busy = false, source;
+async function request(path, data) {
+ const init = data ? {method:'POST',headers:{'Content-Type':'application/json','X-ADH-Review':key},body:JSON.stringify(data)} : {};
+ const response = await fetch(path,init);
+ if(!response.ok) throw Error(await response.text());
+ return response.json();
+}
+function guard(fn){return async e=>{try{await fn(e)}catch(error){el('feedback').textContent=error.message}}}
+function nameOf(m){let labels=[m.name||m.design_id], parent=m.parent;
+ while(parent){const p=graph.modules.find(x=>x.design_id===parent);if(!p)break;labels.unshift(p.name||p.design_id);parent=p.parent}
+ return labels.join(' / ')}
+function option(select,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o)}
+function formState(){
+ const op=el('action').value,m=graph.modules.find(x=>x.design_id===el('module-id').value);
+ document.querySelectorAll('[data-actions]').forEach(l=>l.hidden=!l.dataset.actions.split(' ').includes(op));
+ el('ids').replaceChildren();for(const i of graph.interfaces.filter(i=>i.module===m?.design_id))option(el('ids'),i.design_id,i.qualified_name);
+ el('target-path').value=m?.target_path||'';el('lock-value').value=m?.mutation_lock||'unlocked';
+ el('pin-one').disabled=!m||m.status==='pinned';el('iid').value='';el('qname').value='';el('signature').value='';
+}
+function fields(op){
+ const get=id=>el(id).value,m=get('module-id'),other=get('other-id');
+ const params={promote:{design_id:m},demote:{design_id:m,new_parent:other},reparent:{design_id:m,new_parent:other||null},
+ set_interface:{design_id:get('iid'),module:m,qualified_name:get('qname'),signature:get('signature')},
+ add_edge:{source:m,target:other},forbid_edge:{source:m,target:other,rationale:get('rationale')},
+ remove_edge:{source:m,target:other,kind:get('kind')},set_target_path:{design_id:m,path:get('target-path')||null},
+ set_lock:{design_id:m,lock:get('lock-value')},pin:{design_id:m,actor:'local reviewer'}};
+ return {op,...params[op]};
+}
+async function preview(op){
+ const requestBody={operations:[op],graph_version:version};
+ const result=await request('/api/preview',requestBody);
+ pending={...requestBody,review_id:result.review_id};
+ el('change-detail').textContent=JSON.stringify({operations:result.operations,delta:result.delta},null,2);
+ el('review-change').hidden=false;
+}
+async function apply(){
+ if(!pending)return;
+ await request('/api/apply',pending);pending=null;busy=false;location.reload();
+}
+async function attach(){
+ const state=await request('/api/graph');graph=state.graph;version=state.version;
+ option(el('other-id'),'','Project root');
+ for(const m of graph.modules){option(el('module-id'),m.design_id,nameOf(m));option(el('other-id'),m.design_id,nameOf(m))}
+ formState();
+ el('action').onchange=formState;el('module-id').onchange=formState;
+ el('iid').onchange=()=>{const i=graph.interfaces.find(i=>i.design_id===el('iid').value);
+ if(i){el('qname').value=i.qualified_name;el('signature').value=i.signature}};
+ el('graph-form').oninput=()=>{busy=true;pending=null;el('review-change').hidden=true};
+ el('graph-form').onsubmit=guard(async e=>{e.preventDefault();await preview(fields(el('action').value))});
+ el('pin-one').onclick=guard(async()=>{await preview(fields('pin'));await apply()});
+ el('approve-change').onclick=guard(apply);
+ el('cancel-change').onclick=()=>{pending=null;busy=false;el('review-change').hidden=true};
+ const canvas=el('scene');
+ const makeDraggable=()=>canvas.querySelectorAll('button.unit').forEach(b=>b.draggable=true);
+ new MutationObserver(makeDraggable).observe(canvas,{childList:true,subtree:true});makeDraggable();
+ canvas.addEventListener('click',e=>{const b=e.target.closest('.unit');if(b){el('module-id').value=b.title;formState()}});
+ canvas.addEventListener('dragstart',e=>{const b=e.target.closest('.unit');if(b)e.dataTransfer.setData('text/plain',b.title)});
+ for(const area of [canvas,el('lift')]){
+  area.ondragover=e=>e.preventDefault();
+  area.ondrop=guard(async e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');
+   if(area===el('lift'))return preview({op:'promote',design_id:id});
+   const dst=e.target.closest('.unit')?.title,a=graph.modules.find(m=>m.design_id===id),b=graph.modules.find(m=>m.design_id===dst);
+   if(a&&b&&id!==dst)await preview({op:a.parent===b.parent?'demote':'reparent',design_id:id,new_parent:dst});
+  });
+ }
+ const initial=JSON.parse(el('model').textContent);
+ source=new EventSource('/api/events');
+ source.addEventListener('snapshot',e=>{const s=JSON.parse(e.data);
+  if(s.tree!==initial.snapshot_identity||s.branch!==initial.baseline_ref){
+   if(busy||pending){el('feedback').textContent='Workspace changed. Refresh before approving.'}
+   else {source.close();location.reload()}
+  }
+ });
+}
+guard(attach)();
+})();
+"""
