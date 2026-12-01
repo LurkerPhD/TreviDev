@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codemap-adh"
+version = "0.1.0"
+description = "Deterministic architecture supervision for Git snapshots"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2,<3", "PyYAML>=6", "typer>=0.15,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx", "fastapi", "libclang"]
+
+[project.scripts]
+adh = "adh.interfaces.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["adh*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "tools", "spikes"]

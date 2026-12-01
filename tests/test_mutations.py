@@ -50,6 +50,8 @@ def test_all_primitives_and_invalid_competing_members():
     g = api.set_target_path(g, "m", "future/")
     g = api.set_members(g, "m", ["loose/f.py::pkg.run"])
     assert g.interfaces[0].signature == "() -> int" and g.relations[0].kind == "forbidden_dependency"
+    typed = api.set_interface(g, "m.run", "m", "pkg.run", "( value : int = 1 ) -> int")
+    assert typed.interfaces[0].signature == "(value: int=1) -> int"
     assert g.modules[0].mutation_lock == "frozen" and g.spec_revision == 0
     with pytest.raises(ValueError, match="duplicate"):
         api.set_members(g, "other", ["loose/f.py::pkg.run"])

@@ -10,9 +10,11 @@ from pathlib import Path
 
 def git(repo: Path, *args: str, data: bytes | None = None, index: Path | None = None) -> bytes:
     env = os.environ.copy()
+    command = ["git"]
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
-    proc = subprocess.run(["git", *args], cwd=repo, env=env, input=data, capture_output=True)
+        command.extend(["-c", f"core.hooksPath={index.parent / 'no-host-hooks'}"])
+    proc = subprocess.run([*command, *args], cwd=repo, env=env, input=data, capture_output=True)
     if proc.returncode:
         raise ValueError(proc.stderr.decode(errors="replace").strip() or f"git {args[0]} failed")
     return proc.stdout

@@ -48,3 +48,21 @@ apply_delta(operations, approved=false)   diff(before, after)
 SQLite 使用 WAL。分支状态表按当前 Git ref 隔离，保存 spec_revision、state_version、analysis_generation 和最近权威 snapshot_identity。先领分析代数，再提取并按代数比较发布；慢结果不能覆盖新的结果。状态写入在短事务中序列化，YAML 原子替换后可从 Git 管理的契约重新同步状态。解析缓存表按版本化 SHA256 键存储可验证的解析数据。layout.json 保存稳定泳道内的槽位。
 
 同一报告供 JSON 和离线 HTML 消费，含节点、聚合有向边、来源位置、SCC、缩点层序、底座候选、高扇入扇出模块、MATCHED 分子/分母、违禁边与未归属文件数。HTML 默认展示变更与一跳邻域，支持展开其余节点、底座收纳、违规穿透、固定槽位、锁与偏离高亮。两版快照差分包含变动文件与有向边。通过静态分析定位的循环和依赖保留其置信边界。
+
+## 本地运行
+
+使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`，然后切到要监督的 Git 仓库。以下命令可在新仓库直接使用。
+
+```sh
+adh init --json
+adh graph create-module domain --member src/core.py --purity pure --json
+adh pin domain --actor maintainer --json
+adh lock tests/protected/oracle.py --path --lock frozen --json
+adh check --json
+adh xray --html
+adh diff HEAD --html
+```
+
+运行 `adh init --install-hooks` 会合并 Claude Code 的 Edit/Write/NotebookEdit 与 Stop 配置，并接续既有 Git pre-commit。宿主事件通过 stdin 传入 JSON；PreToolUse 可拒绝写入，PostToolUse 在写入后返回诊断，Stop 和 Git 执行终审。见 [Claude Code Hooks 协议](https://code.claude.com/docs/en/hooks)。终审从 Git blob 重新解析，离线投影可复用带校验的每文件 SHA256 缓存。锁定文件与策略同批改动时仍校验原基线策略。`adh check`/`lint` 遇到 hard_block 返回 1，参数或运行错误返回 2；xray/diff 保留违规供检查。单文件 HTML 分别写入 `.adh/out/architecture.html` 和 `.adh/out/diff.html`。
+
+SQLite 的 `state(baseline_ref PRIMARY KEY, spec_revision, state_version, analysis_generation, snapshot_identity)` 记录分支状态，`syntax_cache(key PRIMARY KEY, value)` 保存解析事实。图命令在 `BEGIN IMMEDIATE` 内重新读取 YAML。设计变更作废在途分析代数，下一次新快照发布才推进 state_version。批量修改可用 `adh graph apply-delta changes.yaml --approve --expected-revision N` 拒绝过时的期望态修订。

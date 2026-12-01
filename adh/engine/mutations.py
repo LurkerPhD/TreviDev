@@ -1,7 +1,6 @@
 """Atomic Graph Mutation API. A batch either yields a valid new graph or raises."""
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from adh.contracts.models import ContractGraph, Managed, Module, PublicInterface, Relation
@@ -133,34 +132,55 @@ def apply_delta(graph: ContractGraph, operations: list[dict[str, Any]], approved
     return checked
 
 
-def _command(action: Callable[..., None]) -> Callable[..., ContractGraph]:
-    """Expose the same atomic semantics for a single graph command."""
-    from functools import wraps
-
-    name = next(name for name, handler in _OPERATIONS.items() if handler is action)
-
-    @wraps(action)
-    def run(graph: ContractGraph, *args: Any, approved: bool = False, **kwargs: Any) -> ContractGraph:
-        from inspect import signature
-
-        params = signature(action).bind(graph, *args, **kwargs).arguments
-        params.pop("graph")
-        fields = params.pop("fields", {})
-        return apply_delta(graph, [{"op": name, **params, **fields}], approved)
-    return run
+def _one(graph: ContractGraph, op: str, approved: bool = False, **fields: object) -> ContractGraph:
+    return apply_delta(graph, [{"op": op, **fields}], approved)
 
 
-create_module = _command(_create)
-promote = _command(_promote)
-demote = _command(_demote)
-reparent = _command(_reparent)
-set_members = _command(_members)
-set_target_path = _command(_target)
-set_interface = _command(_interface)
-add_edge = _command(_edge)
-forbid_edge = _command(_forbid)
-set_lock = _command(_lock)
-pin = _command(_pin)
+def create_module(graph: ContractGraph, design_id: str, **fields: object) -> ContractGraph:
+    return _one(graph, "create_module", design_id=design_id, **fields)
+
+
+def promote(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "promote", approved, design_id=design_id)
+
+
+def demote(graph: ContractGraph, design_id: str, new_parent: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "demote", approved, design_id=design_id, new_parent=new_parent)
+
+
+def reparent(graph: ContractGraph, design_id: str, new_parent: str | None, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "reparent", approved, design_id=design_id, new_parent=new_parent)
+
+
+def set_members(graph: ContractGraph, design_id: str, members: list[str], *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_members", approved, design_id=design_id, members=members)
+
+
+def set_target_path(graph: ContractGraph, design_id: str, path: str | None, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_target_path", approved, design_id=design_id, path=path)
+
+
+def set_interface(graph: ContractGraph, design_id: str, module: str, qualified_name: str, signature: str,
+                  *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_interface", approved, design_id=design_id, module=module,
+                qualified_name=qualified_name, signature=signature)
+
+
+def add_edge(graph: ContractGraph, source: str, target: str, kind: str = "depends_on",
+             *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "add_edge", approved, source=source, target=target, kind=kind)
+
+
+def forbid_edge(graph: ContractGraph, source: str, target: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "forbid_edge", approved, source=source, target=target)
+
+
+def set_lock(graph: ContractGraph, design_id: str, lock: str, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_lock", approved, design_id=design_id, lock=lock)
+
+
+def pin(graph: ContractGraph, design_id: str | None = None, actor: str = "human") -> ContractGraph:
+    return _one(graph, "pin", design_id=design_id, actor=actor)
 
 
 def diff(before: ContractGraph, after: ContractGraph) -> dict:

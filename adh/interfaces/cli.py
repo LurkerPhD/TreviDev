@@ -1,0 +1,101 @@
+"""ADH commands for observing and gating a Git repository."""
+import json as jsonlib
+import sys
+
+import typer
+
+from adh.adapters import git
+from adh.interfaces import graph, hooks
+from adh.interfaces.output import emit, protected, repo
+from adh.interfaces.workflow import cached_projection, export_html, inspect_snapshot, path_lock
+from adh.storage import config
+
+app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+app.add_typer(graph.app, name="graph")
+app.command("pin")(graph.pin)
+
+
+@app.command()
+@protected
+def lock(design_id: str, lock: str = "frozen", path: bool = False, json: bool = False) -> None:
+    """Set a module lock, or pass --path to lock a repository-relative file or glob."""
+    if path:
+        emit(path_lock(repo(), design_id, lock), json)
+    else:
+        graph.lock(design_id, lock, json)
+
+
+@app.command()
+@protected
+def init(install_hooks: bool = False, json: bool = False) -> None:
+    project = repo()
+    config.initialize(project, git.branch(project))
+    if install_hooks:
+        hooks.install(project)
+    result = inspect_snapshot(project)
+    emit({"initialized": True, "hooks_installed": install_hooks, "snapshot_identity": result["snapshot_identity"],
+          "progress": result["progress"], "ok": result["ok"], "findings": result["findings"]}, json)
+
+
+def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
+             gate: bool = False, staged: bool = False) -> None:
+    project = repo()
+    result = inspect_snapshot(project, base, staged) if gate else cached_projection(project, base)
+    if html:
+        export_html(project, result, filename)
+    emit(result, json)
+    if gate and not result["ok"]:
+        raise typer.Exit(1)
+
+
+@app.command()
+@protected
+def xray(html: bool = False, json: bool = False) -> None:
+    _inspect(json, html, "architecture.html")
+
+
+@app.command()
+@protected
+def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, json: bool = False) -> None:
+    _inspect(json, html, "diff.html", base_snapshot)
+
+
+@app.command()
+@protected
+def check(json: bool = False, staged: bool = False) -> None:
+    _inspect(json, False, "", gate=True, staged=staged)
+
+
+@app.command()
+@protected
+def lint(json: bool = False) -> None:
+    _inspect(json, False, "", gate=True)
+
+
+@app.command(hidden=True)
+@protected
+def hook(event: str, json: bool = False) -> None:
+    import yaml
+    from adh.storage.state import StorageError
+
+    try:
+        payload = jsonlib.load(sys.stdin)
+        if not isinstance(payload, dict):
+            raise ValueError("hook input must be a JSON object")
+        failures = hooks.handle(repo(), event, payload)
+    except (ValueError, OSError, KeyError, TypeError, StorageError, yaml.YAMLError) as error:
+        if json:
+            emit({"ok": False, "error": str(error)}, True)
+        typer.echo(str(error), err=True)
+        raise typer.Exit(2) from error
+    if failures:
+        if json:
+            emit({"ok": False, "findings": failures}, True)
+        typer.echo(jsonlib.dumps(failures, ensure_ascii=True), err=True)
+        raise typer.Exit(2)
+    if json:
+        emit({"ok": True}, True)
+
+
+def main() -> None:
+    app()

@@ -40,15 +40,29 @@ def dump(model: ContractGraph | GuardrailConfig) -> str:
     return yaml.safe_dump(model.model_dump(mode="json", by_alias=True), sort_keys=False, allow_unicode=True)
 
 
+def layout_from(raw: bytes | None) -> dict[str, int]:
+    slots = json.loads(raw) if raw is not None else {}
+    if not isinstance(slots, dict) or not all(type(slot) is int and slot >= 0 for slot in slots.values()):
+        raise ValueError("layout.json must map module IDs to nonnegative integer slots")
+    return slots
+
+
 def sync_layout(repo: Path, graph: ContractGraph) -> None:
     path = repo / LAYOUT
-    slots = json.loads(path.read_bytes()) if path.exists() else {}
-    next_slot = max(slots.values(), default=-1) + 1
+    slots = layout_from(path.read_bytes() if path.exists() else None)
+    old = slots.copy()
+    lanes: dict[str, set[int]] = {}
+    for item in graph.modules:
+        if item.design_id in slots:
+            lanes.setdefault(item.lane, set()).add(slots[item.design_id])
     for item in graph.modules:
         if item.contract_origin == "human_pinned" and item.design_id not in slots:
-            slots[item.design_id] = next_slot
-            next_slot += 1
-    atomic_write(path, json.dumps(slots, indent=2, ensure_ascii=False) + "\n")
+            occupied = lanes.setdefault(item.lane, set())
+            slot = next(i for i in range(len(occupied) + 1) if i not in occupied)
+            slots[item.design_id] = slot
+            occupied.add(slot)
+    if slots != old or not path.exists():
+        atomic_write(path, json.dumps(slots, indent=2, ensure_ascii=False) + "\n")
 
 
 def initialize(repo: Path, ref: str) -> None:

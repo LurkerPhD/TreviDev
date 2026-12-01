@@ -1,6 +1,7 @@
 """Data exchanged by the pure kernel and its adapters."""
 from __future__ import annotations
 
+import ast
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from adh.contracts.vocabulary import (
@@ -60,6 +61,23 @@ class PublicInterface(Managed):
     module: str
     qualified_name: str
     signature: str
+
+    @field_validator("signature")
+    @classmethod
+    def canonical_signature(cls, signature: str) -> str:
+        value = signature.strip()
+        prefix = "async " if value.startswith("async ") else ""
+        try:
+            body = ast.parse(f"{prefix}def interface{value.removeprefix(prefix)}:\n    pass").body
+        except SyntaxError as error:
+            raise ValueError("invalid Python interface signature") from error
+        if len(body) != 1 or not isinstance(body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
+            raise ValueError("expected a single Python interface signature")
+        fn = body[0]
+        if len(fn.body) != 1 or not isinstance(fn.body[0], ast.Pass):
+            raise ValueError("expected parameters and return annotation only")
+        result = f"{prefix}({ast.unparse(fn.args)})"
+        return result + (" -> " + ast.unparse(fn.returns) if fn.returns else "")
 
 
 class DataType(Managed):
