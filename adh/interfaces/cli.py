@@ -85,6 +85,16 @@ def lint(json: bool = False) -> None:
     _inspect(json, False, "", gate=True)
 
 
+@app.command("sync-folders")
+@protected
+def sync_folders(dry_run: bool = False, approve: str | None = None, json: bool = False) -> None:
+    """Preview folder moves and facade changes, or apply a reviewed plan ID."""
+    from adh.interfaces.folder_sync import synchronize
+    if dry_run and approve:
+        raise ValueError("choose a preview or an approved plan")
+    emit(synchronize(repo(), approve), json)
+
+
 @app.command(hidden=True)
 @protected
 def hook(event: str, json: bool = False) -> None:

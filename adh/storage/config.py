@@ -1,6 +1,7 @@
 """Git-managed configuration files. Replace each file atomically."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import tempfile
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from adh.contracts.models import ContractGraph, GuardrailConfig
+from adh.contracts.models import ContractGraph, GuardrailConfig, relative_path
 
 CONTRACT = ".adh/contracts.yaml"
 RULES = ".adh/rules/guardrails.yaml"
@@ -76,3 +77,85 @@ def initialize(repo: Path, ref: str) -> None:
     missing = [p for p in (".adh/state.db*", ".adh/out/", ".adh/cache/") if p not in old.splitlines()]
     if missing:
         atomic_write(ignore, old.rstrip("\r\n") + ("\n" if old else "") + "\n".join(missing) + "\n")
+
+
+def _destination(root: Path, relative: str) -> Path:
+    parts = relative_path(relative).split("/")
+    if parts[0].lower() == ".git" or any(p.lower() == ".git" for p in parts):
+        raise ValueError("refusing a Git metadata path")
+    path = root / relative
+    if path.resolve() != root.resolve().joinpath(*parts):
+        raise ValueError(f"symlinked path cannot be replaced: {relative}")
+    return path
+
+
+def _contents(path):
+    return path.read_bytes() if path.exists() else None
+
+
+def _encoded(value):
+    return base64.b64encode(value).decode() if value is not None else None
+
+
+def _put(path, blob, mode):
+    if blob is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".adh-write-")
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(blob)
+            output.flush()
+            os.fsync(output.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def _restore(root, journal):
+    rows = json.loads(journal.read_bytes())
+    for row in rows:
+        path = _destination(root, row["path"])
+        if _encoded(_contents(path)) not in (row["before"], row["after"]):
+            raise ValueError(f"concurrent edit to {row['path']}; recovery journal retained")
+    for row in rows:
+        blob = base64.b64decode(row["before"]) if row["before"] is not None else None
+        _put(_destination(root, row["path"]), blob, row["mode"])
+    journal.unlink()
+
+
+def _recover(root):
+    journal = _destination(root, ".adh/cache/file-edit.json")
+    if journal.exists():
+        _restore(root, journal)
+
+
+def replace_files(root: Path, before: dict[str, bytes | None], after: dict[str, bytes | None],
+                  modes: dict[str, int] | None = None) -> None:
+    _recover(root)
+    rows = []
+    for name, new in after.items():
+        path = _destination(root, name)
+        old = _contents(path)
+        if old != before[name]:
+            raise ValueError(f"stale source: {name}")
+        if old != new:
+            mode = path.stat().st_mode if old is not None else (modes or {}).get(name, 0o644)
+            rows.append({"path": name, "before": _encoded(old), "after": _encoded(new), "mode": mode})
+    if not rows:
+        return
+    journal = _destination(root, ".adh/cache/file-edit.json")
+    atomic_write(journal, json.dumps(rows))
+    try:
+        for row in rows:
+            name = row["path"]
+            path = _destination(root, name)
+            if _contents(path) != before[name]:
+                raise ValueError(f"source changed during transaction: {name}")
+            _put(path, after[name], row["mode"])
+    except BaseException:
+        _restore(root, journal)
+        raise
+    journal.unlink()
