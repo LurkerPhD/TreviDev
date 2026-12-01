@@ -1,6 +1,6 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:4482e941741c6569",
+  "source_hash": "sha256:2be24ea7b60abdd2",
   "hld_version": "2.0",
   "enums": {
     "module_role": [
@@ -51,6 +51,10 @@
       "may",
       "unknown"
     ],
+    "soundness": [
+      "sound",
+      "unsound"
+    ],
     "completeness": [
       "complete",
       "partial"
@@ -60,7 +64,8 @@
       "CANDIDATE_REMAP",
       "MISMATCHED",
       "MISSING",
-      "UNKNOWN"
+      "UNKNOWN",
+      "EXTRA"
     ],
     "dependency_milestone": [
       "CONTRACT_APPROVED",
@@ -139,6 +144,8 @@
     "Failure Triage",
     "Verification Debt",
     "Test Oracle",
+    "Semantic Skew",
+    "Ghost Implementation",
     "DesignChangeRequest"
   ],
   "deprecated_aliases": {

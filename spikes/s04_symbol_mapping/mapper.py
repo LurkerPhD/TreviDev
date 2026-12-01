@@ -16,6 +16,7 @@ from typing import Optional
 import clang.cindex as ci
 
 ANCHOR_RE = re.compile(r"@adh\s+design_id=(\S+)")
+SOUNDNESS = {"sound", "unsound"}  # closed enum, bound to docs/glossary.yaml `soundness`
 _SYS_DIRS: list[str] | None = None
 
 
@@ -324,7 +325,7 @@ class Binding:
 @dataclass
 class MapResult:
     design_id: str
-    verdict: str                 # MATCHED | CANDIDATE_REMAP | MISMATCHED | MISSING | UNKNOWN
+    verdict: str                 # MATCHED | CANDIDATE_REMAP | MISMATCHED | MISSING | UNKNOWN | EXTRA
     symbol_identity: Optional[str] = None
     usr_drift: bool = False
     confidence: str = ""

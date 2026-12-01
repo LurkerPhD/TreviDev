@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:4482e941741c6569 | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:2be24ea7b60abdd2 | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:4482e941741c6569`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:2be24ea7b60abdd2`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
@@ -46,6 +46,8 @@
 | `Failure Triage` | 失败归因仲裁 | `verification` | 将门禁与测试失败精确分流并在全局返工预算内保证有限步终止的仲裁机制 | §7.3 |
 | `Verification Debt` | 验证债务 | `verification` | 由失效证据（STALE）、阻塞门禁与待重验积压实时派生的可信度指标 | §7.2, §8.2 |
 | `Test Oracle` | 测试预言机 | `verification` | 与 Agent 写权限物理隔离的独立受保护验收测试基准 | §7.2 |
+| `Semantic Skew` | 语义偏斜 | `verification` | 文本合并零冲突、但两分支对同一契约的语义假设已经不一致的偏离（如签名已改而未被改动的调用方仍依赖旧签名） | §11.1 |
+| `Ghost Implementation` | 幽灵实现 | `control_plane` | 已写完整类与自测、但未被任何真实入口或公开导出可达的悬空模块（Host Guardrail Pack 规则 6） | §5.3 |
 | `DesignChangeRequest` | 设计变更请求 | `governance` | 当实现不可避免地触碰已锁定 human_pinned 契约时生成的结构化审批提案 | §2.2 |
 
 ## 二、受控枚举（Authoritative Enums）
@@ -62,11 +64,12 @@
 | `change_authority` | `human_approval`, `planner_approval`, `executor_self_amend` | `spikes/s01_design_ir/ir_linter.py:ChangeAuthority` |
 | `analysis_method` | `syntactic`, `static_semantic`, `dynamic`, `inferred` | — |
 | `relation_modality` | `must`, `may`, `unknown` | — |
+| `soundness` | `sound`, `unsound` | `spikes/s04_symbol_mapping/mapper.py:SOUNDNESS` |
 | `completeness` | `complete`, `partial` | — |
-| `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN` | — |
+| `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN`, `EXTRA` | — |
 | `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | `spikes/s05_parallel_integration/integration.py:MILESTONES` |
 | `agent_access_mode` | `Observer`, `Cooperative`, `Managed` | — |
-| `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `spikes/s09_verification_triage/gate_triage.py:VALIDITY` |
+| `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `spikes/s09_verification_triage/gate_triage.py:VALIDITY`, `spikes/s06_evidence_invalidation/invalidation.py:EVIDENCE_VALIDITY` |
 | `evidence_result` | `passed`, `failed`, `inconclusive` | `spikes/s09_verification_triage/gate_triage.py:RESULT` |
 | `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | `spikes/s06_evidence_invalidation/invalidation.py:REVALIDATION_STATES` |
 | `triage_classification` | `implementation_defect`, `test_defect`, `spec_ambiguity`, `spec_defect`, `integration_conflict`, `environment_failure`, `infrastructure_failure`, `flaky_test`, `unknown` | `spikes/s09_verification_triage/gate_triage.py:ROUTES` |

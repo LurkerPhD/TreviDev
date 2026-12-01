@@ -76,37 +76,37 @@ Vibe Coding 的根本张力在于：**人类在需求初始阶段想不清全部
 
 ```mermaid
 flowchart TD
-    H0["人类模糊第一需求 / 上轮看图纠偏指令"] --> P1
-    subgraph Inner["内环 · Agent 闭环微瀑布 (低人工打扰)"]
-        P1["1. 生成或更新接口级 Contract Graph"] --> P2["2. 按玻璃房约束编写与修改代码"]
-        P2 --> P3["3. 静态提取 Observation IR + 图差分 + Linter + 受保护测试"]
+    H0["人类需求 / 上轮看图发起敏捷变更"] --> P1
+    P1["1. Agent 提出接口级 Contract Graph / Contract Delta (agent_assumed 草稿)"] --> H_PLAN{"2. 人类写代码前拍板认可图协议\n(转 human_pinned)"}
+    H_PLAN -->|"调整边界"| P1
+    H_PLAN -->|"认可放行"| P2
+    subgraph Inner["内环 · 受控编码与对齐验证"]
+        P2["3. 按玻璃房约束编码实现"] --> P3["4. 静态提取 Observation IR + 图差分 + Linter + 受保护测试"]
         P3 -->|"Executor 越界 / 糊弄 / 飞线"| P2
-        P3 -->|"技术撞墙且仅涉 agent_assumed"| P1
+        P3 -->|"技术撞墙需调草稿 (planner_approval) / 需改红线"| DCR["提交 Contract Delta / DesignChangeRequest 等待 human_approval"]
+        DCR -->|"批准修订"| P2
     end
-    P3 -->|"撞上 human_pinned 红线"| DCR["提交 DesignChangeRequest 等待 human_approval"]
-    P3 -->|"图码对齐且门禁通过"| UI["4. 交付对齐后的架构演化图 (标记 assumed vs pinned) + 运行结果"]
-    UI --> H1["人类5秒看图审查: Pin锁定 / 推翻局部 / 提下轮需求"]
-    H1 --> H0
+    P3 -->|"图码对齐且门禁通过"| UI["5. 交付对齐后的架构演化图 + 运行结果"]
+    UI -->|"随时进入下一轮敏捷变更"| H0
 ```
 
-## 2.1 外环（人类 ↔ ADH ↔ Agent）：敏捷意图迭代与架构靶子审查
+## 2.1 外环（人类 ↔ ADH ↔ Agent）：先图协议拍板、再按轮敏捷演进
 
-1. **人类零前置建模负担**：第 1 轮人类只需用自然语言给出初步需求，无需在看到初版产品前手写或审查大段 YAML 设计文件。
-2. **以“经实证对齐的架构图”作为敏捷对话靶子**：内环结束时，ADH 向人类展示一张**由真代码静态提取与门禁校验双重背书的架构拓扑与轮次语义 Diff 图**。人类不必读完数千行源码，即可在图上直接发现 Agent 的拆分不合理之处，进而用自然语言开展下一轮需求细化。
-3. **契约来源显式分流（`contract_origin`）**：为避免后续轮次“一改全散”或让人类反复审查同一批已定型边界，所有受管契约必须严格区分两种来源：
-   - **`agent_assumed`**：本轮 Agent 为满足模糊意图自行脑补拆分的模块边界、数据类型与公开接口。在视图中以**虚线高亮**呈现，是人类每一轮审查的**头号目标**。
-   - **`human_pinned`**：人类在架构图上明确拍板锁定（`adh pin`）的架构红线与核心契约。在视图中以**实线加锁**呈现，后续无论 Agent 如何重跑微瀑布，均严禁擅自修改其边界或签名。
+1. **写代码前必须先有接口级图协议并经人认可**：人+Agent 的交互可以随时对需求与架构发起敏捷变更，但**单轮实施代码之前必须先在图协议层面拍板对齐**——Agent 提出仅包含模块边界、跨界数据类型与公开接口的轻量 `Contract Graph`（或 `Contract Delta`），经人类在 30 秒内审图确认后方可执行编码，从源头上消灭方向性误解导致的整轮废码。
+2. **以“经实证对齐的架构图”作为跨轮敏捷纠偏靶子**：内环交付时，ADH 向人类展示由真代码静态提取与门禁校验双重背书的架构演化 Diff 图。人类不必通读数千行源码，即可随时看图发起下一轮需求细化或局部重构指令。
+3. **契约来源显式分流（`contract_origin`）**：所有受管契约严格区分两种状态与权限语义：
+   - **`agent_assumed`**：Agent 起草提议的模块边界、数据类型与公开接口（在视图中以**虚线高亮**呈现），待人类拍板认可。
+   - **`human_pinned`**：经人类拍板锁定（`adh pin`）的生效架构红线与核心契约（在视图中以**实线加锁**呈现），后续任何轮次均严禁 Agent 擅自修改其边界或签名。
 
 ## 2.2 内环（Agent 内部执行）：带编译/验证逆向反馈的闭环微瀑布
 
-传统瀑布在单轮内也会失败的另一根源在于“单向无反馈假设”——在未碰真实编译器与依赖库前，顶层设计往往存在技术盲区或幻觉。ADH 的内环不是单向死瀑布，而是**带静态与编译反馈的闭环微瀑布**：
+传统瀑布在单轮内也会失败的另一根源在于“单向无反馈假设”——在未碰真实编译器与依赖库前，顶层设计往往存在技术盲区或幻觉。ADH 的内环在人类认可计划后运行**带静态与编译反馈的闭环微瀑布**：
 
-1. **先声明接口增量，再写实现**：针对结构性任务，Agent 必须先向 ADH 提交本轮接口级 **契约增量补丁（`Contract Delta`：`ADDED / MODIFIED / REMOVED`）** 来更新 `Contract Graph`（而非每轮全量重写整份 `.adh/contracts.yaml`，从而节省 Token 并避免误删无关模块），提交时内核原子校验零碰撞冲突（不得触碰已有 `human_pinned` 契约，新增/变更部分统一标记 `contract_origin: agent_assumed`），再着手编写实现代码。
+1. **先认可接口增量，再写实现**：针对结构性任务，Agent 必须先向 ADH 提交本轮接口级 **契约增量补丁（`Contract Delta`：`ADDED / MODIFIED / REMOVED`）**（而非每轮全量重写整份 `.adh/contracts.yaml`，从而节省 Token 并避免误删无关模块），经内核原子校验不碰撞已有 `human_pinned` 红线且获人类认可后，再着手编写实现代码。
 2. **双向偏离消解机制**：每次局部验证或静态比对出现偏离时，按原因分流处理：
    - **实现跑偏（Executor 责任）**：出现未声明跨模块飞线、公开签名不符 `MISMATCHED`、漏实现 `MISSING` 或触发 `Glass-Box Linter` 违规 $\rightarrow$ 直接打回给代码实现步，附上精确文件、行号与修复指引，不打扰人类。
-   - **设计撞墙（`agent_assumed` 修订权）**：若编译或实现过程证实 Agent 本轮自行脑补的 `agent_assumed` 契约存在类型死锁、循环导入或需求歧义（`spec_ambiguity`），允许在 `planner_approval` 权限下**回跳修订本轮 `Contract Graph` 草稿**并重跑校验，直至交付给人类的是“图能自洽、码能跑通、图码严格一致”的诚实基线。
-   - **红线碰撞（`human_pinned` 强制阻断）**：若实现不得不修改已被人类锁定的 `human_pinned` 契约，内环必须立即停机拦截，生成结构化 `DesignChangeRequest`（附影响面与备选方案），等待人类给出 `human_approval` 后方可放行。
-3. **纯内部微修快速通道（Fast-Path）**：当人类仅要求修复某个模块内部的边界计算缺陷，且本次变更不新增模块、不改动任何公开数据结构或接口签名、不增减跨模块依赖边时，Agent 无需重写声明图提案，直接在刷新或提交门禁时执行**零结构偏离校验**即可快速通过。
+   - **技术撞墙与红线碰撞**：若编译或实现过程证实预估契约存在类型死锁、需求歧义（`spec_ambiguity`）或必须调整已有 `human_pinned` 契约，在受控 `planner_approval` 边界外**严禁静默绕过或偷改契约**，必须停机生成结构化 `DesignChangeRequest`（附影响面与备选 `Contract Delta`），等待人类给出 `human_approval` 后方可放行。
+3. **纯内部微修快速通道（Fast-Path）**：当人类仅要求修复某个模块内部的边界计算缺陷，且本次变更不新增模块、不改动任何公开数据结构或接口签名、不增减跨模块依赖边时，Agent 无需重走图协议审批提案，直接在刷新或提交门禁时执行**零结构偏离校验**即可快速通过。
 
 ---
 
@@ -173,7 +173,7 @@ flowchart LR
 
 在 v1.0 与 Stage 0 `S01` 实测中（见 [Wave 1 实测报告](../spikes/wave1-s01-s04-s08.md)），包含函数内部步骤（`behavior`、`preconditions`、`postconditions`）的细粒度设计 YAML 虽然压缩到了代码行数的 17%（58 vs 338 行），但**字节体量达到了源码本身的 100%（11,112 vs 11,115 字节）**，同时还会把 Executor 内部正常的私有辅助函数拆分误判为“多余节点（`EXTRA`）”。
 
-因此，HLD v2.0 正式废除易于滑向伪代码明细的“执行级内部步骤设计”概念，将结构化设计中间表示（**`Design IR`**）明确收敛并具象为 **`Contract Graph`（边界与接口契约声明图）**。它**只建模以下四类边界资产**，严禁侵入函数体内部实现逻辑：
+因此，HLD v2.0 正式废除易于滑向伪代码明细的“执行级内部步骤设计”概念，将结构化设计中间表示（**`Design IR`**）明确收敛并具象为 **`Contract Graph`（边界与接口契约声明图）**。它**只建模以下四类边界资产**，严禁侵入函数体内部实现逻辑（**多级递归接口协议规则**：在任意层级上，图协议永远只精确到该层模块的公开接口；唯有当某个大模块/子系统体量或复杂度超出单层认知/配额上限时，才在其内部向下递归派生一层**子级图协议**以声明子模块边界与子模块间公开接口，叶子模块内部私有实现始终保持 `observed_post_hoc` 自治）：
 
 1. **模块边界（`Module`）**：逻辑模块标识、归属源码路径通配符（`paths`）、架构角色（`module_role`）、副作用纯度（`effect_purity`）、治理准入层级（`onboarding_tier`）与固定可视化泳道（`lane`）。
 2. **跨边界数据类型（`DataType`）**：在模块之间作为输入或输出流转的核心结构体 / `@dataclass` / `Pydantic` 模型 / 联合类型定义及关键字段契约。
@@ -182,7 +182,7 @@ flowchart LR
 
 ## 4.2 正交治理与模块语义属性
 
-为统一支撑存量探索与新建受控开发，每个受管模块和接口携带一组互不正交的枚举属性：
+为统一支撑存量探索与新建受控开发，每个受管模块和接口携带一组互正交的枚举属性：
 
 | 维度 | 允许取值（权威枚举） | 核心工程语义 |
 |---|---|---|
@@ -575,9 +575,9 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 
 | 实施阶段 | 核心交付能力 | 阶段闭环验收门槛 |
 |---|---|---|
-| **Phase 1：存量透视与反蜘蛛网视图 MVP** | Git 不可变快照捕获 + Python `ast`/`Pyright` `Observation IR` 提取 + Tarjan SCC 死结探测与底座候选计算 + 本地 Web 五规则防蜘蛛网视图 + 跨快照架构 Diff | 对真实中等规模 Python 代码库（20+ 模块）与 ADH 自身运行 `adh xray` 与 `adh ui`，能在 5 秒内定位真实跨模块依赖、循环引用与两版提交之间的结构变化；在此真实规模上重测 `S03` |
-| **Phase 2：外敏内瀑契约闭环、玻璃房 Linter 与安全硬化** | `Contract Graph`（`.adh/contracts.yaml`，`human_pinned`/`agent_assumed`）+ 公开契约比对与私有调用边上卷抓飞线 + Python 玻璃房 Linter（含 `pure/effectful` 与体积配额）+ `Body-Invariance Lock` 安全补注解（`adh harden`）+ `adh mcp` 与宿主/Git Hook 硬拦截（`adh check`） | Coding Agent 在外敏内瀑模式下完成 ADH 自身一个真实模块开发：先交接口声明图、故意制造跨层飞线或偷改公开签名时被 `adh check` 精准拦截；在有/无规则情况下运行存量 Python `adh harden`，可证明修改前后可执行 AST 零漂移 |
-| **Phase 3：受保护验收闭包、规则棘轮与 C++ 扩展** | 受保护 `Test Oracle` 与 `input_closure_hash` 延迟重验/`Verification Debt` 跟踪 + `Failure Triage` 与 `.adh/rules/` `ConstraintProposal` 审批固化 + **第二语言 `C++ LanguageAdapter`**（复用 `S04` `libclang` 管线与 C++ 玻璃房规则）+ `adh plan-slices` 并行切片导出插槽 | 成功使用同一套图差分与五规则 Web 视图同时监督 Python 主项目与 C++ 编译样例；验证因底层内部函数语义变动精确标红上游 `STALE` 测试并在最终门禁清零 |
+| **Phase 1：零契约护栏与存量摸底测量 MVP** | **零契约护栏优先落地**（`Host Guardrail Pack`：四档 `mutation_lock`、`Capability Whitelist`、防 `# type: ignore` / 跳测作弊、依赖清单锁 + `adh init --install-hooks` 毫秒级 `PreToolUse` / `PostToolUse` / `Stop` 钩子）+ Git 不可变快照捕获 + Python `ast` / `Pyright` `Observation IR`（含依赖边提取）+ Tarjan SCC/扇入诊断与单文件五规则架构视图（含跨快照 Diff） | 零前置契约即可在任意 Python 仓库立即可拦 `frozen` 越界与压制符作弊；对真实 20+ 模块 Python 仓库与 ADH 自身运行 `adh xray --html` 与 `adh diff`，能在 5 秒内定位循环依赖与结构变化，在此真实规模上重测 `S03` |
+| **Phase 2：接口级图协议拍板闭环、玻璃房 Linter 与安全硬化** | 完整 `Contract Graph` 闭环（先提交接口计划图 / `Contract Delta`，人拍板认可后再编码）+ 公开契约比对与私有调用边上卷抓飞线 + Python `Glass-Box Linter`（`pure/effectful` 与复杂度配额）+ `sys.monitoring` 采样与 `Body-Invariance Lock`（`adh harden`）+ `adh mcp`（含 `preflight_check`）+ `adh ui` 双向工作台 | Coding Agent 在先图协议后实现模式下完成 ADH 自身真实模块开发：未认可前无法绕过协议编码，故意制造跨层飞线或偷改公开签名时被 `adh check` 精准拦截；运行 `adh harden` 可证明修改前后可执行 AST 零漂移 |
+| **Phase 3：受保护验收闭包、规则棘轮与 C++ 扩展** | 受保护 `Test Oracle` 与 `input_closure_hash` 延迟重验/`Verification Debt` 跟踪 + `Failure Triage` 与 `.adh/rules/` `ConstraintProposal` 审批固化 + **第二语言 `C++ LanguageAdapter`**（复用 `S04` `libclang` 管线与 C++ 玻璃房规则）+ `adh plan-slices` 并行切片导出插槽 | 成功使用同一套图差分与五规则视图同时监督 Python 主项目与 C++ 编译样例；验证因底层内部函数语义变动精确标红上游 `STALE` 测试并在最终门禁清零 |
 
 ---
 
@@ -586,8 +586,8 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 | ADR | 架构决策 | 状态 | 对 v1.0 的演进说明 |
 |---|---|---|---|
 | **ADR-201** | **聚焦 Vibe Coding，放弃无代码通用流程内核** | Accepted | **取代原 ADR-001**：不再建设脱离软件语义的泛化 Checklist 内核，软件模块、强类型契约与依赖图为一等公民 |
-| **ADR-202** | **外敏内瀑双环控制 + 区分 `agent_assumed` 与 `human_pinned`** | Accepted | 人类无需前置手写或审查全量设计；Agent 内环带编译反馈完成“声明图 $\rightarrow$ 实现 $\rightarrow$ 对齐”，人类审视经实证对齐后的架构图做敏捷拍板与锁定 |
-| **ADR-203** | **契约图收敛为边界、跨界数据类型与公开接口级（禁止内层伪代码）** | Accepted | 吸收 `S01` 字节比 1:1 实测教训，保持声明图极致轻薄；内部私有函数默认 `observed_post_hoc` 自由重构，仅对跨边界调用做上卷监督 |
+| **ADR-202** | **外敏内瀑双环控制：先图协议、人认可、再实施 + `agent_assumed` / `human_pinned` 分流** | Accepted | 写代码前先由 Agent 提出轻量接口级图协议（或 `Contract Delta`）并经人类拍板认可后再实施；交付实证对齐的架构图后，人+Agent 可随时发起下一轮敏捷变更 |
+| **ADR-203** | **契约图收敛为边界、跨界数据类型与公开接口级（大模块递归派生多级接口子图，禁止内层伪代码）** | Accepted | 吸收 `S01` 字节比 1:1 实测教训，每一级图协议仅精确到模块公开接口；大模块超限时向下派生子级接口图协议，叶子内部私有函数默认 `observed_post_hoc` 自由重构，仅对跨边界调用做上卷监督 |
 | **ADR-204** | **玻璃房受限编码子集与标准宿主护栏包（`hard_block` / `visual_warning`）优先于通用动态分析** | Accepted | 针对 Agent 编程环境强制限制未豁免动态分发/继承、封堵无 Schema 万能字典暗飞线、物理隔离 `pure`/`effectful`，并通过 `Host Guardrail Pack` 与四档 `mutation_lock` 为任意宿主工程提供零契约冷启动护栏 |
 | **ADR-205** | **第一语言锚定全类型化 Python（支持 Day-1 Dogfooding），第二语言 C++，其余走 `LanguageAdapter`** | Accepted | 明确语言发力优先级；核心图差分与视图引擎保持语言无关 |
 | **ADR-206** | **存量接入“降级 X 光 + `Body-Invariance Lock` 安全硬化”** | Accepted | 允许存量代码带 `UNKNOWN`/`partial` 出图并通过 SCC 显影死结；自动补注解回路必须证明剥离注解后可执行 AST 与 `TYPE_CHECKING` 等价，严禁借类型修改行为 |

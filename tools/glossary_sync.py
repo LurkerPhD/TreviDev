@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import itertools
 import json
 import re
 import sys
@@ -254,6 +255,195 @@ def check_all(root: Path = REPO_ROOT) -> list[str]:
                 if v not in hld_text:
                     errors.append(f"[GATE 5] enum `{ename}` value `{v}` not found in docs/architecture/hld.md")
 
+    errors += _gate6_judgment_equivalence(root, data, enums)
+    errors += _gate7_judgment_literals(root, data)
+
+    return errors
+
+
+# ------------------------------------------------------------------ gates 6 & 7
+
+
+def _judgment_domains(data: dict[str, Any], enums: dict[str, list[str]]) -> list[dict[str, Any]]:
+    """Expand each judgment's declared inputs into the full cartesian product."""
+    out: list[dict[str, Any]] = []
+    for j in data.get("judgments", []):
+        domain: list[tuple[str, list[Any]]] = []
+        for inp in j.get("inputs", []):
+            if "enum" in inp:
+                if inp["enum"] not in enums:
+                    raise KeyError(f"judgment {j['id']}: unknown enum {inp['enum']!r}")
+                domain.append((inp["name"], list(enums[inp["enum"]])))
+            elif "values" in inp:
+                domain.append((inp["name"], list(inp["values"])))
+            else:
+                raise KeyError(f"judgment {j['id']}: input {inp.get('name')!r} declares neither enum nor values")
+        combos = [dict(zip([n for n, _ in domain], vals))
+                  for vals in itertools.product(*[v for _, v in domain])] if domain else [{}]
+        out.append({"judgment": j, "combos": combos})
+    return out
+
+
+def _load_judgment_adapters(root: Path, adapters_file: str = "tools/judgments.py"):
+    """Load the *root's own* adapters module.
+
+    ``import judgments`` would return the copy already cached under this
+    process — the real repository's — so a gate run over a cloned tree would
+    silently exercise the wrong sources.
+    """
+    import importlib.util  # noqa: PLC0415
+
+    path = root / adapters_file
+    spec = importlib.util.spec_from_file_location(f"_judgments_{abs(hash(str(path)))}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _gate6_judgment_equivalence(root: Path, data: dict[str, Any],
+                                enums: dict[str, list[str]]) -> list[str]:
+    """Every implementation of a judgment must agree on every point of its domain."""
+    if not data.get("judgments"):
+        return []
+    errors: list[str] = []
+    loaded_adapters: dict[str, Any] = {}
+
+    for spec in _judgment_domains(data, enums):
+        j = spec["judgment"]
+        adapters_file = j.get("adapters_file", "tools/judgments.py")
+        if adapters_file not in loaded_adapters:
+            try:
+                loaded_adapters[adapters_file] = _load_judgment_adapters(root, adapters_file)
+            except ImportError as exc:  # pragma: no cover - only on a broken tree
+                errors.append(f"[GATE 6] cannot import adapters module {adapters_file}: {exc}")
+                continue
+        judgment_adapters = loaded_adapters[adapters_file]
+        output = j.get("output", {})
+        out_name, out_values = output.get("name"), set(output.get("values", []))
+        impls = j.get("implementations", [])
+        roles = [i.get("role") for i in impls]
+        if "kernel" not in roles:
+            errors.append(f"[GATE 6] judgment {j['id']}: no kernel implementation")
+            continue
+        if not out_values:
+            errors.append(f"[GATE 6] judgment {j['id']}: no output values declared")
+            continue
+
+        results: dict[str, list[str]] = {}
+        for impl in impls:
+            adapter_name = impl.get("adapter")
+            fn = judgment_adapters.ADAPTERS.get(adapter_name) if adapter_name else None
+            if fn is None:
+                errors.append(f"[GATE 6] judgment {j['id']}: impl {impl.get('symbol')} "
+                              f"declares unknown adapter {adapter_name!r}")
+                continue
+            try:
+                results[impl.get("symbol", adapter_name)] = [fn(c, root) for c in spec["combos"]]
+            except Exception as exc:  # noqa: BLE001 - a judgment that raises fails the gate
+                errors.append(f"[GATE 6] judgment {j['id']}: impl {impl.get('symbol')} "
+                              f"raised on its own domain: {exc!r}")
+
+        for name, vals in results.items():
+            for v in vals:
+                if v not in out_values:
+                    errors.append(f"[GATE 6] judgment {j['id']}: impl {name} returned {v!r}, "
+                                  f"outside the declared output {sorted(out_values)}")
+
+        names = list(results)
+        for i in range(len(names)):
+            for k in range(i + 1, len(names)):
+                a, b = names[i], names[k]
+                for idx, (va, vb) in enumerate(zip(results[a], results[b])):
+                    if va != vb:
+                        errors.append(
+                            f"[GATE 6] judgment {j['id']} diverges: "
+                            f"{a}={va!r} vs {b}={vb!r} at {spec['combos'][idx]} "
+                            f"(domain point {idx + 1}/{len(spec['combos'])})")
+    return errors
+
+
+def _return_exprs(fn: ast.AST):
+    """Every expression a function can return, including conditional branches."""
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Return) and node.value is not None:
+            yield node.value
+
+
+def _returned_value_strings(expr: ast.AST):
+    """Yield string literals in value-producing positions of a return expression.
+
+    Ignores comparison predicates such as ``return s == "VERIFIED"`` or
+    ``IfExp.test`` / ``Dict.keys`` so pure UI predicates are not flagged.
+    """
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        yield expr.value
+    elif isinstance(expr, ast.IfExp):
+        yield from _returned_value_strings(expr.body)
+        yield from _returned_value_strings(expr.orelse)
+    elif isinstance(expr, ast.Dict):
+        for v in expr.values:
+            if v is not None:
+                yield from _returned_value_strings(v)
+    elif isinstance(expr, (ast.Tuple, ast.List, ast.Set)):
+        for elt in expr.elts:
+            yield from _returned_value_strings(elt)
+    elif isinstance(expr, ast.BoolOp):
+        for v in expr.values:
+            yield from _returned_value_strings(v)
+
+
+def _gate7_judgment_literals(root: Path, data: dict[str, Any]) -> list[str]:
+    """Only a declared implementation may *return* a judgment's output literal.
+
+    Counting every string constant would flag presentation layers, where
+    "VERIFIED" is a legitimate column label.  The enforceable claim is
+    narrower and sharper: a decision must be produced inside a declared
+    implementation, never hand-written in a third place.  So we count only
+    string constants in value-producing positions of a ``return`` expression.
+
+    Judgments sharing an output domain share its set of legitimate producers:
+    a file that decides VERIFIED/BLOCKED for one judgment is a known decision
+    site, and flagging it again under a sibling judgment would report the same
+    fact twice.
+    """
+    by_domain: dict[frozenset, set[str]] = {}
+    labels: dict[frozenset, list[str]] = {}
+    for j in data.get("judgments", []):
+        values = frozenset(j.get("output", {}).get("values", []))
+        if not values:
+            continue
+        site = by_domain.setdefault(values, set())
+        site.update(impl["file"] for impl in j.get("implementations", []))
+        if j.get("adapters_file"):
+            site.add(j["adapters_file"])
+        labels.setdefault(values, []).append(j["id"])
+
+    errors: list[str] = []
+    for values, declared in by_domain.items():
+        jids = ", ".join(labels[values])
+        for fpath in _scan_files(root):
+            if fpath.suffix != ".py":
+                continue
+            rel = str(fpath.relative_to(root))
+            if rel in declared:
+                continue
+            try:
+                tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+            except SyntaxError:
+                continue
+            offenders: set[str] = set()
+            for fn in ast.walk(tree):
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                for expr in _return_exprs(fn):
+                    offenders |= {s for s in _returned_value_strings(expr) if s in values}
+            for value in sorted(offenders):
+                errors.append(
+                    f"[GATE 7] {rel} returns {value!r}, a value of judgment(s) `{jids}`; "
+                    f"only a declared implementation may decide it — import the decision instead")
     return errors
 
 

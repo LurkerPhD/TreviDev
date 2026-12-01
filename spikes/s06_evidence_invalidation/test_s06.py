@@ -10,6 +10,8 @@ from invalidation import (
     NodeClosureSpec,
     TrackedEvidence,
     compile_and_run_test,
+    normalize_cpp,
+    normalize_fortran,
 )
 
 NODES = {
@@ -75,6 +77,40 @@ def env(tmp_path):
         return True
 
     return repo, tracker, flags, runner
+
+
+def test_normalize_is_sound_about_whitespace_and_literals():
+    """Formatting noise must not change the closure; real tokens must.
+
+    Collapsing all whitespace (the previous implementation) made `"a  b"` and
+    `"a b"` hash equal — an unproven identity that hid a real behaviour change.
+    """
+    same = [
+        ("int f(){return 0;} // c\n", "int f(){return 0;}\n"),
+        ("int  f(){return  0;}\n", "int f(){return 0;}\n"),
+        ("int f(){}\n\n   \n", "int f(){}\n"),
+        ("int f() { /* block */ return 0; }", "int f() { return 0; }"),
+    ]
+    for a, b in same:
+        assert normalize_cpp(a) == normalize_cpp(b), (a, b)
+
+    differ = [
+        ('f("a  b");', 'f("a b");'),          # whitespace inside a string literal
+        ("c='  ';", "c=' ';"),                # whitespace inside a char literal
+        ("int f(){return 0;}", "int f(){return 1;}"),
+        ("#define X 1\nint f(){}\n", "#define X 1 int f(){}\n"),  # line boundaries kept
+    ]
+    for a, b in differ:
+        assert normalize_cpp(a) != normalize_cpp(b), (a, b)
+    assert normalize_cpp('s="//not a comment";') == 's="//not a comment";'
+    # C++14/20 digit separators must not open a char literal and swallow following comments.
+    assert normalize_cpp("int x = 1'000; // note\nint y = 2;\n") == normalize_cpp("int x = 1'000;\nint y = 2;\n")
+
+
+def test_normalize_fortran_preserves_concat_and_strips_bang_comments():
+    assert normalize_fortran("x = 1 ! trailing note\ny = 2\n") == normalize_fortran("x = 1\ny = 2\n")
+    assert normalize_fortran("msg = a // b\n") != normalize_fortran("msg = a // c\n")
+    assert normalize_fortran("s = '! not a comment'\n") == "s = '! not a comment'"
 
 
 def test_mutations_1_to_5_and_gate_scoped_liquidation(env):

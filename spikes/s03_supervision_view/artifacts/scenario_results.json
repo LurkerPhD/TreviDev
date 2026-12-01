@@ -3,8 +3,8 @@
   "previous_snapshot_id": "2347ddf21feddc0e9d207f186ea086ffe66b08b9",
   "design_spec_revision": 2,
   "lowering_closure": {
-    "previous": "sha256:6a6d586ec3f6af5f",
-    "current": "sha256:7e149d47e8e95223"
+    "previous": "sha256:68927e866fa775aa",
+    "current": "sha256:278eb3cdc069a878"
   },
   "nodes": [
     {
@@ -25,7 +25,7 @@
           "evidence_type": "interface_conformance",
           "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
           "design_spec_revision": 2,
-          "input_closure_hash": "sha256:23dbf63cda8d6a39",
+          "input_closure_hash": "sha256:148a0c3d21772938",
           "validity": "VALID",
           "result": "failed",
           "verifier": "adh-clang-mapper",
@@ -85,7 +85,7 @@
           "evidence_type": "interface_conformance",
           "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
           "design_spec_revision": 2,
-          "input_closure_hash": "sha256:23dbf63cda8d6a39",
+          "input_closure_hash": "sha256:148a0c3d21772938",
           "validity": "VALID",
           "result": "passed",
           "verifier": "adh-clang-mapper",
@@ -97,7 +97,7 @@
           "evidence_type": "unit_test",
           "snapshot_id": "2347ddf21feddc0e9d207f186ea086ffe66b08b9",
           "design_spec_revision": 2,
-          "input_closure_hash": "sha256:6a6d586ec3f6af5f",
+          "input_closure_hash": "sha256:68927e866fa775aa",
           "validity": "STALE",
           "result": "passed",
           "verifier": "protected-acceptance:accept_lowering",
@@ -128,7 +128,7 @@
           "evidence_type": "interface_conformance",
           "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
           "design_spec_revision": 2,
-          "input_closure_hash": "sha256:23dbf63cda8d6a39",
+          "input_closure_hash": "sha256:148a0c3d21772938",
           "validity": "VALID",
           "result": "passed",
           "verifier": "adh-clang-mapper",
@@ -157,7 +157,7 @@
           "evidence_type": "interface_conformance",
           "snapshot_id": "4a4fddc3d9d892e7d78369cd350d14d064f5d524",
           "design_spec_revision": 2,
-          "input_closure_hash": "sha256:6042c1176aadb333",
+          "input_closure_hash": "sha256:b424cd25551a5753",
           "validity": "UNKNOWN",
           "result": "inconclusive",
           "verifier": "adh-gfortran-mapper",
@@ -232,7 +232,7 @@
     [
       "09:58:04",
       "snapshot",
-      "current snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524 lowering_input_closure=sha256:7e149d47e8e95223"
+      "current snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524 lowering_input_closure=sha256:278eb3cdc069a878"
     ],
     [
       "09:58:05",
@@ -287,7 +287,7 @@
     [
       "08:12:44",
       "test",
-      "protected acceptance lower_conditional: PASSED snapshot=2347ddf21feddc0e9d207f186ea086ffe66b08b9 lowering_input_closure=sha256:6a6d586ec3f6af5f"
+      "protected acceptance lower_conditional: PASSED snapshot=2347ddf21feddc0e9d207f186ea086ffe66b08b9 lowering_input_closure=sha256:68927e866fa775aa"
     ],
     [
       "08:30:10",

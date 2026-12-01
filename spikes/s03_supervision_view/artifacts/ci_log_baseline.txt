@@ -1,10 +1,10 @@
 # plain CI log (chronological, as emitted by the tools)
-[08:12:44] [test] protected acceptance lower_conditional: PASSED snapshot=2347ddf21feddc0e9d207f186ea086ffe66b08b9 lowering_input_closure=sha256:6a6d586ec3f6af5f
+[08:12:44] [test] protected acceptance lower_conditional: PASSED snapshot=2347ddf21feddc0e9d207f186ea086ffe66b08b9 lowering_input_closure=sha256:68927e866fa775aa
 [08:30:10] [adh-check] FAIL interface_conformance cfg.build_edges: signature_drift:cfg.build_edges (earlier run, same task)
 [08:51:32] [adh-check] FAIL interface_conformance cfg.build_edges: signature_drift:cfg.build_edges (earlier run, same task)
 [09:58:01] [build] clang++ -std=c++20 -Wall -Wextra -Icpp/include basic_block.cpp branch_lowering.cpp cfg.cpp cfg_builder.cpp main.cpp -> exit 0, 0 diagnostics
 [09:58:03] [test] mini_cpp_smoke: exit 0 (mini_compiler smoke OK)
-[09:58:04] [snapshot] current snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524 lowering_input_closure=sha256:7e149d47e8e95223
+[09:58:04] [snapshot] current snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524 lowering_input_closure=sha256:278eb3cdc069a878
 [09:58:05] [adh-check] FAIL interface_conformance cfg.build_edges: mini::ControlFlowBuilder::buildEdges: expected 'void (mini::ControlFlowGraph &)', observed ['void (mini::ControlFlowGraph &, bool)'] (design_spec_revision=2 snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524)
 [09:58:06] [adh-check] PASS interface_conformance lowering.lower_conditional (snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524)
 [09:58:06] [adh-check] PASS interface_conformance core.cfg.add_edge (snapshot=4a4fddc3d9d892e7d78369cd350d14d064f5d524)

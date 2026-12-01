@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Callable, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
-for sub in ("s04_symbol_mapping", "s08_snapshot_reconciler", "s01_design_ir"):
+for sub in ("s04_symbol_mapping", "s08_snapshot_reconciler", "s01_design_ir",
+            "s06_evidence_invalidation"):
     sys.path.insert(0, str(ROOT / sub))
 from mapper import DesignMapper, analyze_cpp_semantic, analyze_fortran_semantic  # noqa: E402
 from reconciler import capture_immutable_snapshot, git  # noqa: E402,F401
+from invalidation import normalize_cpp, normalize_fortran  # noqa: E402
 
 SUBJECT = ROOT / "subjects" / "mini_compiler"
 VALIDITY = {"VALID", "STALE", "UNKNOWN"}
@@ -91,12 +93,32 @@ def tree_files(repo: Path, tree: str, prefix: str) -> list[str]:
     return sorted(p for p in out if p.startswith(prefix))
 
 
+_CPP_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
+_FORTRAN_SUFFIXES = {".f", ".f90", ".f95", ".f03", ".f08"}
+
+
+def _normalize_by_suffix(path: str, raw: str) -> str:
+    suf = Path(path).suffix.lower()
+    if suf in _CPP_SUFFIXES:
+        return normalize_cpp(raw)
+    if suf in _FORTRAN_SUFFIXES:
+        return normalize_fortran(raw)
+    return raw
+
+
 def closure_hash(repo: Path, tree: str, paths: list[str]) -> str:
+    """Deterministic input-closure fingerprint dispatched by source language.
+
+    C/C++ and Fortran blobs are normalized by their respective lexers so
+    comments and formatting noise do not trigger false STALE storms, while
+    Fortran ``//`` string concatenation is preserved.
+    """
     h = hashlib.sha256()
     for p in sorted(paths):
+        raw = subprocess.run(["git", "cat-file", "-p", f"{tree}:{p}"], cwd=repo,
+                             capture_output=True, check=True).stdout.decode("utf-8")
         h.update(p.encode())
-        h.update(subprocess.run(["git", "cat-file", "-p", f"{tree}:{p}"], cwd=repo, capture_output=True,
-                                check=True).stdout)
+        h.update(_normalize_by_suffix(p, raw).encode("utf-8"))
     return "sha256:" + h.hexdigest()[:16]
 
 
@@ -190,6 +212,8 @@ class QualityGate:
 
     @staticmethod
     def decide(evidences: list[Evidence], current_snapshot: str) -> dict:
+        if not evidences:
+            return {"decision": "BLOCKED", "reasons": ["no evidence recorded"]}
         reasons = [f"{e.subject_id}: {e.validity}/{e.result}" for e in evidences
                    if not (e.validity == "VALID" and e.result == "passed" and e.snapshot_id == current_snapshot)]
         return {"decision": "BLOCKED" if reasons else "VERIFIED", "reasons": reasons}

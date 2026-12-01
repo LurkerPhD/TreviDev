@@ -88,6 +88,47 @@ def test_0b_missing_mod_is_unknown_not_mismatched(tmp_path, f90_mapper):
           f"after fixing order {len(ok)} x VALID/passed")
 
 
+def test_0c_comment_only_edit_does_not_invalidate_evidence(tmp_path, cpp_mapper):
+    """The closure hash must not treat a comment as a semantic input.
+
+    Regression guard for a real divergence: s09 hashed raw blobs while s06
+    normalized them, so the same "edit a comment" input produced VALID on one
+    side and STALE on the other.
+    """
+    repo = make_repo(tmp_path)
+    tree0 = capture_immutable_snapshot(repo)
+    ev0 = QualityGate(cpp_mapper).check_cpp_interfaces(repo, tree0)
+    edit(repo / "cpp/src/cfg_builder.cpp", "#include", "// a module comment\n#include")
+    tree1 = capture_immutable_snapshot(repo)
+    assert tree1 != tree0                      # the tree really changed
+    ev1 = QualityGate(cpp_mapper).check_cpp_interfaces(repo, tree1)
+    assert [e.input_closure_hash for e in ev1] == [e.input_closure_hash for e in ev0]
+    assert all(e.result == "passed" for e in ev1)
+
+
+def test_0d_fortran_closure_hash_handles_bang_comments_and_concat(tmp_path):
+    """Fortran `!` comments must not invalidate evidence, while `//` concat changes must."""
+    from gate_triage import closure_hash, tree_files
+
+    repo = make_repo(tmp_path)
+    tree0 = capture_immutable_snapshot(repo)
+    f90_paths = tree_files(repo, tree0, "fortran/")
+    h0 = closure_hash(repo, tree0, f90_paths)
+
+    edit(repo / "fortran/src/cfg_kernel.f90", "implicit none", "implicit none ! keep comment")
+    tree1 = capture_immutable_snapshot(repo)
+    assert closure_hash(repo, tree1, f90_paths) == h0
+
+    edit(repo / "fortran/src/cfg_kernel.f90", "implicit none ! keep comment", "implicit none\n  character(len=8) :: msg\n  msg = 'a' // 'b'")
+    tree2 = capture_immutable_snapshot(repo)
+    h2 = closure_hash(repo, tree2, f90_paths)
+    assert h2 != h0
+
+    edit(repo / "fortran/src/cfg_kernel.f90", "msg = 'a' // 'b'", "msg = 'a' // 'c'")
+    tree3 = capture_immutable_snapshot(repo)
+    assert closure_hash(repo, tree3, f90_paths) != h2
+
+
 def test_3_protected_tests_are_isolated_and_impl_defect_converges(tmp_path):
     repo = make_repo(tmp_path, PROTECTED)
     scope = ["cpp/src/*", "protected_tests/*"]  # deliberately sloppy scope: the protected deny must still win

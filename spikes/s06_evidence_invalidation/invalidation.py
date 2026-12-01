@@ -12,10 +12,134 @@ REVALIDATION_STATES = {"Deferred", "Queued", "Running", "Completed"}
 
 
 def normalize_cpp(text: str) -> str:
-    """Strip C/C++ comments and collapse whitespace so formatting/comment edits do not alter semantic closure."""
-    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    text = re.sub(r"//[^\n]*", "", text)
-    return " ".join(text.split())
+    """Strip C/C++ comments and formatting noise so comment/whitespace edits do not
+    alter the semantic closure, while leaving string/char literals and digit
+    separators intact.
+
+    Whitespace runs outside literals collapse to one space; trailing whitespace
+    and blank lines are dropped.  Newlines are preserved so preprocessor
+    directives keep their line boundaries.
+
+    Known limitations (documented, not hidden): raw string literals
+    (``R"(...)"``) are not recognised.  Removing that needs a real lexer.
+    """
+    out: list[str] = []
+    i, n = 0, len(text)
+    quote: str | None = None
+    pending_space = False
+    while i < n:
+        c = text[i]
+        if quote is not None:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        nxt = text[i + 1] if i + 1 < n else ""
+        if c == "/" and nxt == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            pending_space = True
+            continue
+        if c == "/" and nxt == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+            pending_space = True
+            continue
+        # C++14/20 digit separators use `'` between alphanumeric characters (e.g. 1'000, 0xFF'FF).
+        if c == "'" and i > 0 and text[i - 1].isalnum() and i + 1 < n and text[i + 1].isalnum():
+            if pending_space and out and out[-1] != "\n":
+                out.append(" ")
+            pending_space = False
+            out.append(c)
+            i += 1
+            continue
+        if c in "\"'":
+            if pending_space and out and out[-1] != "\n":
+                out.append(" ")
+            pending_space = False
+            quote = c
+            out.append(c)
+            i += 1
+            continue
+        if c in " \t\r":
+            pending_space = True
+            i += 1
+            continue
+        if c == "\n":
+            if out and out[-1] == " ":
+                out.pop()
+            out.append("\n")
+            pending_space = False
+            i += 1
+            continue
+        if pending_space and out and out[-1] != "\n":
+            out.append(" ")
+        pending_space = False
+        out.append(c)
+        i += 1
+    lines = [line.rstrip() for line in "".join(out).split("\n")]
+    return "\n".join(line for line in lines if line.strip())
+
+
+def normalize_fortran(text: str) -> str:
+    """Strip Fortran ``!`` comments and formatting noise while keeping ``//``
+    string concatenation and string literals (including doubled-quote escapes)
+    intact.
+    """
+    out: list[str] = []
+    i, n = 0, len(text)
+    quote: str | None = None
+    pending_space = False
+    while i < n:
+        c = text[i]
+        if quote is not None:
+            out.append(c)
+            if c == quote:
+                if i + 1 < n and text[i + 1] == quote:
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                quote = None
+            i += 1
+            continue
+        if c == "!":
+            while i < n and text[i] != "\n":
+                i += 1
+            pending_space = True
+            continue
+        if c in "\"'":
+            if pending_space and out and out[-1] != "\n":
+                out.append(" ")
+            pending_space = False
+            quote = c
+            out.append(c)
+            i += 1
+            continue
+        if c in " \t\r":
+            pending_space = True
+            i += 1
+            continue
+        if c == "\n":
+            if out and out[-1] == " ":
+                out.pop()
+            out.append("\n")
+            pending_space = False
+            i += 1
+            continue
+        if pending_space and out and out[-1] != "\n":
+            out.append(" ")
+        pending_space = False
+        out.append(c)
+        i += 1
+    lines = [line.rstrip() for line in "".join(out).split("\n")]
+    return "\n".join(line for line in lines if line.strip())
 
 
 def sha_items(items: list[tuple[str, str]]) -> str:

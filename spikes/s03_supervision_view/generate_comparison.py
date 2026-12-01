@@ -44,12 +44,25 @@ def edit(path: Path, old: str, new: str) -> None:
     path.write_text(t.replace(old, new), encoding="utf-8")
 
 
-def aggregate(evs: list[Evidence]) -> str:
+def aggregate(evs: list[Evidence], current_snapshot: str) -> str:
+    """Node status from its Evidence — the same lattice QualityGate.decide uses.
+
+    *current_snapshot* is required, not optional: Evidence about some other
+    snapshot did not verify the tree in front of us, so it can never yield
+    VERIFIED.  Before this was a parameter, a VALID/passed result recorded on
+    an old snapshot rendered as VERIFIED while the gate blocked on the very
+    same evidence — the view and the gate disagreeing about one node.
+    """
+    if not evs:
+        return "UNKNOWN"
     if any(e.validity == "VALID" and e.result == "failed" for e in evs):
         return "MISMATCHED"
-    if any(e.validity == "UNKNOWN" for e in evs):
+    if any(e.validity == "UNKNOWN" or e.result == "inconclusive" for e in evs):
+        # An inconclusive verifier did not establish the node, exactly like an
+        # unknown one.  It used to fall through to VERIFIED, which contradicted
+        # QualityGate.decide on the same evidence.
         return "UNKNOWN"
-    if any(e.validity == "STALE" for e in evs):
+    if any(e.validity == "STALE" or e.snapshot_id != current_snapshot for e in evs):
         return "STALE"
     return "VERIFIED"
 
@@ -110,7 +123,7 @@ def build_dataset(work: Path) -> dict:
 
     nodes = []
     for nid, evs in per_node.items():
-        agg = aggregate(evs)
+        agg = aggregate(evs, s1)
         diag = next((e.diagnostic for e in evs if e.diagnostic), None)
         options = list(diag["next_steps"]) if diag else (["rerun_stale_check"] if agg == "STALE" else [])
         consistency = {"MISMATCHED": "mismatched", "UNKNOWN": "unknown"}.get(agg, "matched")

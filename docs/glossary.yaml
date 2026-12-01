@@ -233,6 +233,18 @@ terms:
     category: verification
     definition: "与 Agent 写权限物理隔离的独立受保护验收测试基准"
     hld_ref: "§7.2"
+  - id: verif.semantic_skew
+    canonical: Semantic Skew
+    zh: 语义偏斜
+    category: verification
+    definition: "文本合并零冲突、但两分支对同一契约的语义假设已经不一致的偏离（如签名已改而未被改动的调用方仍依赖旧签名）"
+    hld_ref: "§11.1"
+  - id: cp.ghost_implementation
+    canonical: Ghost Implementation
+    zh: 幽灵实现
+    category: control_plane
+    definition: "已写完整类与自测、但未被任何真实入口或公开导出可达的悬空模块（Host Guardrail Pack 规则 6）"
+    hld_ref: "§5.3"
   - id: gov.dcr
     canonical: DesignChangeRequest
     zh: 设计变更请求
@@ -279,6 +291,9 @@ enums:
     - must
     - may
     - unknown
+  soundness:
+    - sound
+    - unsound
   completeness:
     - complete
     - partial
@@ -288,6 +303,7 @@ enums:
     - MISMATCHED
     - MISSING
     - UNKNOWN
+    - EXTRA
   dependency_milestone:
     - CONTRACT_APPROVED
     - INTERFACE_AVAILABLE
@@ -354,6 +370,10 @@ code_bindings:
     symbol: VALIDITY
     kind: set
     enum: evidence_validity
+  - file: spikes/s06_evidence_invalidation/invalidation.py
+    symbol: EVIDENCE_VALIDITY
+    kind: set
+    enum: evidence_validity
   - file: spikes/s09_verification_triage/gate_triage.py
     symbol: RESULT
     kind: set
@@ -370,3 +390,39 @@ code_bindings:
     symbol: REVALIDATION_STATES
     kind: set
     enum: revalidation_scheduling
+  - file: spikes/s04_symbol_mapping/mapper.py
+    symbol: SOUNDNESS
+    kind: set
+    enum: soundness
+
+# A judgment is a total function over a closed input domain.  Every
+# implementation of the same judgment must agree at every point of that
+# domain (GATE 6).  `kernel` is the authoritative one; `mirror` entries are
+# alternative implementations that must be proven equivalent, not assumed.
+judgments:
+  - id: evidence_release_decision
+    description: "单条 Evidence 是否允许放行；视图节点状态与门禁决策必须逐点一致"
+    inputs:
+      - {name: validity, enum: evidence_validity}
+      - {name: result, enum: evidence_result}
+      - {name: snapshot_matches, values: [true, false]}
+    output:
+      name: decision
+      values: [VERIFIED, BLOCKED]
+    implementations:
+      - {role: kernel, file: spikes/s09_verification_triage/gate_triage.py,
+         symbol: QualityGate.decide, adapter: decide_decision}
+      - {role: mirror, file: spikes/s03_supervision_view/generate_comparison.py,
+         symbol: aggregate, adapter: aggregate_release}
+    adapters_file: tools/judgments.py
+  - id: revalidation_liquidation
+    description: "门禁闭包清算后是否放行；S06 的 liquidate_gate 与上述判定同值不同粒度"
+    inputs:
+      - {name: runner_ok, values: [true, false]}
+    output:
+      name: decision
+      values: [VERIFIED, BLOCKED]
+    implementations:
+      - {role: kernel, file: spikes/s06_evidence_invalidation/invalidation.py,
+         symbol: EvidenceTracker.liquidate_gate, adapter: liquidate_decision}
+    adapters_file: tools/judgments.py

@@ -1,0 +1,33 @@
+#!/bin/sh
+# ADH pre-commit gate.
+#
+# Runs the two checks AGENTS.md requires before a change counts as complete.
+# Bypass with `git commit --no-verify` only when you know why it would fail.
+#
+#   python3 tools/glossary_sync.py --check
+#   python3 -m pytest -q <the mandated test set>
+#
+# Fail-closed: if pytest is missing or a check errors, the commit is refused.
+
+set -u
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+fail() { printf '\n\033[31m[pre-commit] %s\033[0m\n' "$1" >&2; exit 1; }
+
+command -v python3 >/dev/null 2>&1 || fail "python3 not found; refusing to commit unchecked"
+
+printf '[pre-commit] glossary alignment ...\n'
+python3 tools/glossary_sync.py --check || fail "glossary alignment failed (see above)"
+
+printf '[pre-commit] test suite ...\n'
+python3 -m pytest -q \
+  tools/test_glossary_sync.py \
+  spikes/s01_design_ir/test_s01.py spikes/s04_symbol_mapping/test_s04.py \
+  spikes/s08_snapshot_reconciler/test_s08.py spikes/s10_minimal_kernel/test_s10.py \
+  spikes/s02_agent_protocol/test_s02.py spikes/s09_verification_triage/test_s09.py \
+  spikes/s03_supervision_view/test_s03.py spikes/s05_parallel_integration/test_s05.py \
+  spikes/s06_evidence_invalidation/test_s06.py spikes/s07_crash_recovery/test_s07.py \
+  || fail "tests failed (see above)"
+
+printf '\033[32m[pre-commit] ok\033[0m\n'

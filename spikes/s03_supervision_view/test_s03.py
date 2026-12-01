@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from generate_comparison import generate
+from generate_comparison import aggregate, generate
 
 
 @pytest.fixture(scope="module")
@@ -73,3 +73,30 @@ def test_ab_protocol_answer_key_matches_dataset(built):
     for n in ds["nodes"]:
         assert f"`{n['id']}`: {n['status']}" in text
     assert "Threats to validity" in text
+
+
+def test_view_status_agrees_with_the_gate_on_the_same_evidence():
+    """The view must not say VERIFIED where the gate says BLOCKED.
+
+    `aggregate` once ignored the snapshot identity, so a VALID/passed result
+    recorded on a previous snapshot rendered as VERIFIED while `QualityGate
+    .decide` blocked on it.  Both functions now read the same three inputs.
+    """
+    from gate_triage import Evidence, QualityGate
+
+    def ev(validity, result, snapshot):
+        return Evidence("e", "n", "interface_conformance", snapshot, 2, "h", validity, result, "v")
+
+    current, old = "S-current", "S-old"
+    cases = [
+        (ev("STALE", "failed", current), "STALE", "BLOCKED"),
+        (ev("VALID", "passed", current), "VERIFIED", "VERIFIED"),
+        (ev("VALID", "passed", old), "STALE", "BLOCKED"),
+        (ev("VALID", "failed", current), "MISMATCHED", "BLOCKED"),
+        (ev("UNKNOWN", "inconclusive", current), "UNKNOWN", "BLOCKED"),
+    ]
+    for evidence, expected_status, expected_gate in cases:
+        assert aggregate([evidence], current) == expected_status
+        assert QualityGate.decide([evidence], current)["decision"] == expected_gate
+    assert aggregate([], current) == "UNKNOWN"
+    assert QualityGate.decide([], current)["decision"] == "BLOCKED"
