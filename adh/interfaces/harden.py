@@ -8,6 +8,8 @@ from adh.contracts.models import relative_path
 from adh.engine.hardening import annotate, check_body_invariance
 from adh.interfaces.folder_sync import _physical
 from adh.interfaces.workflow import database
+from adh.rules.boundaries import changed_locks
+from adh.rules.source import parse
 from adh.storage import config
 
 
@@ -29,6 +31,16 @@ def _command(test_command, files):
     return command
 
 
+def _check_paths(files, edits, ref):
+    graph = config.graph_from(files.get(config.CONTRACT), ref)
+    rules = config.rules_from(files.get(config.RULES))
+    for name, updated in edits.items():
+        source = files[name]
+        findings = changed_locks(graph, rules, name, source, updated, parse(source), parse(updated))
+        if findings:
+            raise ValueError(f"{name}: " + " ".join(f.message for f in findings))
+
+
 def harden(project, paths, test_command, dry_run):
     oid = git.capture(project)
     files = git.blobs(project, oid)
@@ -43,6 +55,7 @@ def harden(project, paths, test_command, dry_run):
         if updated != source:
             edits[name] = updated.encode()
     if edits:
+        _check_paths(files, edits, git.branch(project))
         validate_annotations({**files, **edits}, sorted(edits), command)
     if edits and not dry_run:
         with closing(database(project)) as store, store.writer():

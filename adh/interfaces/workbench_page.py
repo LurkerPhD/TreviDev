@@ -7,6 +7,7 @@ CONTROLS = """
 #editing [hidden]{display:none!important}#editing .primary{background:#265b47;color:white}
 #lift{border:1px dashed #9aaba1;background:#f6f8f3;padding:8px 14px;border-radius:5px;display:inline-block}
 #review-change{border-left:3px solid #406954;padding:10px 14px}#feedback{color:#734019}
+.unit[data-parent]:before{content:attr(data-parent) " › ";color:#547066}
 </style><section id="editing"><h2>Contract editor</h2><p id="lift">Drop here to promote one level</p>
 <form id="graph-form"><label>Module<select id="module-id"></select></label>
 <label>Change<select id="action"><option value="set_interface">Edit public signature</option>
@@ -85,20 +86,28 @@ async function attach(){
  el('pin-one').onclick=guard(async()=>{await preview(fields('pin'));await apply()});
  el('approve-change').onclick=guard(apply);
  el('cancel-change').onclick=()=>{pending=null;busy=false;el('review-change').hidden=true};
- const canvas=el('scene');
- const makeDraggable=()=>canvas.querySelectorAll('button.unit').forEach(b=>b.draggable=true);
+ const canvas=el('scene');canvas.prepend(el('lift'));
+ const makeDraggable=()=>canvas.querySelectorAll('button.unit').forEach(b=>{
+  const m=graph.modules.find(m=>m.design_id===b.title);b.draggable=Boolean(m);
+  if(m?.parent){b.dataset.parent=m.parent;b.setAttribute('aria-label',nameOf(m))}});
  new MutationObserver(makeDraggable).observe(canvas,{childList:true,subtree:true});makeDraggable();
  canvas.addEventListener('click',e=>{const b=e.target.closest('.unit');if(b){el('module-id').value=b.title;formState()}});
  canvas.addEventListener('dragstart',e=>{const b=e.target.closest('.unit');if(b)e.dataTransfer.setData('text/plain',b.title)});
  for(const area of [canvas,el('lift')]){
   area.ondragover=e=>e.preventDefault();
-  area.ondrop=guard(async e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');
+  area.ondrop=guard(async e=>{e.preventDefault();e.stopPropagation();const id=e.dataTransfer.getData('text/plain');
    if(area===el('lift'))return preview({op:'promote',design_id:id});
    const dst=e.target.closest('.unit')?.title,a=graph.modules.find(m=>m.design_id===id),b=graph.modules.find(m=>m.design_id===dst);
    if(a&&b&&id!==dst)await preview({op:a.parent===b.parent?'demote':'reparent',design_id:id,new_parent:dst});
   });
  }
  const initial=JSON.parse(el('model').textContent);
+ const measured=initial.progress,change=initial.burn_down?.change;
+ if(measured.total){const bar=document.createElement('progress');bar.max=measured.total;bar.value=measured.matched;
+  bar.setAttribute('aria-label','Matched contracts');el('metrics').append(bar)}
+ if(change){const trend=document.createElement('span');trend.textContent='Since baseline: '+
+  (change.forbidden_edges>0?'+':'')+change.forbidden_edges+' conflicting edges, '+
+  (change.unowned_files>0?'+':'')+change.unowned_files+' unowned files';el('metrics').append(trend)}
  source=new EventSource('/api/events');
  source.addEventListener('snapshot',e=>{const s=JSON.parse(e.data);
   if(s.tree!==initial.snapshot_identity||s.branch!==initial.baseline_ref){

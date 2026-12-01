@@ -26,10 +26,13 @@ def moves_for(graph: ContractGraph, files):
             target = _target(item, path)
             if path == target or moves.get(path) == target:
                 continue
-            if path not in files or path in moves or target in files or target in destinations:
+            if path not in files or path in moves or target.casefold() in destinations:
                 raise ValueError(f"missing source or conflicting destination: {path} → {target}")
             moves[path] = target
-            destinations.add(target)
+            destinations.add(target.casefold())
+    occupied = {p.casefold() for p in files if p not in moves}
+    if occupied & destinations:
+        raise ValueError(f"occupied destination: {sorted(occupied & destinations)}")
     return moves
 
 
@@ -44,15 +47,13 @@ def _absolute(node, source):
     return ".".join([*package[:len(package)-node.level+1], *([node.module] if node.module else [])])
 
 
-def _plain(node, mapping):
+def _plain(node, mapping, bindings):
     parts = []
     for alias in node.names:
         target = mapping.get(alias.name, alias.name)
         local = alias.asname
         if not local and target != alias.name:
-            if "." in alias.name:
-                raise ValueError(f"qualify the import with an explicit alias before moving {alias.name}")
-            local = alias.name
+            local = bindings.get(alias.name, alias.name)
         parts.append(target + (f" as {local}" if local else ""))
     return "import " + ", ".join(parts)
 
@@ -73,9 +74,11 @@ def _from(node, source, mapping):
                      for parent, names in groups.items())
 
 
-def _replacement(node, source, destination, mapping):
+def _replacement(node, source, destination, mapping, bindings):
     if isinstance(node, ast.Import) and any(a.name in mapping for a in node.names):
-        return _plain(node, mapping)
+        return _plain(node, mapping, bindings)
+    if bindings and isinstance(node, ast.Attribute):
+        return bindings.get(ast.unparse(node))
     if isinstance(node, ast.ImportFrom):
         base = _absolute(node, source)
         children = {".".join(filter(None, [base, a.name])) for a in node.names}
@@ -84,23 +87,88 @@ def _replacement(node, source, destination, mapping):
     return None
 
 
-def rewrite(source, destination, blob, mapping):
-    tree = ast.parse(blob)
-    lines = blob.splitlines(keepends=True)
-    offsets = [0]
-    for line in lines:
-        offsets.append(offsets[-1] + len(line))
+def _source_names(tree):
+    bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    bound.update(n.arg for n in ast.walk(tree) if isinstance(n, ast.arg))
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | bound
+    return bound, used
+
+
+def _check_root_uses(tree, dotted, aliases):
+    preserved = {a.name.partition(".")[0] for a in aliases if not a.asname and a.name not in dotted}
+    roots = {n.partition(".")[0] for n in dotted} - preserved
+    covered = {id(child) for n in ast.walk(tree) if isinstance(n, ast.Attribute) and ast.unparse(n) in dotted
+               for child in ast.walk(n) if isinstance(child, ast.Name)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in roots and id(node) not in covered:
+            raise ValueError(f"package {node.id} is also used independently; bind that package explicitly")
+
+
+def _dotted_bindings(tree, mapping):
+    aliases = [a for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
+    dotted = {a.name for a in aliases if not a.asname and "." in a.name and a.name in mapping}
+    _check_root_uses(tree, dotted, aliases)
+    bound, used = _source_names(tree)
+    bindings = {}
+    for name in sorted(dotted):
+        if name.partition(".")[0] in bound:
+            raise ValueError(f"shadowed package in qualified import: {name}")
+        alias = "_adh_" + name.replace(".", "_")
+        while alias in used:
+            alias += "_"
+        used.add(alias)
+        bindings[name] = alias
+    return bindings
+
+
+def _text_edits(tree, offsets, source, destination, mapping, bindings):
     edits = []
     for node in ast.walk(tree):
-        replacement = _replacement(node, source, destination, mapping)
+        replacement = _replacement(node, source, destination, mapping, bindings)
         if replacement is None:
             continue
         edits.append((offsets[node.lineno-1] + node.col_offset, offsets[node.end_lineno-1] + node.end_col_offset,
                       replacement.encode()))
-    for left, right, value in sorted(edits, reverse=True):
-        blob = blob[:left] + value + blob[right:]
-    ast.parse(blob)
-    return blob
+    return edits
+
+
+def _encoding(blob):
+    if blob.startswith(b"\xef\xbb\xbf"):
+        return "utf-8-sig"
+    for line in blob.splitlines()[:2]:
+        if not line.lstrip().startswith(b"#"):
+            break
+        for marker in (b"coding:", b"coding="):
+            _, found, suffix = line.partition(marker)
+            if found:
+                value = suffix.lstrip().decode("ascii", errors="replace")
+                end = next((i for i, c in enumerate(value) if not (c.isalnum() or c in "-_.")), len(value))
+                if end:
+                    return value[:end]
+    return "utf8"
+
+
+def rewrite(source, destination, blob, mapping):
+    encoding = _encoding(blob)
+    normalized = blob.decode(encoding).encode("utf8")
+    tree = ast.parse(blob)
+    lines = normalized.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    bindings = _dotted_bindings(tree, mapping)
+    edits = _text_edits(tree, offsets, source, destination, mapping, bindings)
+    # A qualified reference can include another moved module. Replace the longest
+    # expression and skip the enclosed edit to keep byte offsets stable.
+    outer = []
+    for left, right, value in sorted(edits, key=lambda e: (e[0], -e[1])):
+        if not outer or left >= outer[-1][1]:
+            outer.append((left, right, value))
+    for left, right, value in reversed(outer):
+        normalized = normalized[:left] + value + normalized[right:]
+    result = normalized.decode("utf8").encode(encoding)
+    ast.parse(result)
+    return result
 
 
 def relocated(name, names):
