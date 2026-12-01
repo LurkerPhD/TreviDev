@@ -103,6 +103,25 @@ def lint(json: bool = False) -> None:
     _inspect(json, False, "", gate=True)
 
 
+@app.command("plan-slices")
+@protected
+def plan_slices(json: bool = False) -> None:
+    """List disjoint write scopes, pinned signatures and prerequisite artifacts."""
+    from adh.interfaces.workflow import plan_slices as plan
+    emit(plan(repo()), json)
+
+
+@app.command("verify-snapshot")
+@protected
+def verify_snapshot(snapshot_id: str, slice_id: str | None = typer.Option(None, "--slice"), json: bool = False) -> None:
+    """Gate an immutable Git candidate against HEAD and an optional baseline slice."""
+    from adh.interfaces.workflow import verify_snapshot as verify
+    result = verify(repo(), snapshot_id, slice_id)
+    emit(result, json)
+    if not result["ok"]:
+        raise typer.Exit(1)
+
+
 @app.command("sync-folders")
 @protected
 def sync_folders(dry_run: bool = False, approve: str | None = None, json: bool = False) -> None:

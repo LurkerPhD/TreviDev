@@ -213,6 +213,75 @@ def assess_pair(repo: Path, candidate: str, baseline: str, adapter: LanguageAdap
     return _assessment(repo, None, git.branch(repo), candidate, baseline, adapter, cached=False)
 
 
+def _slice_scope(plan, rules):
+    protected = list(rules.manifest_paths) + [p for p, lock in rules.path_locks.items() if lock == "frozen"]
+    return {**plan, "write_scope": [path for path in plan["write_scope"]
+                                    if not any(fnmatchcase(path, pattern) for pattern in protected)]}
+
+
+def plan_slices(repo):
+    report = cached_projection(repo)
+    data = SnapshotInput.read(repo, report["snapshot_identity"], report["baseline_ref"])
+    return {"snapshot_identity": data.oid, "spec_revision": data.graph.spec_revision,
+            "slices": [_slice_scope(plan, data.rules) for plan in report["slices"]]}
+
+
+def _reject(report, rule, path, message):
+    report["ok"] = False
+    report["findings"].append(GuardrailFinding(rule_id=rule, severity="hard_block", file=path,
+        message=message, suggested_fix="Review the candidate against the trusted baseline and retry.").model_dump())
+
+
+def _passed_proofs(evidence, module):
+    proofs = [r for r in evidence if module in r["targets"]]
+    return bool(proofs) and all((r["validity"], r["result"]) == ("VALID", "passed") for r in proofs)
+
+
+def _milestone_ready(need, report):
+    module, level = need["design_id"], need["required"]
+    rows = [r for r in report["mappings"] if r["module"] == module and r["required"]]
+    if level == "CONTRACT_APPROVED":
+        return any(n["design_id"] == module and n["contract_origin"] == "human_pinned" for n in report["nodes"])
+    if not rows or not all(r["verdict"] == "MATCHED" for r in rows):
+        return False
+    if level == "INTERFACE_AVAILABLE":
+        return any(r["design_id"] != module for r in rows)
+    return _passed_proofs(report.get("evidence", []), module)
+
+
+def _check_slice(original, report, slice_id, baseline, candidate):
+    plan = next((p for p in original["slices"] if p["slice_id"] == slice_id), None)
+    if plan is None:
+        raise ValueError("unknown slice in the trusted baseline")
+    scope = set(_slice_scope(plan, baseline.rules)["write_scope"])
+    for path in sorted((baseline.files.keys() | candidate.files.keys()) - scope):
+        if baseline.files.get(path) != candidate.files.get(path):
+            _reject(report, "slice.scope", path, "Candidate changes a path outside the selected slice.")
+    for need in plan["depends_on_milestones"]:
+        if not _milestone_ready(need, report):
+            _reject(report, "slice.milestone", config.CONTRACT, f"{need['design_id']} requires {need['required']}")
+
+
+def verify_snapshot(repo, snapshot, slice_id):
+    if len(snapshot) not in (40, 64) or any(c not in "0123456789abcdef" for c in snapshot):
+        raise ValueError("supply a full immutable Git commit or tree object ID")
+    ref, base, oid = git.branch(repo), git.tree(repo), git.tree(repo, snapshot)
+    baseline = SnapshotInput.read(repo, base, ref)
+    candidate = SnapshotInput.read(repo, oid, ref)
+    with closing(database(repo)) as store:
+        report = _assessment(repo, store, ref, oid, base, cached=False)
+    proven = {r["design_id"] for r in report.get("evidence", []) if (r["validity"], r["result"]) == ("VALID", "passed")}
+    for oracle in baseline.graph.oracles:
+        if effective_status(baseline.graph, oracle) == "pinned" and oracle.design_id not in proven:
+            _reject(report, "oracle.unverified", oracle.path, f"Missing verified evidence for {oracle.design_id}.")
+    if slice_id is not None:
+        original = report if base == oid else assess_pair(repo, base, base)
+        _check_slice(original, report, slice_id, baseline, candidate)
+    if git.tree(repo) != base or git.branch(repo) != ref:
+        raise ValueError("baseline changed during verification; retry")
+    return report
+
+
 def cached_projection(repo: Path, base: str | None = None) -> dict:
     return _run(repo, base, staged=False, cached=True)
 
