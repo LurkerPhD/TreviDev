@@ -5,9 +5,9 @@ entry_points: ["adh/__main__.py", "adh/interfaces/cli.py"]
 path_locks:
   tests/protected/*: frozen
 capability_whitelist:
-  subprocess: ["adh/adapters/git.py"]
+  subprocess: ["adh/adapters/git.py", "adh/adapters/type_sampling.py"]
   sqlite3: ["adh/storage/state.py"]
-  tempfile: ["adh/adapters/git.py", "adh/storage/config.py"]
+  tempfile: ["adh/adapters/git.py", "adh/adapters/type_sampling.py", "adh/storage/config.py"]
 manifest_paths: ["pyproject.toml", "requirements*.txt", "CMakeLists.txt"]
 import_packages: {yaml: PyYAML}
 extra_dependencies: []
