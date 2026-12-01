@@ -45,3 +45,21 @@ def test_physical_sync_after_reparent(tmp_path, monkeypatch):
         assert store.policy_digest("main") == policy_digest((tmp_path/config.CONTRACT).read_bytes(),
                                                            (tmp_path/config.RULES).read_bytes())
     assert invoke("--dry-run")["writes"] == {}
+
+
+def test_dotted_import_and_relative_import_remain_executable(tmp_path):
+    from adh.engine.folders import plan_folders
+    from adh.contracts.models import ContractGraph, Module
+    package = tmp_path / "old"
+    package.mkdir()
+    files = {"old/__init__.py": b"", "old/kinds.py": b"value = 4\n",
+             "old/service.py": b"from .kinds import value\ndef read(): return value\n",
+             "main.py": b"import old.service\nassert old.service.read() == 4\n"}
+    graph = ContractGraph(modules=[Module(design_id="service", members=["old/service.py"], target_path="new/impl.py")])
+    moves, writes, ops = plan_folders(graph, files)
+    assert moves == {"old/service.py": "new/impl.py"} and ops
+    for p, blob in {**files, **writes}.items():
+        if p not in moves:
+            (tmp_path / p).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / p).write_bytes(blob)
+    subprocess.run([sys.executable, "main.py"], cwd=tmp_path, check=True)

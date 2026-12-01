@@ -115,7 +115,12 @@ def mcp() -> None:
 @protected
 def ui(port: int = typer.Option(0, min=0, max=65535)) -> None:
     """Serve the local review workbench and print its private loopback URL."""
-    from adh.interfaces.workbench import serve
+    try:
+        from adh.interfaces.workbench import serve
+    except ModuleNotFoundError as error:
+        if error.name == "fastapi":
+            raise ValueError("Install the declared FastAPI extra with pip install -e '.[test]' to use adh ui") from error
+        raise
     serve(repo(), port)
 
 

@@ -39,3 +39,20 @@ def test_cli_samples_types_and_refuses_tampered_candidate(tmp_path, monkeypatch)
     assert json.loads(result.stdout)["changed"] == ["domain.py"]
     assert "value: int | str" in module.read_text() and "-> int | str" in module.read_text()
     assert module.read_text().startswith("from __future__ import annotations")
+
+
+def test_foreign_type_is_imported_only_for_type_checking():
+    from adh.engine.hardening import annotate
+    source = "def echo(item):\n    return item\n"
+    updated = annotate(source, {"1": {"item": ["uninstalled.types.Record"], "return": ["uninstalled.types.Record"]}})
+    assert "if TYPE_CHECKING:\n    from uninstalled.types import Record" in updated
+    namespace = {}
+    exec(updated, namespace)
+    assert namespace["echo"](17) == 17
+    check_body_invariance(source, updated)
+
+
+def test_runtime_use_of_type_alias_is_preserved_by_lock():
+    before = "from typing import TypeAlias\nFactory: TypeAlias = list\ndef make():\n    return Factory()\n"
+    with pytest.raises(ValueError, match="executable AST"):
+        check_body_invariance(before, before.replace("= list", "= dict"))

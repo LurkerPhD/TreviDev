@@ -50,8 +50,7 @@ def _imported_guard(tree):
         for n in ast.walk(tree))
 
 
-def executable(source: str) -> str:
-    tree = ast.parse(source)
+def _stripped(tree):
     imported_guard = _imported_guard(tree)
     body = []
     for node in tree.body:
@@ -59,11 +58,45 @@ def executable(source: str) -> str:
             node.names = [a for a in node.names if a.name != "annotations"]
             if not node.names:
                 continue
-        if _typed_import(node) or (imported_guard and _type_block(node)) or _pure_alias(node):
+        if _typed_import(node) or (imported_guard and _type_block(node)):
             continue
         body.append(node)
-    tree.body = body
-    return ast.dump(StripAnnotations().visit(tree), include_attributes=False)
+    return body
+
+
+def _alias_name(node):
+    target = node.name if isinstance(node, ast.TypeAlias) else node.target
+    return target.id if isinstance(target, ast.Name) else ""
+
+
+def _reads(node):
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+
+def _runtime_names(body, aliases, cleaned):
+    referenced = set()
+    for i, stmt in cleaned:
+        if i not in aliases and stmt is not None:
+            referenced.update(_reads(stmt))
+    # If runtime code reads an alias, its right hand side affects behavior.
+    # Preserve its dependencies as well, including chained type aliases.
+    while True:
+        previous = referenced.copy()
+        for i, name in aliases.items():
+            if name in referenced:
+                referenced.update(_reads(body[i]))
+        if previous == referenced:
+            return referenced
+
+
+def executable(source: str) -> str:
+    tree = ast.parse(source)
+    body = _stripped(tree)
+    aliases = {i: _alias_name(n) for i, n in enumerate(body) if _pure_alias(n)}
+    cleaned = [(i, StripAnnotations().visit(n)) for i, n in enumerate(body)]
+    referenced = _runtime_names(body, aliases, cleaned)
+    tree.body = [stmt for i, stmt in cleaned if stmt is not None and (i not in aliases or aliases[i] in referenced)]
+    return ast.dump(tree, include_attributes=False)
 
 
 def check_body_invariance(before: str, after: str) -> None:
@@ -96,6 +129,9 @@ def _annotation(types, bindings):
     result = []
     for name in sorted(types):
         if "." not in name:
+            if name not in {"None", "bool", "int", "float", "complex", "str", "bytes", "bytearray", "memoryview",
+                            "list", "dict", "tuple", "set", "frozenset", "range", "slice", "type", "object"}:
+                return ""
             result.append(name)
         else:
             module, _, leaf = name.rpartition(".")
@@ -132,12 +168,26 @@ def _header(source, tree, lines, bindings):
     return pos, ("\n" if pos and not source[:pos].endswith("\n") else "") + prefix
 
 
+def _literal_return(fn):
+    body = list(fn.body)
+    if ast.get_docstring(fn, clean=False) is not None:
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return):
+        return []
+    value = body[0].value
+    if value is None or isinstance(value, ast.Constant) and value.value is None:
+        return ["None"]
+    return [type(value.value).__name__] if isinstance(value, ast.Constant) else []
+
+
 def _edits(source, tree, lines, samples, bindings):
     edits = []
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
             first = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
-            add_annotations(fn, samples.get(str(first), {}), source, lines, bindings, edits)
+            sample = {**samples.get(str(first), {})}
+            sample.setdefault("return", _literal_return(fn))
+            add_annotations(fn, sample, source, lines, bindings, edits)
     return edits
 
 

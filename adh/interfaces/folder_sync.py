@@ -7,6 +7,7 @@ from adh.adapters import git
 from adh.engine.folders import plan_folders
 from adh.engine.mutations import apply_delta
 from adh.interfaces.workflow import database, policy_digest
+from adh.rules.boundaries import preflight
 from adh.storage import config
 
 
@@ -36,6 +37,11 @@ def _prepare(project, ref):
     if candidate != graph:
         candidate.baseline_ref = ref
         after[config.CONTRACT] = config.dump(candidate).encode()
+    rules = config.rules_from(files.get(config.RULES))
+    for name in after:
+        findings = preflight(graph, rules, name)
+        if findings:
+            raise ValueError(f"{name}: " + " ".join(f.message for f in findings))
     spec = {path: sha256(raw).hexdigest() if raw is not None else None for path, raw in sorted(after.items())}
     body = {"branch": ref, "snapshot_identity": snapshot, "moves": moves, "writes": spec, "operations": operations}
     body["plan_id"] = sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
