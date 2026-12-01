@@ -6,3 +6,10 @@ __pycache__/
 *.out
 .adh_tmp/
 spikes/**/build/
+.adh/state.db*
+.adh/out/
+.adh/cache/
+.venv*/
+*.egg-info/
+build/
+dist/

@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:2be24ea7b60abdd2 | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:747ba9e9613a2e21 | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:2be24ea7b60abdd2`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:747ba9e9613a2e21`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
@@ -54,25 +54,27 @@
 
 | 枚举名 | 允许值（Closed Set） | 绑定代码符号 |
 |---|---|---|
-| `module_role` | `domain_core`, `domain`, `infrastructure` | — |
-| `effect_purity` | `pure`, `effectful` | — |
-| `contract_origin` | `human_pinned`, `agent_assumed` | — |
-| `onboarding_tier` | `observed_legacy`, `glass_box_strict` | — |
-| `mutation_lock` | `unlocked`, `contract_pinned`, `append_only`, `frozen` | — |
-| `guardrail_severity` | `hard_block`, `visual_warning` | — |
-| `governance_coverage` | `required_upfront`, `optional`, `observed_post_hoc` | `spikes/s01_design_ir/ir_linter.py:Coverage` |
-| `change_authority` | `human_approval`, `planner_approval`, `executor_self_amend` | `spikes/s01_design_ir/ir_linter.py:ChangeAuthority` |
-| `analysis_method` | `syntactic`, `static_semantic`, `dynamic`, `inferred` | — |
-| `relation_modality` | `must`, `may`, `unknown` | — |
-| `soundness` | `sound`, `unsound` | `spikes/s04_symbol_mapping/mapper.py:SOUNDNESS` |
-| `completeness` | `complete`, `partial` | — |
-| `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN`, `EXTRA` | — |
-| `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | `spikes/s05_parallel_integration/integration.py:MILESTONES` |
-| `agent_access_mode` | `Observer`, `Cooperative`, `Managed` | — |
-| `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `spikes/s09_verification_triage/gate_triage.py:VALIDITY`, `spikes/s06_evidence_invalidation/invalidation.py:EVIDENCE_VALIDITY` |
-| `evidence_result` | `passed`, `failed`, `inconclusive` | `spikes/s09_verification_triage/gate_triage.py:RESULT` |
-| `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | `spikes/s06_evidence_invalidation/invalidation.py:REVALIDATION_STATES` |
-| `triage_classification` | `implementation_defect`, `test_defect`, `spec_ambiguity`, `spec_defect`, `integration_conflict`, `environment_failure`, `infrastructure_failure`, `flaky_test`, `unknown` | `spikes/s09_verification_triage/gate_triage.py:ROUTES` |
+| `relation_kind` | `depends_on`, `produces`, `consumes`, `forbidden_dependency` | `adh/contracts/vocabulary.py:RelationKind` |
+| `observation_kind` | `import`, `call` | `adh/contracts/vocabulary.py:ObservationKind` |
+| `module_role` | `domain_core`, `domain`, `infrastructure` | `adh/contracts/vocabulary.py:ModuleRole` |
+| `effect_purity` | `pure`, `effectful` | `adh/contracts/vocabulary.py:EffectPurity` |
+| `contract_origin` | `human_pinned`, `agent_assumed` | `adh/contracts/vocabulary.py:ContractOrigin` |
+| `onboarding_tier` | `observed_legacy`, `glass_box_strict` | `adh/contracts/vocabulary.py:OnboardingTier` |
+| `mutation_lock` | `unlocked`, `contract_pinned`, `append_only`, `frozen` | `adh/contracts/vocabulary.py:MutationLock` |
+| `guardrail_severity` | `hard_block`, `visual_warning` | `adh/contracts/vocabulary.py:GuardrailSeverity` |
+| `governance_coverage` | `required_upfront`, `optional`, `observed_post_hoc` | `adh/contracts/vocabulary.py:GovernanceCoverage`, `spikes/s01_design_ir/ir_linter.py:Coverage` |
+| `change_authority` | `human_approval`, `planner_approval`, `executor_self_amend` | `adh/contracts/vocabulary.py:ChangeAuthority`, `spikes/s01_design_ir/ir_linter.py:ChangeAuthority` |
+| `analysis_method` | `syntactic`, `static_semantic`, `dynamic`, `inferred` | `adh/contracts/vocabulary.py:AnalysisMethod` |
+| `relation_modality` | `must`, `may`, `unknown` | `adh/contracts/vocabulary.py:RelationModality` |
+| `soundness` | `sound`, `unsound` | `adh/contracts/vocabulary.py:Soundness`, `spikes/s04_symbol_mapping/mapper.py:SOUNDNESS` |
+| `completeness` | `complete`, `partial` | `adh/contracts/vocabulary.py:Completeness` |
+| `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN`, `EXTRA` | `adh/contracts/vocabulary.py:MappingVerdict` |
+| `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | `adh/contracts/vocabulary.py:DependencyMilestone`, `spikes/s05_parallel_integration/integration.py:MILESTONES` |
+| `agent_access_mode` | `Observer`, `Cooperative`, `Managed` | `adh/contracts/vocabulary.py:AgentAccessMode` |
+| `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `adh/contracts/vocabulary.py:EvidenceValidity`, `spikes/s09_verification_triage/gate_triage.py:VALIDITY`, `spikes/s06_evidence_invalidation/invalidation.py:EVIDENCE_VALIDITY` |
+| `evidence_result` | `passed`, `failed`, `inconclusive` | `adh/contracts/vocabulary.py:EvidenceResult`, `spikes/s09_verification_triage/gate_triage.py:RESULT` |
+| `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | `adh/contracts/vocabulary.py:RevalidationScheduling`, `spikes/s06_evidence_invalidation/invalidation.py:REVALIDATION_STATES` |
+| `triage_classification` | `implementation_defect`, `test_defect`, `spec_ambiguity`, `spec_defect`, `integration_conflict`, `environment_failure`, `infrastructure_failure`, `flaky_test`, `unknown` | `adh/contracts/vocabulary.py:TriageClassification`, `spikes/s09_verification_triage/gate_triage.py:ROUTES` |
 
 ## 三、已废弃 / 禁用别名（Deprecated Aliases）
 

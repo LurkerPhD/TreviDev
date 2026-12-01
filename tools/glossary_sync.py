@@ -146,10 +146,10 @@ def _scan_files(root: Path) -> list[Path]:
         d = root / folder
         if d.is_dir():
             candidates.extend(sorted(d.glob("*.md")))
-    spikes = root / "spikes"
-    if spikes.is_dir():
+    for subtree in ("spikes", "adh", ".adh"):
+        folder = root / subtree
         for pat in ("*.py", "*.yaml", "*.yml"):
-            candidates.extend(sorted(spikes.rglob(pat)))
+            candidates.extend(sorted(folder.rglob(pat)))
     tools = root / "tools"
     if tools.is_dir():
         for p in sorted(tools.glob("*.py")):
@@ -427,7 +427,7 @@ def _gate7_judgment_literals(root: Path, data: dict[str, Any]) -> list[str]:
         for fpath in _scan_files(root):
             if fpath.suffix != ".py":
                 continue
-            rel = str(fpath.relative_to(root))
+            rel = fpath.relative_to(root).as_posix()
             if rel in declared:
                 continue
             try:

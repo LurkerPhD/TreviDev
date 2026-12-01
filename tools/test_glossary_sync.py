@@ -36,6 +36,16 @@ def test_real_repository_passes_all_gates():
     assert errs == [], errs
 
 
+def test_production_sources_participate_in_literal_and_alias_gates(tmp_path):
+    root = _clone_minimal(tmp_path)
+    target = root / "adh" / "engine" / "other.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("def decide(effective_input_hash):\n    return 'BLOCKED'\n", encoding="utf-8")
+    errors = check_all(root)
+    assert any("[GATE 3]" in e for e in errors)
+    assert any("[GATE 7]" in e for e in errors)
+
+
 def test_tampering_derived_markdown_fails_gate_2(tmp_path):
     root = _clone_minimal(tmp_path)
     md = root / "docs" / "glossary.md"

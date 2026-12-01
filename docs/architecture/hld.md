@@ -184,6 +184,8 @@ flowchart LR
 3. **公开接口签名（`PublicInterface`）**：模块对外暴露的函数、类方法或抽象门面，包含规范化参数列表、强类型参数注解与返回类型。
 4. **允许依赖与边界禁令（`Relation`）**：允许的模块间依赖边（`depends_on` / `produces` / `consumes`）及显式禁止的跨层依赖边（`forbidden_dependency`）。
 
+Phase 1 中，关系种类由词表的 `relation_kind` 绑定，取值为 `depends_on`、`produces`、`consumes`、`forbidden_dependency`。
+
 ## 4.2 正交治理与模块语义属性
 
 为统一支撑存量探索与新建受控开发，每个受管模块和接口携带一组互正交的枚举属性：
@@ -332,6 +334,8 @@ relations:
   5. **`provenance`**：分析器名与版本、输入 `snapshot_identity` 与构建配置哈希。
 
 ### 语言优先级矩阵
+
+S11 在 Rich 与受控样例上验证了 Phase 1 Python 路线 A。Python 适配器使用 CPython AST 与注解解析，按 `observation_kind` 区分 `import` 和 `call`，保留可选类型分析器接口。门禁只依据不可变快照中足够确定的边。量化边界见 [S11 报告](../spikes/s11-python-edge-probe.md)。
 
 | 优先级 | 语言配置（Profile） | 静态提取与检查工具链 | 关键工程策略 |
 |---|---|---|---|

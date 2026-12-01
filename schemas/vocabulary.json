@@ -1,8 +1,18 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:2be24ea7b60abdd2",
+  "source_hash": "sha256:747ba9e9613a2e21",
   "hld_version": "2.0",
   "enums": {
+    "relation_kind": [
+      "depends_on",
+      "produces",
+      "consumes",
+      "forbidden_dependency"
+    ],
+    "observation_kind": [
+      "import",
+      "call"
+    ],
     "module_role": [
       "domain_core",
       "domain",

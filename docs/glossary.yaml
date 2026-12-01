@@ -253,6 +253,8 @@ terms:
     hld_ref: "§2.2"
 
 enums:
+  relation_kind: [depends_on, produces, consumes, forbidden_dependency]
+  observation_kind: [import, call]
   module_role:
     - domain_core
     - domain
@@ -358,6 +360,27 @@ deprecated_aliases:
     reason: "与乐观锁 state_version 严格分离"
 
 code_bindings:
+  - {file: adh/contracts/vocabulary.py, symbol: RelationKind, kind: literal, enum: relation_kind}
+  - {file: adh/contracts/vocabulary.py, symbol: ObservationKind, kind: literal, enum: observation_kind}
+  - {file: adh/contracts/vocabulary.py, symbol: ModuleRole, kind: literal, enum: module_role}
+  - {file: adh/contracts/vocabulary.py, symbol: EffectPurity, kind: literal, enum: effect_purity}
+  - {file: adh/contracts/vocabulary.py, symbol: ContractOrigin, kind: literal, enum: contract_origin}
+  - {file: adh/contracts/vocabulary.py, symbol: OnboardingTier, kind: literal, enum: onboarding_tier}
+  - {file: adh/contracts/vocabulary.py, symbol: MutationLock, kind: literal, enum: mutation_lock}
+  - {file: adh/contracts/vocabulary.py, symbol: GuardrailSeverity, kind: literal, enum: guardrail_severity}
+  - {file: adh/contracts/vocabulary.py, symbol: GovernanceCoverage, kind: literal, enum: governance_coverage}
+  - {file: adh/contracts/vocabulary.py, symbol: ChangeAuthority, kind: literal, enum: change_authority}
+  - {file: adh/contracts/vocabulary.py, symbol: AnalysisMethod, kind: literal, enum: analysis_method}
+  - {file: adh/contracts/vocabulary.py, symbol: RelationModality, kind: literal, enum: relation_modality}
+  - {file: adh/contracts/vocabulary.py, symbol: Soundness, kind: literal, enum: soundness}
+  - {file: adh/contracts/vocabulary.py, symbol: Completeness, kind: literal, enum: completeness}
+  - {file: adh/contracts/vocabulary.py, symbol: MappingVerdict, kind: literal, enum: mapping_verdict}
+  - {file: adh/contracts/vocabulary.py, symbol: DependencyMilestone, kind: literal, enum: dependency_milestone}
+  - {file: adh/contracts/vocabulary.py, symbol: AgentAccessMode, kind: literal, enum: agent_access_mode}
+  - {file: adh/contracts/vocabulary.py, symbol: EvidenceValidity, kind: literal, enum: evidence_validity}
+  - {file: adh/contracts/vocabulary.py, symbol: EvidenceResult, kind: literal, enum: evidence_result}
+  - {file: adh/contracts/vocabulary.py, symbol: RevalidationScheduling, kind: literal, enum: revalidation_scheduling}
+  - {file: adh/contracts/vocabulary.py, symbol: TriageClassification, kind: literal, enum: triage_classification}
   - file: spikes/s01_design_ir/ir_linter.py
     symbol: Coverage
     kind: literal
