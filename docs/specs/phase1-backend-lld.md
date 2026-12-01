@@ -51,6 +51,8 @@ SQLite 使用 WAL。分支状态表按当前 Git ref 隔离，保存 spec_revisi
 
 ## 本地运行
 
+可选 Python 语义增强器实现 `adh.adapters.LanguageAdapter(snapshot_identity, files, cache) -> ObservationIR`，可传给 `assess_pair(repo, candidate, baseline, adapter=...)`。该扩展点和内置 AST 使用相同的快照与来源校验。
+
 使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`，然后切到要监督的 Git 仓库。以下命令可在新仓库直接使用。
 
 ```sh

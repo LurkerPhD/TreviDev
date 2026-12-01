@@ -1,6 +1,9 @@
 # AGENTS.md — ADH Repository Contract
 
 ## Repository Map
+- `adh/contracts/`, `adh/engine/`, `adh/rules/`: pure Phase 1 models, graph analysis and host checks.
+- `adh/adapters/`, `adh/storage/`, `adh/interfaces/`: Git and Python adapters, persistence and CLI.
+- `docs/specs/phase1-backend-lld.md`: Phase 1 schemas, command semantics and local installation.
 - `docs/architecture/hld.md`: Authoritative High-Level Design (HLD v2.0 Candidate Baseline).
 - `docs/glossary.yaml`: **Single Source of Truth (SSOT)** for canonical terms, closed enums, deprecated aliases, and Python AST `code_bindings`.
 - `docs/glossary.md` & `schemas/vocabulary.json`: **Generated** from `docs/glossary.yaml` (hash-locked; never edit by hand).
@@ -24,6 +27,8 @@ python3 -m pytest -q tools/test_glossary_sync.py \
   spikes/s02_agent_protocol/test_s02.py spikes/s09_verification_triage/test_s09.py \
   spikes/s03_supervision_view/test_s03.py spikes/s05_parallel_integration/test_s05.py \
   spikes/s06_evidence_invalidation/test_s06.py spikes/s07_crash_recovery/test_s07.py
+python3 -m pytest -q tests
+python3 -m adh check --staged
 ```
 
 ## Engineering & Git Hygiene

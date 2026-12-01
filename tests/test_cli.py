@@ -4,7 +4,9 @@ import pytest
 from typer.testing import CliRunner
 
 from adh.adapters import git
+from adh.contracts.models import ObservationIR
 from adh.interfaces.cli import app
+from adh.interfaces.workflow import assess_pair
 
 
 def invoke(*args, code=0):
@@ -29,6 +31,9 @@ def commit(project, *paths):
 
 
 def test_graph_commands_persist_pin_without_changing_observation_version(project):
+    empty = git.tree(project)
+    with pytest.raises(ValueError, match="another snapshot"):
+        assess_pair(project, empty, empty, adapter=lambda *_: ObservationIR(snapshot_identity="stale"))
     draft = invoke("graph", "create-module", "frontend", "--member", "src.py", "--purity", "pure")
     v = draft["state"]["state_version"]
     pinned = invoke("pin", "frontend", "--actor", "project owner")

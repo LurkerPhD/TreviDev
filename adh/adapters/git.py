@@ -37,12 +37,20 @@ def has_head(repo: Path) -> bool:
 
 
 def tree(repo: Path, ref: str | None = None) -> str:
-    if ref is None and not has_head(repo):
+    try:
+        oid = git(repo, "rev-parse", "--verify", "--end-of-options", (ref or "HEAD") + "^{tree}")
+        return oid.decode().strip()
+    except ValueError:
+        if ref is not None or has_head(repo):
+            raise
         return git(repo, "mktree", data=b"").decode().strip()
-    return git(repo, "rev-parse", "--verify", "--end-of-options", (ref or "HEAD") + "^{tree}").decode().strip()
 
 
 def capture(repo: Path, staged: bool = False) -> str:
+    return capture_from_tree(repo, None, staged)
+
+
+def capture_from_tree(repo: Path, head_tree: str | None, staged: bool = False) -> str:
     with tempfile.TemporaryDirectory(prefix="adh-index-") as tmp:
         index = Path(tmp) / "index"
         if staged:
@@ -53,7 +61,7 @@ def capture(repo: Path, staged: bool = False) -> str:
             else:
                 git(repo, "read-tree", "--empty", index=index)
         else:
-            git(repo, "read-tree", tree(repo), index=index)
+            git(repo, "read-tree", head_tree or tree(repo), index=index)
             git(repo, "add", "--update", index=index)
             paths = git(repo, "ls-files", "--others", "--exclude-standard", "-z", "--", ".",
                         ":(exclude).adh/out/**",

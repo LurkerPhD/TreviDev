@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from adh.adapters import git
+from adh.adapters import LanguageAdapter, git
 from adh.adapters.python import observe
 from adh.contracts.models import ContractGraph, GuardrailConfig, ObservationIR, relative_path
 from adh.engine.analysis import analyze
@@ -24,12 +24,16 @@ def database(repo: Path) -> Store:
     return Store(repo / ".adh/state.db")
 
 
-def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: GuardrailConfig) -> ObservationIR:
+def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: GuardrailConfig,
+                adapter: LanguageAdapter = observe) -> ObservationIR:
     scoped = {p: data for p, data in files.items() if p.endswith(".py") and
               any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
     if "pyproject.toml" in files:
         scoped["pyproject.toml"] = files["pyproject.toml"]
-    return observe(oid, scoped, store)
+    result = adapter(oid, scoped, store)
+    if result.snapshot_identity != oid:
+        raise ValueError("language adapter returned an observation for another snapshot")
+    return result.check_snapshot_identity()
 
 
 @dataclass
@@ -48,14 +52,14 @@ class SnapshotInput:
 
 def _baseline_diagnostics(store: Store | None, candidate: SnapshotInput, baseline: SnapshotInput,
                           current: ObservationIR, earlier: ObservationIR,
-                          layout: dict) -> list[dict]:
+                          layout: dict, adapter: LanguageAdapter) -> list[dict]:
     if not ({config.RULES, config.CONTRACT} & baseline.files.keys()):
         return []
     if candidate.rules == baseline.rules and candidate.graph == baseline.graph:
         return []
     if candidate.rules != baseline.rules:
-        current = observation(store, candidate.oid, candidate.files, baseline.rules)
-        earlier = observation(store, baseline.oid, baseline.files, baseline.rules)
+        current = observation(store, candidate.oid, candidate.files, baseline.rules, adapter)
+        earlier = observation(store, baseline.oid, baseline.files, baseline.rules, adapter)
     results = [f.model_dump() for f in evaluate(baseline.graph, baseline.rules, baseline.files,
                                                 candidate.files, earlier, current)]
     if candidate.graph != baseline.graph:
@@ -65,17 +69,18 @@ def _baseline_diagnostics(store: Store | None, candidate: SnapshotInput, baselin
     return results
 
 
-def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str) -> dict:
+def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
+                adapter: LanguageAdapter = observe) -> dict:
     candidate = SnapshotInput.read(repo, oid, ref)
     baseline = candidate if oid == base else SnapshotInput.read(repo, base, ref)
-    current = observation(store, oid, candidate.files, candidate.rules)
-    earlier = current if oid == base else observation(store, base, baseline.files, candidate.rules)
+    current = observation(store, oid, candidate.files, candidate.rules, adapter)
+    earlier = current if oid == base else observation(store, base, baseline.files, candidate.rules, adapter)
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
     diagnostics = list(report["findings"])
     diagnostics.extend(f.model_dump() for f in evaluate(candidate.graph, candidate.rules, baseline.files,
                                                         candidate.files, earlier, current))
-    diagnostics.extend(_baseline_diagnostics(store, candidate, baseline, current, earlier, layout))
+    diagnostics.extend(_baseline_diagnostics(store, candidate, baseline, current, earlier, layout, adapter))
     unique = {json.dumps(f, sort_keys=True): f for f in diagnostics}
     report.update(snapshot_identity=oid, base_snapshot=base, baseline_ref=ref,
                   spec_revision=candidate.graph.spec_revision, findings=list(unique.values()),
@@ -88,9 +93,9 @@ def inspect_snapshot(repo: Path, base: str | None = None, staged: bool = False) 
     return _run(repo, base, staged, cached=False)
 
 
-def assess_pair(repo: Path, candidate: str, baseline: str) -> dict:
+def assess_pair(repo: Path, candidate: str, baseline: str, adapter: LanguageAdapter = observe) -> dict:
     """Gate an existing pair of immutable trees without publishing UI state."""
-    return _assessment(repo, None, git.branch(repo), candidate, baseline)
+    return _assessment(repo, None, git.branch(repo), candidate, baseline, adapter)
 
 
 def cached_projection(repo: Path, base: str | None = None) -> dict:
@@ -101,8 +106,9 @@ def _run(repo: Path, base: str | None, staged: bool, cached: bool) -> dict:
     with closing(database(repo)) as store:
         ref = git.branch(repo)
         generation = store.begin(ref)
-        oid = git.capture(repo, staged=staged)
-        report = _assessment(repo, store if cached else None, ref, oid, git.tree(repo, base))
+        baseline = git.tree(repo, base)
+        oid = git.capture_from_tree(repo, baseline if base is None else None, staged=staged)
+        report = _assessment(repo, store if cached else None, ref, oid, baseline)
         if git.branch(repo) != ref or not store.publish(ref, generation, oid, report["spec_revision"]):
             raise ValueError("analysis superseded by a newer request; retry")
         report["state"] = store.state(ref)

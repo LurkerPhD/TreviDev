@@ -6,19 +6,14 @@ import json
 import sys
 import tokenize
 from dataclasses import fields
-from typing import Protocol
 
 from adh.contracts.models import ObservationIR, ObservedEdge, ObservedSymbol, Provenance
+from adh.adapters import FactCache
 from .python_facts import FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
 VERSION = f"4.cpython-{sys.version_info.major}.{sys.version_info.minor}"
-
-
-class FactCache(Protocol):
-    def cache_get(self, key: str) -> str | None: ...
-    def cache_put(self, key: str, value: str) -> None: ...
 
 
 def _checksum(key: str, payload: str) -> str:

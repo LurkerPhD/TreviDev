@@ -184,7 +184,7 @@ def _feedback(repo: Path, payload: dict) -> list[GuardrailFinding]:
     rel = _target(repo, payload)
     paths = [config.CONTRACT, config.RULES, rel]
     baseline = git.tree(repo)
-    candidate = git.capture(repo)
+    candidate = git.capture_from_tree(repo, baseline)
     base = _selected(repo, baseline, paths)
     after = _selected(repo, candidate, paths)
     old, new = base.get(rel), after.get(rel)

@@ -1,0 +1,17 @@
+# The Phase 1 dogfood scope is the production package.
+scan_paths: ["adh/*"]
+core_paths: ["adh/contracts/*", "adh/engine/*", "adh/rules/*"]
+entry_points: ["adh/__main__.py", "adh/interfaces/cli.py"]
+path_locks:
+  tests/protected/*: frozen
+capability_whitelist:
+  subprocess: ["adh/adapters/git.py"]
+  sqlite3: ["adh/storage/state.py"]
+  tempfile: ["adh/adapters/git.py", "adh/storage/config.py"]
+manifest_paths: ["pyproject.toml", "requirements*.txt", "CMakeLists.txt"]
+import_packages: {yaml: PyYAML}
+extra_dependencies: []
+max_changed_modules: 12
+max_deleted_lines: 400
+max_file_lines: 350
+max_function_complexity: 12

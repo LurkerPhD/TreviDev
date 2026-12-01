@@ -146,7 +146,10 @@ def _scan_files(root: Path) -> list[Path]:
         d = root / folder
         if d.is_dir():
             candidates.extend(sorted(d.glob("*.md")))
-    for subtree in ("spikes", "adh", ".adh"):
+    contract = root / ".adh" / "contracts.yaml"
+    if contract.is_file():
+        candidates.append(contract)
+    for subtree in ("spikes", "adh", ".adh/rules"):
         folder = root / subtree
         for pat in ("*.py", "*.yaml", "*.yml"):
             candidates.extend(sorted(folder.rglob(pat)))

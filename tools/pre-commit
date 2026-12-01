@@ -10,6 +10,7 @@
 # Fail-closed: if pytest is missing or a check errors, the commit is refused.
 
 set -u
+candidate_index=${GIT_INDEX_FILE-}
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
@@ -29,5 +30,15 @@ python3 -m pytest -q \
   spikes/s03_supervision_view/test_s03.py spikes/s05_parallel_integration/test_s05.py \
   spikes/s06_evidence_invalidation/test_s06.py spikes/s07_crash_recovery/test_s07.py \
   || fail "tests failed (see above)"
+
+if test -d tests; then
+    python3 -m pytest -q tests || fail "Phase 1 tests failed"
+fi
+
+# Only enroll a repository after its contract has entered the candidate index.
+if test -n "$candidate_index"; then export GIT_INDEX_FILE="$candidate_index"; fi
+if git ls-files --error-unmatch -- .adh/contracts.yaml >/dev/null 2>&1; then
+    python3 -m adh check --staged || fail "ADH rejected the staged tree"
+fi
 
 printf '\033[32m[pre-commit] ok\033[0m\n'
