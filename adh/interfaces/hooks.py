@@ -112,6 +112,12 @@ def install(repo: Path) -> None:
     if not skill.exists():
         source = Path(__file__).parent / "skills" / relative
         config.atomic_write(skill, source.read_text(encoding="utf8"))
+    mcp = repo / ".mcp.json"
+    document = json.loads(mcp.read_bytes()) if mcp.exists() else {}
+    servers = document.setdefault("mcpServers", {})
+    if "adh" not in servers:
+        servers["adh"] = {"command": "adh", "args": ["mcp"]}
+        config.atomic_write(mcp, json.dumps(document, indent=2) + "\n")
 
 
 def _target(repo: Path, payload: dict) -> str:
