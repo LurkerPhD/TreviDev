@@ -1,0 +1,170 @@
+"""Generate annotation-only edits and prove normalized executable AST equality."""
+import ast
+import io
+import re
+import tokenize
+
+
+def _typed_import(node):
+    return (isinstance(node, ast.ImportFrom) and node.module == "typing" and
+            all(alias.name == "TYPE_CHECKING" and not alias.asname for alias in node.names))
+
+
+def _type_block(node):
+    return (isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING"
+            and not node.orelse and all(isinstance(s, (ast.Import, ast.ImportFrom)) for s in node.body))
+
+
+class StripAnnotations(ast.NodeTransformer):
+    def visit_arg(self, node):
+        node.annotation = None
+        return node
+
+    def visit_FunctionDef(self, node):
+        node.returns = None
+        return self.generic_visit(node)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_AnnAssign(self, node):
+        if not isinstance(node.target, ast.Name):
+            return self.generic_visit(node)
+        return ast.Assign([node.target], node.value) if node.value is not None else None
+
+
+def _pure_alias(node):
+    if isinstance(node, ast.TypeAlias):
+        value = node.value
+    elif isinstance(node, ast.AnnAssign) and ast.unparse(node.annotation) in ("TypeAlias", "typing.TypeAlias"):
+        value = node.value
+    else:
+        return False
+    allowed = (ast.Name, ast.Attribute, ast.Subscript, ast.Tuple, ast.List, ast.Constant, ast.BinOp,
+               ast.BitOr, ast.Load, ast.Starred)
+    return value is not None and all(isinstance(child, allowed) for child in ast.walk(value))
+
+
+def _imported_guard(tree):
+    return any(_typed_import(n) for n in tree.body) and not any(
+        isinstance(n, ast.Name) and n.id == "TYPE_CHECKING" and isinstance(n.ctx, (ast.Store, ast.Del))
+        for n in ast.walk(tree))
+
+
+def executable(source: str) -> str:
+    tree = ast.parse(source)
+    imported_guard = _imported_guard(tree)
+    body = []
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            node.names = [a for a in node.names if a.name != "annotations"]
+            if not node.names:
+                continue
+        if _typed_import(node) or (imported_guard and _type_block(node)) or _pure_alias(node):
+            continue
+        body.append(node)
+    tree.body = body
+    return ast.dump(StripAnnotations().visit(tree), include_attributes=False)
+
+
+def check_body_invariance(before: str, after: str) -> None:
+    if executable(before) != executable(after):
+        raise ValueError("annotation edit changes the executable AST")
+
+
+def _position(lines, line, byte_column):
+    return sum(map(len, lines[:line-1])) + len(lines[line-1].encode()[:byte_column].decode())
+
+
+def _colon(source, lines, fn):
+    start = _position(lines, fn.lineno, fn.col_offset)
+    depth = 0
+    fragment = source[start:]
+    offsets = fragment.splitlines(keepends=True)
+    for token in tokenize.generate_tokens(io.StringIO(fragment).readline):
+        if token.string in ("(", "[", "{"):
+            depth += 1
+        elif token.string in (")", "]", "}"):
+            depth -= 1
+        elif token.string == ":" and not depth:
+            return start + sum(map(len, offsets[:token.start[0]-1])) + token.start[1]
+    raise ValueError("cannot locate function signature")
+
+
+def _annotation(types, bindings):
+    if not types or any(not all(p.isidentifier() for p in t.split(".")) for t in types):
+        return ""
+    result = []
+    for name in sorted(types):
+        if "." not in name:
+            result.append(name)
+        else:
+            module, _, leaf = name.rpartition(".")
+            alias = "_adh_" + name.replace(".", "_")
+            if alias in bindings and bindings[alias] != (module, leaf):
+                raise ValueError(f"ambiguous type binding: {alias}")
+            bindings[alias] = module, leaf
+            result.append(alias)
+    return " | ".join(result)
+
+
+def _prefix(tree, bindings):
+    future = any(isinstance(n, ast.ImportFrom) and n.module == "__future__" and
+                 any(a.name == "annotations" for a in n.names) for n in tree.body)
+    prefix = "" if future else "from __future__ import annotations\n"
+    if bindings:
+        prefix += "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+        for alias, (module, leaf) in sorted(bindings.items()):
+            prefix += f"    from {module} import {leaf} as {alias}\n"
+    return prefix
+
+
+def _header(source, tree, lines, bindings):
+    prefix = _prefix(tree, bindings)
+    if not prefix:
+        return None
+    end = tree.body[0].end_lineno if ast.get_docstring(tree, clean=False) is not None else 0
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            end = max(end, node.end_lineno)
+    if not end:
+        end = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), len(lines))
+    pos = sum(map(len, lines[:end]))
+    return pos, ("\n" if pos and not source[:pos].endswith("\n") else "") + prefix
+
+
+def _edits(source, tree, lines, samples, bindings):
+    edits = []
+    for fn in ast.walk(tree):
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            first = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
+            add_annotations(fn, samples.get(str(first), {}), source, lines, bindings, edits)
+    return edits
+
+
+def add_annotations(fn, sample, source, lines, bindings, edits):
+    for arg in [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]:
+        if arg.annotation is None and arg.arg not in ("self", "cls"):
+            annotation = _annotation(sample.get(arg.arg), bindings)
+            if annotation:
+                edits.append((_position(lines, arg.end_lineno, arg.end_col_offset), ": " + annotation))
+    if fn.returns is None and (annotation := _annotation(sample.get("return"), bindings)):
+        edits.append((_colon(source, lines, fn), " -> " + annotation))
+
+
+def annotate(source: str, samples: dict) -> str:
+    tree = ast.parse(source)
+    lines = source.splitlines(keepends=True)
+    bindings = {}
+    edits = _edits(source, tree, lines, samples, bindings)
+    if not edits:
+        return source
+    if any(re.search(r"\b" + alias + r"\b", source) for alias in bindings):
+        raise ValueError("type import would shadow an existing name")
+    header = _header(source, tree, lines, bindings)
+    if header:
+        edits.append(header)
+    updated = source
+    for pos, value in sorted(edits, reverse=True):
+        updated = updated[:pos] + value + updated[pos:]
+    check_body_invariance(source, updated)
+    return updated

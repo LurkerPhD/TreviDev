@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 3
+spec_revision: 4
 layers:
 - Host
 - Analysis
@@ -47,6 +47,7 @@ modules:
   - adh/engine/reconciliation.py
   - adh/engine/topology.py
   - adh/engine/folders.py
+  - adh/engine/hardening.py
   exports: []
   target_path: adh/engine
   language: python
@@ -92,6 +93,8 @@ modules:
   - adh/adapters/python.py
   - adh/adapters/python_facts.py
   - adh/adapters/python_index.py
+  - adh/adapters/type_sampling.py
+  - adh/adapters/sampling_worker.py
   exports: []
   target_path: adh/adapters
   language: python
@@ -138,6 +141,7 @@ modules:
   - adh/interfaces/output.py
   - adh/interfaces/workflow.py
   - adh/interfaces/folder_sync.py
+  - adh/interfaces/harden.py
   exports: []
   target_path: adh/interfaces
   language: python
@@ -551,6 +555,48 @@ interfaces:
   qualified_name: adh.storage.config.replace_files
   signature: '(root: Path, before: dict[str, bytes | None], after: dict[str, bytes
     | None], modes: dict[str, int] | None=None) -> None'
+  language: null
+- design_id: engine.annotate
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: engine
+  qualified_name: adh.engine.hardening.annotate
+  signature: '(source: str, samples: dict) -> str'
+  language: null
+- design_id: engine.check_body_invariance
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: engine
+  qualified_name: adh.engine.hardening.check_body_invariance
+  signature: '(before: str, after: str) -> None'
+  language: null
+- design_id: adapters.sample_types
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: adapters
+  qualified_name: adh.adapters.type_sampling.sample_types
+  signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
+    dict'
+  language: null
+- design_id: adapters.validate_annotations
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: adapters
+  qualified_name: adh.adapters.type_sampling.validate_annotations
+  signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
+    None'
   language: null
 data_types:
 - design_id: contracts.ContractGraph

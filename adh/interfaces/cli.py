@@ -95,6 +95,14 @@ def sync_folders(dry_run: bool = False, approve: str | None = None, json: bool =
     emit(synchronize(repo(), approve), json)
 
 
+@app.command()
+@protected
+def harden(paths: list[str], test_command: str | None = None, dry_run: bool = False, json: bool = False) -> None:
+    """Sample a Python test command and validate annotation-only edits in an isolated tree."""
+    from adh.interfaces.harden import harden as run_hardening
+    emit(run_hardening(repo(), paths, test_command, dry_run), json)
+
+
 @app.command(hidden=True)
 @protected
 def hook(event: str, json: bool = False) -> None:
