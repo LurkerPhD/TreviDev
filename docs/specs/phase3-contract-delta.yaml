@@ -1,0 +1,100 @@
+- op: set_members
+  design_id: engine
+  members:
+  - adh/engine/__init__.py
+  - adh/engine/analysis.py
+  - adh/engine/dependencies.py
+  - adh/engine/mutation_ops.py
+  - adh/engine/mutations.py
+  - adh/engine/projection.py
+  - adh/engine/reconciliation.py
+  - adh/engine/topology.py
+  - adh/engine/folders.py
+  - adh/engine/hardening.py
+  - adh/engine/evidence.py
+- op: set_members
+  design_id: adapters
+  members:
+  - adh/adapters/__init__.py
+  - adh/adapters/git.py
+  - adh/adapters/python.py
+  - adh/adapters/python_facts.py
+  - adh/adapters/python_index.py
+  - adh/adapters/type_sampling.py
+  - adh/adapters/sampling_worker.py
+  - adh/adapters/cpp.py
+  - adh/adapters/cpp_build.py
+  - adh/adapters/oracles.py
+- op: set_members
+  design_id: interfaces
+  members:
+  - adh/__init__.py
+  - adh/__main__.py
+  - adh/interfaces/__init__.py
+  - adh/interfaces/cli.py
+  - adh/interfaces/graph.py
+  - adh/interfaces/hooks.py
+  - adh/interfaces/output.py
+  - adh/interfaces/workflow.py
+  - adh/interfaces/folder_sync.py
+  - adh/interfaces/harden.py
+  - adh/interfaces/mcp.py
+  - adh/interfaces/workbench.py
+  - adh/interfaces/workbench_page.py
+  - adh/interfaces/verification.py
+- op: set_interface
+  design_id: adapters.observe_cpp
+  module: adapters
+  qualified_name: adh.adapters.cpp.observe_cpp
+  signature: '(report: ObservationIR, files: dict[str, bytes], database: bytes | None=None)
+    -> None'
+- op: set_interface
+  design_id: adapters.oracle_environment
+  module: adapters
+  qualified_name: adh.adapters.oracles.oracle_environment
+  signature: '(path: str) -> dict'
+- op: set_interface
+  design_id: adapters.link_artifact
+  module: adapters
+  qualified_name: adh.adapters.oracles.link_artifact
+  signature: '(files: dict[str, bytes], paths: list[str], symbols: list[str]) -> dict'
+- op: set_interface
+  design_id: adapters.run_oracle
+  module: adapters
+  qualified_name: adh.adapters.oracles.run_oracle
+  signature: '(path: str, files: dict[str, bytes], paths: list[str]) -> dict'
+- op: set_interface
+  design_id: engine.oracle_inputs
+  module: engine
+  qualified_name: adh.engine.evidence.oracle_inputs
+  signature: '(graph: ContractGraph, oracle: OracleContract, files: dict[str, bytes],
+    edges: list[ObservedEdge], environment: dict) -> tuple[str, list[str]]'
+- op: set_datatype
+  design_id: contracts.ObservationIR
+  module: contracts
+  name: ObservationIR
+  qualified_name: adh.contracts.models.ObservationIR
+  kind: class
+  fields:
+    snapshot_identity: str
+    files: list[str]
+    file_hashes: dict[str, str]
+    symbols: list[ObservedSymbol]
+    edges: list[ObservedEdge]
+    errors: dict[str, str]
+    exports: dict[str, list[str]]
+    explicit_exports: list[str]
+    policy_facts: list[dict]
+    native_symbols: dict[str, dict[str, str]]
+- op: set_datatype
+  design_id: contracts.ObservedSymbol
+  module: contracts
+  name: ObservedSymbol
+  qualified_name: adh.contracts.models.ObservedSymbol
+  kind: class
+  fields:
+    symbol_identity: str
+    signature: str | None
+    design_id: str | None
+    fields: dict[str, str]
+    compiler_identity: str | None

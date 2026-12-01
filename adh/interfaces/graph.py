@@ -200,17 +200,23 @@ def _milestone_ready(need, report):
     return _passed_proofs(report.get("evidence", []), module)
 
 
-def _check_slice(original, report, slice_id, baseline, candidate):
+def _check_slice(original, report, slice_id, baseline, changed):
     plan = next((p for p in original["slices"] if p["slice_id"] == slice_id), None)
     if plan is None:
         raise ValueError("unknown slice in the trusted baseline")
     scope = set(_slice_scope(plan, baseline.rules)["write_scope"])
-    for path in sorted((baseline.files.keys() | candidate.files.keys()) - scope):
-        if baseline.files.get(path) != candidate.files.get(path):
-            _reject(report, "slice.scope", path, "Candidate changes a path outside the selected slice.")
+    for path in sorted(changed - scope):
+        _reject(report, "slice.scope", path, "Candidate changes a path outside the selected slice.")
     for need in plan["depends_on_milestones"]:
         if not _milestone_ready(need, report):
             _reject(report, "slice.milestone", config.CONTRACT, f"{need['design_id']} requires {need['required']}")
+
+
+def _require_oracle_evidence(report, graph):
+    proven = {r["design_id"] for r in report.get("evidence", []) if (r["validity"], r["result"]) == ("VALID", "passed")}
+    for oracle in graph.oracles:
+        if effective_status(graph, oracle) == "pinned" and oracle.design_id not in proven:
+            _reject(report, "oracle.unverified", oracle.path, f"Missing verified evidence for {oracle.design_id}.")
 
 
 def verify_snapshot(repo, snapshot, slice_id):
@@ -218,15 +224,13 @@ def verify_snapshot(repo, snapshot, slice_id):
         raise ValueError("supply a full immutable Git commit or tree object ID")
     ref, base, oid = git.branch(repo), git.tree(repo), git.tree(repo, snapshot)
     baseline = SnapshotInput.read(repo, base, ref)
-    candidate = SnapshotInput.read(repo, oid, ref)
     report = gate_candidate(repo, ref, oid, base)
-    proven = {r["design_id"] for r in report.get("evidence", []) if (r["validity"], r["result"]) == ("VALID", "passed")}
-    for oracle in baseline.graph.oracles:
-        if effective_status(baseline.graph, oracle) == "pinned" and oracle.design_id not in proven:
-            _reject(report, "oracle.unverified", oracle.path, f"Missing verified evidence for {oracle.design_id}.")
+    _require_oracle_evidence(report, baseline.graph)
     if slice_id is not None:
         original = report if base == oid else assess_pair(repo, base, base)
-        _check_slice(original, report, slice_id, baseline, candidate)
+        changed = git.git(repo, "diff", "--no-renames", "--name-only", "-z", base, oid, "--")
+        paths = {p.decode("utf8", "surrogateescape") for p in changed.split(b"\0") if p}
+        _check_slice(original, report, slice_id, baseline, paths)
     if git.tree(repo) != base or git.branch(repo) != ref:
         raise ValueError("baseline changed during verification; retry")
     return report
