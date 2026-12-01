@@ -107,6 +107,73 @@ def _oracles(graph: ContractGraph, ir: ObservationIR, base: ObservationIR | None
     return items
 
 
+def _slice_leaves(graph):
+    parents = {m.parent for m in graph.modules}
+    modules = {m.design_id: m for m in graph.modules}
+    leaves = {}
+    for mod in graph.modules:
+        if mod.design_id in parents or effective_status(graph, mod) != "pinned":
+            continue
+        ancestor = mod
+        while ancestor is not None:
+            leaves.setdefault(ancestor.design_id, set()).add(mod.design_id)
+            ancestor = modules.get(ancestor.parent)
+    return modules, leaves
+
+
+def _slice_dependencies(graph, leaves):
+    oracles = {leaf for oracle in graph.oracles if effective_status(graph, oracle) == "pinned"
+               for target in oracle.targets for leaf in leaves.get(target, ())}
+    modules = {m.design_id: m for m in graph.modules}
+    edges = {}
+    for rel in graph.relations:
+        if rel.kind == "forbidden_dependency":
+            continue
+        for src in leaves.get(rel.source, ()):
+            for dst in leaves.get(rel.target, ()):
+                if src != dst:
+                    edges[src, dst] = _milestone(modules[dst], dst in oracles)
+    return edges
+
+
+def _milestone(module, protected):
+    if protected:
+        return "BEHAVIOR_VERIFIED"
+    if module.language == "cpp":
+        return "LINKABLE_AVAILABLE"
+    if not module.members:
+        return "CONTRACT_APPROVED"
+    return "INTERFACE_AVAILABLE"
+
+
+def _slice_details(graph, modules, group, needs, protected):
+    scope = {p for key in group if modules[key].mutation_lock != "frozen" for p in modules[key].members}
+    visible = set(group) | needs.keys()
+    context = [item.model_dump() for item in [*graph.interfaces, *graph.data_types]
+               if item.module in visible and effective_status(graph, item) == "pinned"]
+    return {"contract_context": context,
+            "write_scope": sorted(p for p in scope - protected if not p.startswith("tests/protected/"))}
+
+
+def _work_slices(graph, mappings):
+    modules, leaves = _slice_leaves(graph)
+    edges = _slice_dependencies(graph, leaves)
+    ids = set().union(*leaves.values())
+    groups = topology(ids, edges, set())["components"]
+    keys = {m: f"v{graph.spec_revision}/" + ",".join(f"{len(k)}-{k}" for k in group)
+            for group in groups for m in group}
+    protected = {o.path for o in graph.oracles if effective_status(graph, o) == "pinned"}
+    result = []
+    for group in groups:
+        needs = {dst: level for (src, dst), level in edges.items() if src in group and dst not in group}
+        result.append({"slice_id": keys[group[0]], "design_ids": group,
+                       **_slice_details(graph, modules, group, needs, protected),
+                       "depends_on_milestones": [{"slice_id": keys[k], "design_id": k, "required": needs[k]}
+                                                 for k in sorted(needs)],
+                       "drift": [r for r in mappings if r["module"] in group and r["verdict"] != "MATCHED"]})
+    return result
+
+
 def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None = None,
             layout: dict[str, int] | None = None) -> dict:
     """Analyze the given snapshot only. Files without contracts remain X-Ray nodes."""
@@ -122,7 +189,7 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
         "nodes": nodes, "edges": _channels(graph, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
-        "oracles": _oracles(graph, ir, base_ir),
+        "oracles": _oracles(graph, ir, base_ir), "slices": _work_slices(graph, mappings),
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
         "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
         "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"],
