@@ -1,14 +1,15 @@
 """Coordinate observed annotation proposals, the independent body lock and publication."""
+import ast
 from contextlib import closing
 import shlex
 
 from adh.adapters import git
-from adh.adapters.type_sampling import sample_types, validate_annotations
+from adh.adapters.type_sampling import new_type_errors, sample_types, validate_annotations
 from adh.contracts.models import relative_path
 from adh.engine.hardening import annotate, check_body_invariance
 from adh.interfaces.folder_sync import _physical
 from adh.interfaces.workflow import database
-from adh.rules.boundaries import changed_locks
+from adh.rules.boundaries import changed_locks, locks
 from adh.rules.source import parse
 from adh.storage import config
 
@@ -27,8 +28,25 @@ def _targets(files, paths):
 def _command(test_command, files):
     command = shlex.split(test_command) if test_command else []
     if not command and any(p.split("/")[-1].startswith("test_") or p.endswith("_test.py") for p in files):
-        return ["python", "-m", "pytest", "-q"]
+        return ["python", "-m", "pytest", "-q", "tests"] if any(p.startswith("tests/") for p in files) else ["python", "-m", "pytest", "-q"]
     return command
+
+
+def _pinned_targets(files, targets, ref):
+    graph = config.graph_from(files.get(config.CONTRACT), ref)
+    rules = config.rules_from(files.get(config.RULES))
+    return {name: "contract_pinned" in locks(graph, rules, name) for name in targets}
+
+
+def _enclosing_functions(source: str, edited: str, error_lines: set[int]) -> set[int]:
+    names: set[str] = set()
+    for fn in ast.walk(ast.parse(edited)):
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            end = fn.end_lineno or fn.lineno
+            if any(fn.lineno <= ln <= end for ln in error_lines):
+                names.add(fn.name)
+    return {fn.lineno for fn in ast.walk(ast.parse(source))
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name in names}
 
 
 def _check_paths(files, edits, ref):
@@ -41,22 +59,50 @@ def _check_paths(files, edits, ref):
             raise ValueError(f"{name}: " + " ".join(f.message for f in findings))
 
 
-def harden(project, paths, test_command, dry_run):
-    oid = git.capture(project)
-    files = git.blobs(project, oid)
-    targets = _targets(files, paths)
-    command = _command(test_command, files)
-    samples = sample_types(files, targets, command) if command else {}
+def _build_edits(files, targets, samples, pinned_only, skip):
     edits = {}
     for name in targets:
         source = files[name].decode("utf8")
-        updated = annotate(source, samples.get(name, {}))
+        if pinned_only[name] or skip.get(name):
+            updated = annotate(source, samples.get(name, {}), private_only=pinned_only[name], skip_lines=skip.get(name))
+        else:
+            updated = annotate(source, samples.get(name, {}))
         check_body_invariance(source, updated)
         if updated != source:
             edits[name] = updated.encode()
+    return edits
+
+
+def _rollback_edits(files, targets, samples, pinned_only):
+    skip: dict[str, set[int]] = {}
+    edits = _build_edits(files, targets, samples, pinned_only, skip)
+    for _ in range(4):
+        if not edits or not (added := new_type_errors(files, {**files, **edits}, sorted(edits))):
+            break
+        rolled = False
+        for name, err_lines in added.items():
+            if name in edits and (funcs := _enclosing_functions(files[name].decode("utf8"), edits[name].decode("utf8"), err_lines)):
+                new_lines = funcs - skip.get(name, set())
+                if new_lines:
+                    skip.setdefault(name, set()).update(new_lines)
+                    rolled = True
+        if not rolled:
+            break
+        edits = _build_edits(files, targets, samples, pinned_only, skip)
+    return edits
+
+
+def harden(project, paths, test_command, dry_run):
+    oid = git.capture(project)
+    files = git.blobs(project, oid)
+    ref = git.branch(project)
+    targets = _targets(files, paths)
+    command = _command(test_command, files)
+    samples = sample_types(files, targets, command) if command else {}
+    edits = _rollback_edits(files, targets, samples, _pinned_targets(files, targets, ref))
     if edits:
-        _check_paths(files, edits, git.branch(project))
-        validate_annotations({**files, **edits}, sorted(edits), command)
+        _check_paths(files, edits, ref)
+        validate_annotations({**files, **edits}, sorted(edits), command, files)
     if edits and not dry_run:
         with closing(database(project)) as store, store.writer():
             if git.capture(project) != oid:

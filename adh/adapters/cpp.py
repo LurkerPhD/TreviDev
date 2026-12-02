@@ -1,6 +1,7 @@
 """libclang observation of snapshot bytes, using canonical signatures and compiler USRs."""
 import hashlib
 import importlib.metadata
+import json
 import os
 import re
 import shutil
@@ -9,6 +10,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
+from adh.adapters import FactCache
 from adh.adapters.type_sampling import _materialize
 from adh.adapters.cpp_build import compile_flags
 from adh.contracts.models import ObservationIR, ObservedEdge, ObservedSymbol, Provenance
@@ -145,28 +147,130 @@ def inspect_unit(tu, state, source, prov):
         inspect_cursor(state, path, cursor, meta)
 
 
-def analyze(report, files, ci, root, database):
-    index = ci.Index.create()
-    lines = {p: blob.decode("utf8", errors="replace").splitlines() for p, blob in files.items()}
-    includes = sorted({parent.as_posix() for p in files for parent in Path(p).parents if parent.name == "include"})
-    args = ["-std=c++20", "-x", "c++", "-I"+str(root), *["-I"+str(root / p) for p in includes], *system_includes()]
+def _include_dirs(files: dict[str, bytes]) -> list[str]:
+    dirs = {parent.as_posix() for p in files for parent in Path(p).parents if parent.name == "include"}
+    for p in files:
+        if p.endswith(HEADERS):
+            parents = list(Path(p).parents)
+            for anc in parents[:2]:
+                if anc.as_posix() != ".":
+                    dirs.add(anc.as_posix())
+    return sorted(dirs)
+
+
+def _tu_key(path: str, file_hash: str, db_hash: str) -> str:
+    return f"cpp-tu/v2/{path}/{file_hash}/{db_hash}"
+
+
+def _patch_snapshot(record: dict, snapshot_id: str) -> dict:
+    updated = dict(record)
+    prov = dict(updated["provenance"])
+    prov["snapshot_identity"] = snapshot_id
+    updated["provenance"] = prov
+    return updated
+
+
+def _replay_tu(report: ObservationIR, symbols: dict, key: str, cache: FactCache | None) -> tuple[bool, set[str]]:
+    if cache is None or not (raw := cache.cache_get(key)):
+        return False, set()
+    try:
+        payload = json.loads(raw)
+        deps: dict[str, str] = payload["deps"]
+        if any(report.file_hashes.get(p) != h for p, h in deps.items()):
+            return False, set()
+        for row in payload["symbols"]:
+            _remember(symbols, ObservedSymbol.model_validate(_patch_snapshot(row, report.snapshot_identity)))
+        for row in payload["edges"]:
+            report.edges.append(ObservedEdge.model_validate(_patch_snapshot(row, report.snapshot_identity)))
+        report.policy_facts.extend(payload["policy_facts"])
+        for qname, sigs in payload["native_symbols"].items():
+            report.native_symbols.setdefault(qname, {}).update(sigs)
+        if payload.get("error"):
+            report.errors[payload["path"]] = payload["error"]
+        return True, set(deps)
+    except (ValueError, KeyError, TypeError):
+        return False, set()
+
+
+def _store_tu(path: str, key: str, deps: dict[str, str], tu_report: ObservationIR,
+              tu_symbols: dict, cache: FactCache | None) -> None:
+    if cache is None:
+        return
+    payload = {
+        "path": path,
+        "deps": deps,
+        "symbols": [s.model_dump(mode="json") for s in tu_symbols.values()],
+        "edges": [e.model_dump(mode="json") for e in tu_report.edges],
+        "policy_facts": tu_report.policy_facts,
+        "native_symbols": tu_report.native_symbols,
+        "error": tu_report.errors.get(path),
+    }
+    cache.cache_put(key, json.dumps(payload, separators=(",", ":")))
+
+
+def _merge_tu(report: ObservationIR, symbols: dict, tu_report: ObservationIR, tu_symbols: dict) -> None:
+    for sym in tu_symbols.values():
+        _remember(symbols, sym)
+    report.edges.extend(tu_report.edges)
+    report.policy_facts.extend(tu_report.policy_facts)
+    for qname, sigs in tu_report.native_symbols.items():
+        report.native_symbols.setdefault(qname, {}).update(sigs)
+    report.errors.update(tu_report.errors)
+
+
+def _parse_tu(path: str, report: ObservationIR, files: dict[str, bytes], ci, ctx: dict) -> set[str]:
+    key = _tu_key(path, report.file_hashes[path], ctx["db_hash"])
+    hit, cached_deps = _replay_tu(report, ctx["symbols"], key, ctx["cache"])
+    if hit:
+        return cached_deps
+    if ctx["root"] is None:
+        root = Path(ctx["temp"]) / "source"
+        _materialize(root, files)
+        ctx["root"] = root
+        ctx["base_args"] = ["-std=c++20", "-x", "c++", "-I" + str(root),
+                            *["-I" + str(root / d) for d in ctx["includes"]], *system_includes()]
+        ctx["flags"] = compile_flags(ctx["database"], files, root)
+        ctx["index"] = ci.Index.create()
+    tu_report = ObservationIR(snapshot_identity=report.snapshot_identity)
+    tu_symbols: dict = {}
+    deps = {path: report.file_hashes[path]}
+    try:
+        unit = ctx["index"].parse(str(ctx["root"] / path), args=[*ctx["base_args"], *ctx["flags"].get(path, [])])
+        inspect_unit(unit, (tu_report, ctx["root"], ctx["lines"], tu_symbols), path, ctx["prov"])
+        for inc in unit.get_includes():
+            dest = Path(inc.include.name)
+            if dest.is_relative_to(ctx["root"]):
+                rel = dest.relative_to(ctx["root"]).as_posix()
+                if rel in report.file_hashes:
+                    deps[rel] = report.file_hashes[rel]
+    except ci.TranslationUnitLoadError as exc:
+        tu_report.errors[path] = str(exc)
+    _merge_tu(report, ctx["symbols"], tu_report, tu_symbols)
+    _store_tu(path, key, deps, tu_report, tu_symbols, ctx["cache"])
+    return set(deps)
+
+
+def analyze(report, files, ci, database, cache: FactCache | None = None):
+    includes = _include_dirs(files)
+    db_hash = hashlib.sha256(database or b"").hexdigest()[:16]
     prov = Provenance(analyzer="libclang", version=importlib.metadata.version("libclang"),
-                      snapshot_identity=report.snapshot_identity, config_hash=hashlib.sha256(repr([includes, database]).encode()).hexdigest())
-    flags = compile_flags(database, files, root)
-    symbols = {}
-    sources = [p for p in files if not p.endswith(HEADERS)]
-    state = report, root, lines, symbols
-    for path in sources or list(files):
-        try:
-            unit = index.parse(str(root / path), args=[*args, *flags.get(path, [])])
-            inspect_unit(unit, state, path, prov)
-        except ci.TranslationUnitLoadError as exc:
-            report.errors[path] = str(exc)
-    report.symbols.extend(symbols.values())
-    report.edges = list({e.model_dump_json(): e for e in report.edges}.values())
+                      snapshot_identity=report.snapshot_identity,
+                      config_hash=hashlib.sha256(repr([includes, db_hash]).encode()).hexdigest())
+    lines = {p: blob.decode("utf8", errors="replace").splitlines() for p, blob in files.items()}
+    with tempfile.TemporaryDirectory(prefix="adh-cpp-") as temp:
+        ctx = {"temp": temp, "root": None, "includes": includes, "database": database, "db_hash": db_hash,
+               "prov": prov, "lines": lines, "symbols": {}, "cache": cache}
+        covered: set[str] = set()
+        for path in [p for p in files if not p.endswith(HEADERS)]:
+            covered.update(_parse_tu(path, report, files, ci, ctx))
+        for path in [p for p in files if p.endswith(HEADERS) and p not in covered]:
+            _parse_tu(path, report, files, ci, ctx)
+        report.symbols.extend(ctx["symbols"].values())
+        report.edges = list({e.model_dump_json(): e for e in report.edges}.values())
 
 
-def observe_cpp(report: ObservationIR, files: dict[str, bytes], database: bytes | None = None) -> None:
+def observe_cpp(report: ObservationIR, files: dict[str, bytes], database: bytes | None = None,
+                cache: FactCache | None = None) -> None:
     report.files = sorted(set(report.files) | files.keys())
     report.file_hashes.update({p: hashlib.sha256(blob).hexdigest() for p, blob in files.items()})
     try:
@@ -174,10 +278,7 @@ def observe_cpp(report: ObservationIR, files: dict[str, bytes], database: bytes 
     except ImportError:
         report.errors.update(dict.fromkeys(files, "Install the libclang bindings to observe C++"))
         return
-    with tempfile.TemporaryDirectory(prefix="adh-cpp-") as temp:
-        root = Path(temp) / "source"
-        _materialize(root, files)
-        try:
-            analyze(report, files, cindex, root, database)
-        except (cindex.LibclangError, OSError, ValueError, KeyError, TypeError) as exc:
-            report.errors.update(dict.fromkeys(files, str(exc)))
+    try:
+        analyze(report, files, cindex, database, cache)
+    except (cindex.LibclangError, OSError, ValueError, KeyError, TypeError) as exc:
+        report.errors.update(dict.fromkeys(files, str(exc)))

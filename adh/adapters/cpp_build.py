@@ -1,6 +1,6 @@
 """Translate supported compile database arguments into the private snapshot tree."""
 import json
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import shlex
 
 
@@ -13,7 +13,7 @@ def _source(entry, files):
 
 
 def _include(value, entry, source, root):
-    value = PurePosixPath(value.replace("\\", "/"))
+    posix = PurePosixPath(value.replace("\\", "/"))
     directory = PurePosixPath(entry.get("directory", ".").replace("\\", "/"))
     original = PurePosixPath(entry["file"].replace("\\", "/"))
     if not original.is_absolute():
@@ -21,15 +21,24 @@ def _include(value, entry, source, root):
     base = original
     for _ in PurePosixPath(source).parts:
         base = base.parent
-    location = value if value.is_absolute() else directory / value
+    location = posix if posix.is_absolute() else directory / posix
     try:
         relative = location.relative_to(base)
-    except ValueError as exc:
-        raise ValueError("compile database refers to an external project include") from exc
+    except ValueError:
+        local = Path(value)
+        return str(local) if local.is_absolute() and local.is_dir() else None
     dest = (root / relative.as_posix()).resolve()
-    if not dest.is_relative_to(root):
-        raise ValueError("compile database include escapes the snapshot")
+    if not dest.is_relative_to(root.resolve()):
+        return None
     return str(dest)
+
+
+_ALLOWED_SIMPLE = frozenset((
+    "-c", "-MMD", "-MD", "-MP", "-g", "-fPIC", "-fPIE", "-pthread", "-fopenmp",
+    "-fno-exceptions", "-fno-rtti", "-pipe", "-fsyntax-only", "-fcolor-diagnostics",
+))
+_ALLOWED_PREFIXES = ("-D", "-U", "-std=", "-W", "-O", "-g", "-fvisibility=", "-march=", "-mcpu=", "-mtune=", "-stdlib=", "-fdiagnostics-")
+_CONSUME_NEXT = frozenset(("-o", "-MF", "-MT", "-MQ", "-x", "-include"))
 
 
 def _flags(entry, source, root):
@@ -38,33 +47,34 @@ def _flags(entry, source, root):
     items = iter(args[1:])
     for item in items:
         if item in ("-I", "-iquote", "-isystem"):
-            flags.extend([item, _include(next(items, ""), entry, source, root)])
+            if resolved := _include(next(items, ""), entry, source, root):
+                flags.extend([item, resolved])
         elif item.startswith("-I") and len(item) > 2:
-            flags.extend(["-I", _include(item[2:], entry, source, root)])
+            if resolved := _include(item[2:], entry, source, root):
+                flags.extend(["-I", resolved])
         elif item in ("-D", "-U"):
             flags.extend([item, next(items, "")])
-        elif item.startswith(("-D", "-U", "-std=")):
-            flags.append(item)
-        elif item in ("-o", "-MF", "-MT", "-MQ"):
+        elif item in _CONSUME_NEXT:
             next(items, None)
-        elif item.startswith(("-", "@")) and item not in ("-c", "-MMD", "-MD", "-MP", "-g", "-fPIC"):
-            if not item.startswith(("-W", "-O")):
-                raise ValueError(f"unsupported semantic compile flag: {item}")
+        elif item in _ALLOWED_SIMPLE or item.startswith(_ALLOWED_PREFIXES):
+            flags.append(item)
     return flags
 
 
 def compile_flags(raw, files, root):
     if raw is None:
         return {}
-    entries = json.loads(raw)
+    try:
+        entries = json.loads(raw)
+    except ValueError:
+        return {}
     if not isinstance(entries, list):
-        raise ValueError("expected a compilation database array")
+        return {}
     result = {}
     for entry in entries:
+        if not isinstance(entry, dict) or "file" not in entry:
+            continue
         path = _source(entry, files)
         if path:
-            flags = _flags(entry, path, root)
-            if path in result and flags != result[path]:
-                raise ValueError("multiple configurations for " + path)
-            result[path] = flags
+            result.setdefault(path, _flags(entry, path, root))
     return result

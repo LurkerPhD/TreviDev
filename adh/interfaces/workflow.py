@@ -47,7 +47,7 @@ def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: G
     cpp = {p: data for p, data in files.items() if p.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".c"))
            and any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
     if cpp and adapter is observe:
-        observe_cpp(result, cpp, files.get("compile_commands.json"))
+        observe_cpp(result, cpp, files.get("compile_commands.json"), store)
     if result.snapshot_identity != oid:
         raise ValueError("language adapter returned an observation for another snapshot")
     return result.check_snapshot_identity()

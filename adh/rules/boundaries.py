@@ -48,6 +48,8 @@ def pinned_shape(source: Source) -> tuple[tuple[str, ...], frozenset[str]]:
         if isinstance(node, ast.Import):
             imports.update(f"import:{a.name}:{a.asname or ''}" for a in node.names)
         if isinstance(node, ast.ImportFrom):
+            if node.module == "__future__":
+                continue
             prefix = "." * node.level + (node.module or "")
             imports.update(f"from:{prefix}:{a.name}:{a.asname or ''}" for a in node.names)
     return public_shape(source.tree.body), frozenset(imports)

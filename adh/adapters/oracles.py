@@ -84,21 +84,35 @@ def _include_dirs(paths):
     return ["-I"+p for p in sorted(includes)]
 
 
-def _cpp(root, paths, exe, database, *, link_only=False):
+def _has_main(root: Path, path: str) -> bool:
+    text = (root / path).read_bytes().decode("utf8", errors="replace")
+    return bool(re.search(r"(?:^|\s)int\s+main\s*\(", text))
+
+
+def _compile_objects(compiler: str, root: Path, sources: list[str], includes: list[str],
+                     flags: dict[str, list[str]], out_dir: Path) -> tuple[list[str], dict | None]:
+    objects = []
+    for i, path in enumerate(sources):
+        target = str(out_dir / f"source-{i}.o")
+        built = _run([compiler, "-std=c++20", "-fPIC", "-I.", *includes,
+                      *flags.get(path, []), "-c", path, "-o", target], root)
+        if built.returncode:
+            return [], _outcome("failed", "integration_conflict", built.stderr.decode(errors="replace"))
+        objects.append(target)
+    return objects, None
+
+
+def _cpp(root, paths, exe, database, *, link_only=False, oracle_path=None):
     compiler = shutil.which("clang++")
     if not compiler:
         return _outcome("inconclusive", "environment_failure", "clang++ is unavailable")
     sources = sorted(p for p in paths if p.endswith((".cc", ".cpp", ".cxx", ".c")))
-    includes = _include_dirs(paths)
-    flags = compile_flags(database, paths, root)
-    objects = []
-    for i, path in enumerate(sources):
-        target = str(exe.parent / f"source-{i}.o")
-        built = _run([compiler, "-std=c++20", "-fPIC", "-I.", *includes,
-                      *flags.get(path, []), "-c", path, "-o", target], root)
-        if built.returncode:
-            return _outcome("failed", "integration_conflict", built.stderr.decode(errors="replace"))
-        objects.append(target)
+    if not link_only and oracle_path is not None:
+        sources = [p for p in sources if p == oracle_path or not _has_main(root, p)]
+    objects, failure = _compile_objects(compiler, root, sources, _include_dirs(paths),
+                                        compile_flags(database, paths, root), exe.parent)
+    if failure is not None:
+        return failure
     options = ["-shared", "-Wl,--no-undefined"] if link_only else []
     built = _run([compiler, *options, *objects, "-o", str(exe)], root)
     if built.returncode:
@@ -111,16 +125,34 @@ def _cpp(root, paths, exe, database, *, link_only=False):
     return _outcome("passed", "unknown", "compiled, linked and executed")
 
 
+def _check_headers(root: Path, paths: list[str]) -> dict:
+    compiler = shutil.which("clang++")
+    if not compiler:
+        return _outcome("inconclusive", "environment_failure", "clang++ is unavailable")
+    headers = sorted(p for p in paths if p.endswith((".h", ".hpp", ".hh", ".hxx")))
+    if not headers:
+        return _outcome("inconclusive", "spec_ambiguity", "no C++ sources or headers to verify")
+    probe = root / "__adh_header_check.cpp"
+    probe.write_text("".join(f'#include "{h}"\n' for h in headers), encoding="utf8")
+    built = _run([compiler, "-std=c++20", "-fsyntax-only", "-I.", *_include_dirs(paths), str(probe)], root)
+    if built.returncode:
+        return _outcome("failed", "integration_conflict", built.stderr.decode(errors="replace"))
+    return _outcome("passed", "unknown", "verified header syntax")
+
+
 def link_artifact(files: dict[str, bytes], paths: list[str], symbols: list[str]) -> dict:
     """Link the prerequisite objects and look up the exact ABI names from libclang."""
-    if not symbols or not all(symbols):
+    if any(not s for s in symbols):
         return _outcome("inconclusive", "spec_ambiguity", "no complete set of required ABI symbols")
+    sources = [p for p in paths if p.endswith((".cc", ".cpp", ".cxx", ".c"))]
     with tempfile.TemporaryDirectory(prefix="adh-link-") as temp:
         root, library = Path(temp) / "source", Path(temp) / "library"
         _materialize(root, {p: files[p] for p in paths if p in files})
         try:
+            if not sources:
+                return _check_headers(root, paths)
             result = _cpp(root, paths, library, files.get("compile_commands.json"), link_only=True)
-            if result["result"] != "passed":
+            if result["result"] != "passed" or not symbols:
                 return result
             names = _run(["nm", "-g", "--defined-only", str(library)], root)
         except ValueError as exc:
@@ -139,7 +171,8 @@ def run_oracle(path: str, files: dict[str, bytes], paths: list[str]) -> dict:
             if path.endswith(".py"):
                 return _python(root, path, Path(temp) / "results.json")
             if path.endswith((".cc", ".cpp", ".cxx")):
-                return _cpp(root, paths, Path(temp) / ("oracle.exe" if os.name == "nt" else "oracle"), files.get("compile_commands.json"))
+                return _cpp(root, paths, Path(temp) / ("oracle.exe" if os.name == "nt" else "oracle"),
+                            files.get("compile_commands.json"), oracle_path=path)
             return _outcome("inconclusive", "environment_failure", "unsupported protected test language")
         except ValueError as exc:
             category = str(exc).partition(":")[0]

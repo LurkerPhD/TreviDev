@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 8
+spec_revision: 10
 layers:
 - Host
 - Analysis
@@ -584,7 +584,8 @@ interfaces:
   confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.hardening.annotate
-  signature: '(source: str, samples: dict) -> str'
+  signature: '(source: str, samples: dict, *, private_only: bool=False, skip_lines:
+    set[int] | None=None) -> str'
   language: null
 - design_id: engine.check_body_invariance
   status: pinned
@@ -615,8 +616,8 @@ interfaces:
   confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.type_sampling.validate_annotations
-  signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
-    None'
+  signature: '(files: dict[str, bytes], targets: list[str], command: list[str], baseline_files:
+    dict[str, bytes] | None=None) -> None'
   language: null
 - design_id: adapters.observe_cpp
   status: pinned
@@ -626,8 +627,8 @@ interfaces:
   confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.cpp.observe_cpp
-  signature: '(report: ObservationIR, files: dict[str, bytes], database: bytes | None=None)
-    -> None'
+  signature: '(report: ObservationIR, files: dict[str, bytes], database: bytes | None=None,
+    cache: FactCache | None=None) -> None'
   language: null
 - design_id: adapters.oracle_environment
   status: pinned
@@ -679,6 +680,17 @@ interfaces:
   module: rules
   qualified_name: adh.rules.python_policy.strict_typing_violations
   signature: '(path: str, source: Source) -> list[GuardrailFinding]'
+  language: null
+- design_id: adapters.new_type_errors
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: ADH Wave 2 B+A
+  module: adapters
+  qualified_name: adh.adapters.type_sampling.new_type_errors
+  signature: '(baseline_files: dict[str, bytes], candidate_files: dict[str, bytes],
+    targets: list[str]) -> dict[str, set[int]]'
   language: null
 data_types:
 - design_id: contracts.ContractGraph

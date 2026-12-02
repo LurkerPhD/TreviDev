@@ -74,14 +74,62 @@ def sample_types(files: dict[str, bytes], targets: list[str], command: list[str]
         return _merge(directory)
 
 
-def validate_annotations(files: dict[str, bytes], targets: list[str], command: list[str]) -> None:
+def _pyright_binary() -> str:
     binary = shutil.which("pyright") or shutil.which("pyright", path=str(Path(sys.executable).parent))
     if not binary:
         raise ValueError("install Pyright in the project environment to validate annotation edits")
+    return binary
+
+
+def _pyright_errors(binary: str, files: dict[str, bytes], targets: list[str]) -> list[tuple[str, int, str]]:
     with tempfile.TemporaryDirectory(prefix="adh-typecheck-") as temp:
         root = Path(temp) / "source"
         _materialize(root, files)
-        env = _environment(root)
-        _run([binary, "--outputjson", "--pythonpath", sys.executable, *targets], root, env)
-        if command:
-            _run(command, root, env)
+        proc = subprocess.run([binary, "--outputjson", "--pythonpath", sys.executable, *targets],
+                              cwd=root, env=_environment(root), capture_output=True, timeout=300)
+        try:
+            data = json.loads(proc.stdout or b"{}")
+        except ValueError as exc:
+            raise ValueError((proc.stdout + proc.stderr).decode(errors="replace")[-4000:]) from exc
+        resolved = root.resolve()
+        errors: list[tuple[str, int, str]] = []
+        for diag in data.get("generalDiagnostics", []):
+            if diag.get("severity") == "error":
+                path = Path(diag.get("file", "")).resolve()
+                rel = path.relative_to(resolved).as_posix() if path.is_relative_to(resolved) else str(path)
+                line = int(diag.get("range", {}).get("start", {}).get("line", 0)) + 1
+                errors.append((rel, line, diag.get("message", "")))
+        return errors
+
+
+def new_type_errors(baseline_files: dict[str, bytes], candidate_files: dict[str, bytes],
+                    targets: list[str]) -> dict[str, set[int]]:
+    from collections import Counter
+
+    binary = _pyright_binary()
+    after = _pyright_errors(binary, candidate_files, targets)
+    if not after:
+        return {}
+    before_counts = Counter((rel, msg) for rel, _, msg in _pyright_errors(binary, baseline_files, targets))
+    added: dict[str, set[int]] = {}
+    for rel, line, msg in after:
+        if before_counts[(rel, msg)] > 0:
+            before_counts[(rel, msg)] -= 1
+        else:
+            added.setdefault(rel, set()).add(line)
+    return added
+
+
+def validate_annotations(files: dict[str, bytes], targets: list[str], command: list[str],
+                         baseline_files: dict[str, bytes] | None = None) -> None:
+    binary = _pyright_binary()
+    if baseline_files is not None:
+        if added := new_type_errors(baseline_files, files, targets):
+            raise ValueError("new Pyright type errors: " + json.dumps({k: sorted(v) for k, v in added.items()}))
+    elif errors := _pyright_errors(binary, files, targets):
+        raise ValueError(json.dumps([{"file": f, "line": ln, "message": m} for f, ln, m in errors[:10]]))
+    if command:
+        with tempfile.TemporaryDirectory(prefix="adh-typecheck-") as temp:
+            root = Path(temp) / "source"
+            _materialize(root, files)
+            _run(command, root, _environment(root))

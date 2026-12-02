@@ -139,7 +139,7 @@ def _colon(source, lines, fn):
     raise ValueError("cannot locate function signature")
 
 
-def _annotation(types, bindings):
+def _annotation(types, bindings, allow_imports: bool = True):
     if not types or any(not all(p.isidentifier() for p in t.split(".")) for t in types):
         return ""
     result = []
@@ -149,6 +149,8 @@ def _annotation(types, bindings):
                             "list", "dict", "tuple", "set", "frozenset", "range", "slice", "type", "object"}:
                 return ""
             result.append(name)
+        elif not allow_imports:
+            return ""
         else:
             module, _, leaf = name.rpartition(".")
             alias = "_adh_" + name.replace(".", "_")
@@ -196,32 +198,72 @@ def _literal_return(fn):
     return [type(value.value).__name__] if isinstance(value, ast.Constant) else []
 
 
-def _edits(source, tree, lines, samples, bindings):
+def _sub_bodies(stmt: ast.stmt) -> list[ast.stmt]:
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return []
+    nested = [s for attr in ("body", "orelse", "finalbody") for s in (getattr(stmt, attr, None) or [])]
+    if isinstance(stmt, ast.Try):
+        nested.extend(s for h in stmt.handlers for s in h.body)
+    return nested
+
+
+def _is_none_return(stmt: ast.stmt) -> bool:
+    return isinstance(stmt, ast.Return) and (
+        stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None)
+    )
+
+
+def _has_bare_or_none_return(body: list[ast.stmt]) -> bool:
+    stack = list(body)
+    while stack:
+        stmt = stack.pop()
+        if _is_none_return(stmt):
+            return True
+        stack.extend(_sub_bodies(stmt))
+    return False
+
+
+def _may_return_none(fn) -> bool:
+    if _has_bare_or_none_return(fn.body):
+        return True
+    last = fn.body[-1] if fn.body else None
+    return not isinstance(last, (ast.Return, ast.Raise))
+
+
+def _edits(source, tree, lines, samples, bindings, private_only: bool = False, skip_lines: set[int] | None = None):
     edits = []
+    skipped = skip_lines or set()
     for fn in ast.walk(tree):
-        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            first = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
-            sample = {**samples.get(str(first), {})}
-            sample.setdefault("return", _literal_return(fn))
-            add_annotations(fn, sample, source, lines, bindings, edits)
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        first = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
+        if fn.lineno in skipped or first in skipped:
+            continue
+        if private_only and not fn.name.startswith("_"):
+            continue
+        sample = {**samples.get(str(first), {})}
+        sample.setdefault("return", _literal_return(fn))
+        if sample.get("return") and _may_return_none(fn) and "None" not in sample["return"]:
+            sample["return"] = [*sample["return"], "None"]
+        add_annotations(fn, sample, source, lines, bindings, edits, allow_imports=not private_only)
     return edits
 
 
-def add_annotations(fn, sample, source, lines, bindings, edits):
+def add_annotations(fn, sample, source, lines, bindings, edits, allow_imports: bool = True):
     for arg in [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]:
         if arg.annotation is None and arg.arg not in ("self", "cls"):
-            annotation = _annotation(sample.get(arg.arg), bindings)
+            annotation = _annotation(sample.get(arg.arg), bindings, allow_imports=allow_imports)
             if annotation:
                 edits.append((_position(lines, arg.end_lineno, arg.end_col_offset), ": " + annotation))
-    if fn.returns is None and (annotation := _annotation(sample.get("return"), bindings)):
+    if fn.returns is None and (annotation := _annotation(sample.get("return"), bindings, allow_imports=allow_imports)):
         edits.append((_colon(source, lines, fn), " -> " + annotation))
 
 
-def annotate(source: str, samples: dict) -> str:
+def annotate(source: str, samples: dict, *, private_only: bool = False, skip_lines: set[int] | None = None) -> str:
     tree = ast.parse(source)
     lines = source.splitlines(keepends=True)
     bindings = {}
-    edits = _edits(source, tree, lines, samples, bindings)
+    edits = _edits(source, tree, lines, samples, bindings, private_only=private_only, skip_lines=skip_lines)
     if not edits:
         return source
     if any(re.search(r"\b" + alias + r"\b", source) for alias in bindings):

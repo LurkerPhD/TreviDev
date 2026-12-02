@@ -14,7 +14,10 @@ CONTROLS = """
 <option value="promote">Promote one level</option><option value="demote">Demote into sibling</option>
 <option value="reparent">Move to container</option><option value="add_edge">Allow dependency</option>
 <option value="forbid_edge">Forbid dependency</option><option value="remove_edge">Remove edge</option>
-<option value="set_target_path">Set target path</option><option value="set_lock">Set mutation lock</option></select></label>
+<option value="set_target_path">Set target path</option><option value="set_lock">Set mutation lock</option>
+<option value="create_module">Create draft module</option><option value="rename">Rename design ID</option>
+<option value="remove_module">Remove module</option><option value="set_datatype">Edit data type</option>
+<option value="set_oracle">Set oracle</option><option value="set_exports">Set exports</option></select></label>
 <label data-actions="demote reparent add_edge forbid_edge remove_edge">Target module<select id="other-id"></select></label>
 <label data-actions="set_interface">Interface ID<input id="iid" list="ids"><datalist id="ids"></datalist></label>
 <label data-actions="set_interface">Qualified name<input id="qname"></label>
@@ -25,7 +28,13 @@ CONTROLS = """
 <option>consumes</option><option>forbidden_dependency</option></select></label>
 <label data-actions="set_lock">Lock<select id="lock-value"><option>unlocked</option><option>contract_pinned</option>
 <option>append_only</option><option>frozen</option></select></label>
-<button>Preview change</button><button id="pin-one" type="button">Pin selected module</button></form>
+<label data-actions="create_module rename">New ID<input id="new-id"></label>
+<label data-actions="set_datatype">Type ID<input id="dt-id"></label>
+<label data-actions="set_datatype">Type Name<input id="dt-name"></label>
+<label data-actions="set_oracle">Oracle ID<input id="oracle-id"></label>
+<label data-actions="set_oracle">Oracle Path<input id="oracle-path"></label>
+<label data-actions="set_exports">Exports (comma)<input id="exports-list"></label>
+<button>Preview change</button><button id="pin-one" type="button">Pin selected module</button><button id="pin-all" type="button">Pin all drafts</button></form>
 <div id="review-change" hidden><pre id="change-detail"></pre><button class="primary" id="approve-change">Approve this version</button>
 <button id="cancel-change">Cancel</button></div><p id="feedback" role="status"></p></section>
 """
@@ -59,7 +68,13 @@ function fields(op){
  set_interface:{design_id:get('iid'),module:m,qualified_name:get('qname'),signature:get('signature')},
  add_edge:{source:m,target:other},forbid_edge:{source:m,target:other,rationale:get('rationale')},
  remove_edge:{source:m,target:other,kind:get('kind')},set_target_path:{design_id:m,path:get('target-path')||null},
- set_lock:{design_id:m,lock:get('lock-value')},pin:{design_id:m,actor:'local reviewer'}};
+ set_lock:{design_id:m,lock:get('lock-value')},pin:{design_id:m,actor:'local reviewer'},
+ pin_all:{actor:'local reviewer'},create_module:{design_id:get('new-id'),name:get('new-id')},
+ rename:{design_id:m,new_id:get('new-id')},remove_module:{design_id:m},
+ set_datatype:{design_id:get('dt-id'),module:m,name:get('dt-name')},
+ set_oracle:{design_id:get('oracle-id'),path:get('oracle-path'),targets:[m]},
+ set_exports:{design_id:m,exports:get('exports-list').split(',').map(s=>s.trim()).filter(Boolean)}};
+ if(op==='pin_all')return {op:'pin',actor:'local reviewer'};
  return {op,...params[op]};
 }
 async function preview(op){
@@ -84,6 +99,7 @@ async function attach(){
  el('graph-form').oninput=()=>{busy=true;pending=null;el('review-change').hidden=true};
  el('graph-form').onsubmit=guard(async e=>{e.preventDefault();await preview(fields(el('action').value))});
  el('pin-one').onclick=guard(async()=>{await preview(fields('pin'));await apply()});
+ el('pin-all').onclick=guard(async()=>{await preview(fields('pin_all'));await apply()});
  el('approve-change').onclick=guard(apply);
  el('cancel-change').onclick=()=>{pending=null;busy=false;el('review-change').hidden=true};
  const canvas=el('scene');canvas.prepend(el('lift'));

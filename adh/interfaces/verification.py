@@ -240,13 +240,27 @@ def _link_inputs(graph, module, modules):
     return sorted({p for k in ids for p in modules[k].members})
 
 
+def _header_inline_symbol(files: dict[str, bytes], ir_symbols: list, qname: str, sig: str) -> bool:
+    for sym in ir_symbols:
+        if sym.symbol_identity == qname and sym.signature == sig and sym.file.endswith((".h", ".hpp", ".hh", ".hxx")):
+            lines = files.get(sym.file, b"").decode("utf8", errors="replace").splitlines()
+            snippet = " ".join(lines[max(0, sym.line - 2):sym.line + 1])
+            if any(kw in snippet for kw in ("inline ", "constexpr ", "template")):
+                return True
+    return False
+
+
 def _link_prerequisites(graph, files, ir, scope):
     modules = {m.design_id: m for m in graph.modules}
     cpp = [modules[k] for k in scope if k in modules and modules[k].language == "cpp" and modules[k].members]
     result = {}
     for module in cpp:
         paths = _link_inputs(graph, module, modules)
-        symbols = [ir.native_symbols.get(i.qualified_name, {}).get(i.signature, "") for i in graph.interfaces
-                   if i.module == module.design_id and effective_status(graph, i) == "pinned"]
+        symbols = [
+            ir.native_symbols.get(i.qualified_name, {}).get(i.signature, "")
+            for i in graph.interfaces
+            if i.module == module.design_id and effective_status(graph, i) == "pinned"
+            and not _header_inline_symbol(files, ir.symbols, i.qualified_name, i.signature)
+        ]
         result[module.design_id] = link_artifact(files, paths, symbols)
     return result

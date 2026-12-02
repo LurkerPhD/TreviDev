@@ -21,16 +21,49 @@ def _delta(ir: ObservationIR, base: ObservationIR | None, arcs: dict, before: di
     }
 
 
-def _node(key: str, module: Module | None, layout: dict) -> dict:
+def _node_contracts(graph: ContractGraph, mappings: list[dict], oracles: list[dict]) -> dict[str, dict]:
+    verdicts = {m["design_id"]: m["verdict"] for m in mappings}
+    by_mod: dict[str, dict] = {}
+    for iface in graph.interfaces:
+        slot = by_mod.setdefault(iface.module, {"interfaces": [], "data_types": [], "oracles": []})
+        slot["interfaces"].append({
+            "design_id": iface.design_id, "qualified_name": iface.qualified_name,
+            "signature": iface.signature, "status": effective_status(graph, iface),
+            "verdict": verdicts.get(iface.design_id, "UNKNOWN"),
+        })
+    for dt in graph.data_types:
+        slot = by_mod.setdefault(dt.module, {"interfaces": [], "data_types": [], "oracles": []})
+        slot["data_types"].append({
+            "design_id": dt.design_id, "name": dt.name, "qualified_name": dt.qualified_name,
+            "kind": dt.kind, "fields": dt.fields, "status": effective_status(graph, dt),
+            "verdict": verdicts.get(dt.design_id, "UNKNOWN"),
+        })
+    for o in oracles:
+        for target in o.get("targets", []):
+            slot = by_mod.setdefault(target, {"interfaces": [], "data_types": [], "oracles": []})
+            slot["oracles"].append(o)
+    return by_mod
+
+
+def _node(key: str, module: Module | None, layout: dict, graph: ContractGraph | None = None,
+          extras: dict | None = None) -> dict:
+    info = extras or {"interfaces": [], "data_types": [], "oracles": []}
+    if module is None:
+        lang = "cpp" if key.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp")) else "python"
+        return {
+            "design_id": key, "name": key, "module_role": "domain", "lane": "Observed files",
+            "parent": None, "members": [key], "contract_origin": None, "status": "observed",
+            "language": lang, "effect_purity": "effectful", "onboarding_tier": "observed_legacy",
+            "target_path": None, "exports": [], "mutation_lock": "unlocked",
+            "slot": layout.get(key), **info,
+        }
     return {
-        "design_id": key, "name": module.name or key if module else key,
-        "module_role": module.module_role if module else "domain",
-        "lane": module.lane if module else "Observed files",
-        "parent": module.parent if module else None,
-        "members": module.members if module else [key],
-        "contract_origin": module.contract_origin if module else None,
-        "mutation_lock": module.mutation_lock if module else "unlocked",
-        "slot": layout.get(key),
+        "design_id": key, "name": module.name or key, "module_role": module.module_role, "lane": module.lane,
+        "parent": module.parent, "members": module.members, "contract_origin": module.contract_origin,
+        "status": effective_status(graph, module) if graph else module.status,
+        "language": module.language, "effect_purity": module.effect_purity,
+        "onboarding_tier": module.onboarding_tier, "target_path": module.target_path,
+        "exports": module.exports, "mutation_lock": module.mutation_lock, "slot": layout.get(key), **info,
     }
 
 
@@ -58,12 +91,14 @@ def _affected(graph: ContractGraph, delta: dict, mappings: list[dict], markers: 
     return sorted(focus)
 
 
-def _nodes(graph: ContractGraph, ir: ObservationIR, arcs: dict, layout: dict) -> tuple[list, set, list]:
+def _nodes(graph: ContractGraph, ir: ObservationIR, arcs: dict, layout: dict,
+           contracts_map: dict[str, dict] | None = None) -> tuple[list, set, list]:
     modules = {m.design_id: m for m in graph.modules}
     assigned = {p.partition("::")[0] for module in graph.modules for p in module.members}
     unowned = sorted(set(ir.files) - assigned)
     ids = set(modules) | set(unowned) | {end for pair in arcs for end in pair}
-    return [_node(key, modules.get(key), layout) for key in sorted(ids)], ids, unowned
+    extras = contracts_map or {}
+    return [_node(key, modules.get(key), layout, graph, extras.get(key)) for key in sorted(ids)], ids, unowned
 
 
 def _channels(graph: ContractGraph, arcs: dict, markers: dict) -> list[dict]:
@@ -185,7 +220,8 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     before, old_issues = rolled_edges(graph, base_ir) if base_ir else ({}, {})
     findings, markers = assess_edges(graph, issues, old_issues)
     mappings, mapping_findings = reconcile(graph, ir)
-    nodes, ids, unowned = _nodes(graph, ir, arcs, layout or {})
+    oracles = _oracles(graph, ir, base_ir)
+    nodes, ids, unowned = _nodes(graph, ir, arcs, layout or {}, _node_contracts(graph, mappings, oracles))
     delta = _delta(ir, base_ir, arcs, before)
     progress = _progress(mappings, markers, unowned)
     return {
@@ -194,7 +230,7 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
         "nodes": nodes, "edges": _channels(graph, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
-        "oracles": _oracles(graph, ir, base_ir), "slices": _work_slices(graph, mappings),
+        "oracles": oracles, "slices": _work_slices(graph, mappings),
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
         "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
         "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"][:MAX_BLIND_SPOT_SAMPLES],

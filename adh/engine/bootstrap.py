@@ -16,8 +16,11 @@ def _is_ignored(path: str) -> bool:
             or leaf.startswith("test_") or leaf.endswith("_test.py"))
 
 
+_CPP_EXTS = (".cpp", ".cc", ".cxx", ".c", ".hpp", ".hh", ".hxx", ".h")
+
+
 def _scoped_files(ir: ObservationIR, scope_paths: list[str] | None) -> list[str]:
-    files = [p for p in sorted(ir.files) if p.endswith(".py") and not _is_ignored(p)]
+    files = [p for p in sorted(ir.files) if (p.endswith(".py") or p.endswith(_CPP_EXTS)) and not _is_ignored(p)]
     if scope_paths:
         files = [p for p in files if any(fnmatchcase(p, pat) for pat in scope_paths)]
     return files
@@ -25,9 +28,11 @@ def _scoped_files(ir: ObservationIR, scope_paths: list[str] | None) -> list[str]
 
 def _leaf(design_id: str, name: str, members: list[str], target_path: str,
           parent: str | None = None) -> Module:
+    cpp_count = sum(1 for p in members if p.endswith(_CPP_EXTS))
+    lang = "cpp" if members and cpp_count * 2 >= len(members) else "python"
     return Module(
         design_id=design_id, name=name, parent=parent, members=sorted(members),
-        target_path=target_path, language="python", module_role="domain",
+        target_path=target_path, language=lang, module_role="domain",
         effect_purity="effectful", onboarding_tier="observed_legacy",
         mutation_lock="unlocked", status="observed",
     )
