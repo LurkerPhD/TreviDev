@@ -37,6 +37,8 @@ class SymbolIndex:
         index = cls()
         for symbol in ir.symbols:
             index.names[symbol.symbol_identity].append(symbol)
+            if symbol.compiler_identity:
+                index.names[symbol.compiler_identity].append(symbol)
             index.local[symbol.file, symbol.symbol_identity.rsplit(".", 1)[-1]].append(symbol)
             if symbol.design_id:
                 index.anchors[symbol.design_id].append(symbol)
@@ -84,7 +86,12 @@ def _shape(item: DataType | PublicInterface, symbol: ObservedSymbol, graph: Cont
 
 def _lookup(item: DataType | PublicInterface, module: Module, graph: ContractGraph, index: SymbolIndex) -> list:
     if item.qualified_name:
-        return index.names.get(item.qualified_name, [])
+        matches = index.names.get(item.qualified_name, [])
+        if (module.language == "cpp" and isinstance(item, PublicInterface) and len(matches) > 1):
+            exact = [s for s in matches if s.signature == item.signature]
+            if len(exact) == 1:
+                return exact
+        return matches
     return [s for file in _files(module) for s in index.local.get((file, item.name), [])
             if owner(graph, file, s.symbol_identity) == module]
 

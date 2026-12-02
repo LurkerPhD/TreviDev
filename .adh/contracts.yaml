@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 6
+spec_revision: 7
 layers:
 - Host
 - Analysis
@@ -48,6 +48,7 @@ modules:
   - adh/engine/topology.py
   - adh/engine/folders.py
   - adh/engine/hardening.py
+  - adh/engine/evidence.py
   exports: []
   target_path: adh/engine
   language: python
@@ -95,6 +96,9 @@ modules:
   - adh/adapters/python_index.py
   - adh/adapters/type_sampling.py
   - adh/adapters/sampling_worker.py
+  - adh/adapters/cpp.py
+  - adh/adapters/cpp_build.py
+  - adh/adapters/oracles.py
   exports: []
   target_path: adh/adapters
   language: python
@@ -145,6 +149,7 @@ modules:
   - adh/interfaces/mcp.py
   - adh/interfaces/workbench.py
   - adh/interfaces/workbench_page.py
+  - adh/interfaces/verification.py
   exports: []
   target_path: adh/interfaces
   language: python
@@ -601,6 +606,58 @@ interfaces:
   signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
     None'
   language: null
+- design_id: adapters.observe_cpp
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: adapters
+  qualified_name: adh.adapters.cpp.observe_cpp
+  signature: '(report: ObservationIR, files: dict[str, bytes], database: bytes | None=None)
+    -> None'
+  language: null
+- design_id: adapters.oracle_environment
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: adapters
+  qualified_name: adh.adapters.oracles.oracle_environment
+  signature: '(path: str) -> dict'
+  language: null
+- design_id: adapters.link_artifact
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: adapters
+  qualified_name: adh.adapters.oracles.link_artifact
+  signature: '(files: dict[str, bytes], paths: list[str], symbols: list[str]) -> dict'
+  language: null
+- design_id: adapters.run_oracle
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: adapters
+  qualified_name: adh.adapters.oracles.run_oracle
+  signature: '(path: str, files: dict[str, bytes], paths: list[str]) -> dict'
+  language: null
+- design_id: engine.oracle_inputs
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: engine
+  qualified_name: adh.engine.evidence.oracle_inputs
+  signature: '(graph: ContractGraph, oracle: OracleContract, files: dict[str, bytes],
+    edges: list[ObservedEdge], environment: dict) -> tuple[str, list[str]]'
+  language: null
 data_types:
 - design_id: contracts.ContractGraph
   status: draft
@@ -717,6 +774,8 @@ data_types:
     errors: dict[str, str]
     exports: dict[str, list[str]]
     explicit_exports: list[str]
+    policy_facts: list[dict]
+    native_symbols: dict[str, dict[str, str]]
   language: null
 - design_id: contracts.ObservedEdge
   status: draft
@@ -750,6 +809,7 @@ data_types:
     signature: str | None
     design_id: str | None
     fields: dict[str, str]
+    compiler_identity: str | None
   language: null
 - design_id: contracts.GuardrailConfig
   status: draft
