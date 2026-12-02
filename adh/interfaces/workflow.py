@@ -14,7 +14,7 @@ from adh.adapters.cpp import observe_cpp
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
-from adh.engine.bootstrap import bootstrap_graph
+from adh.engine.bootstrap import build_observation_report, matching_scope_paths
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
 from adh.interfaces.verification import evidence
@@ -22,13 +22,41 @@ from adh.rules import evaluate
 from adh.storage import config
 from adh.storage.state import Store
 
+_CPP_HEADERS = (".h", ".hpp", ".hh", ".hxx")
+_CPP_EXTENSIONS = (".cpp", ".cc", ".cxx", ".c", *_CPP_HEADERS)
+
+
+def _policy_blob(raw: bytes | None) -> bytes:
+    return (raw or b"").replace(b"\r\n", b"\n")
+
 
 def policy_digest(contract_bytes: bytes | None, rules_bytes: bytes | None) -> str:
-    h = hashlib.sha256()
-    h.update(contract_bytes or b"")
-    h.update(b"\0")
-    h.update(rules_bytes or b"")
-    return h.hexdigest()
+    return hashlib.sha256(_policy_blob(contract_bytes) + b"\0" + _policy_blob(rules_bytes)).hexdigest()
+
+
+def policy_approved(store, ref, contract, rules):
+    approved = store.policy_digest(ref) if store is not None else None
+    if approved is None:
+        return False
+    if approved == policy_digest(contract, rules):
+        return True
+    # Older receipts hashed raw bytes. Accept that exact content in either Git checkout EOL format.
+    def versions(raw):
+        lf = _policy_blob(raw)
+        return {raw or b"", lf, lf.replace(b"\n", b"\r\n")}
+    return any(approved == hashlib.sha256(c + b"\0" + r).hexdigest()
+               for c in versions(contract) for r in versions(rules))
+
+
+def trusted_policy(repo, ref, store, contract, rules):
+    fingerprint = policy_digest(contract, rules)
+    if policy_approved(store, ref, contract, rules):
+        return fingerprint
+    baseline = git.blobs(repo, git.tree(repo))
+    if config.CONTRACT in baseline or config.RULES in baseline:
+        if policy_digest(baseline.get(config.CONTRACT), baseline.get(config.RULES)) != fingerprint:
+            raise ValueError("local policy differs from the approved policy; review it first")
+    return fingerprint
 
 
 def database(repo: Path) -> Store:
@@ -44,7 +72,7 @@ def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: G
     if "pyproject.toml" in files:
         scoped["pyproject.toml"] = files["pyproject.toml"]
     result = adapter(oid, scoped, store)
-    cpp = {p: data for p, data in files.items() if p.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".c"))
+    cpp = {p: data for p, data in files.items() if p.endswith(_CPP_EXTENSIONS)
            and any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
     if cpp and adapter is observe:
         observe_cpp(result, cpp, files.get("compile_commands.json"))
@@ -86,8 +114,7 @@ def _policy_tamper(store: Store | None, ref: str, baseline: SnapshotInput, candi
     base_c, base_r = baseline.files.get(config.CONTRACT), baseline.files.get(config.RULES)
     if cand_c == base_c and cand_r == base_r:
         return []
-    approved = store.policy_digest(ref)
-    if approved is not None and approved == policy_digest(cand_c, cand_r):
+    if policy_approved(store, ref, cand_c, cand_r):
         return []
     findings: list[dict] = []
     if cand_r != base_r:
@@ -129,8 +156,7 @@ def _baseline_diagnostics(store: Store | None, ref: str, candidate: SnapshotInpu
     if candidate.rules != baseline.rules:
         current = observation(store, candidate.oid, candidate.files, baseline.rules, adapter)
         earlier = observation(store, baseline.oid, baseline.files, baseline.rules, adapter)
-    approved = (store is not None and store.policy_digest(ref) == policy_digest(
-        candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    approved = policy_approved(store, ref, candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES))
     results = [
         f.model_dump() for f in evaluate(baseline.graph, baseline.rules, baseline.files,
                                          candidate.files, earlier, current)
@@ -164,8 +190,7 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
     diagnostics = list(report["findings"])
-    approved_contract = (candidate.graph != baseline.graph and store is not None
-                         and store.policy_digest(ref) == policy_digest(
+    approved_contract = (candidate.graph != baseline.graph and policy_approved(store, ref,
                              candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
     for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
         if not (approved_contract and finding.rule_id == "mutation_lock.contract_pinned"):
@@ -229,27 +254,48 @@ def inspect_readonly(repo: Path, base: str | None = None, contract_path: Path | 
     return _assessment(repo, None, ref, oid, baseline, cached=False, override_graph=override)
 
 
+def _observation_outputs(repo, out_contract, out_html):
+    paths = [p.resolve() for p in (out_contract, out_html) if p is not None]
+    if len(paths) != len(set(paths)):
+        raise ValueError("--out and --out-contract must name different files")
+    metadata = git.git(repo, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+    protected_dirs = [Path(p).resolve() for p in metadata.decode(errors="surrogateescape").splitlines()]
+    protected_dirs.append(repo / ".git")
+    for path in paths:
+        if path == (repo / config.CONTRACT).resolve():
+            raise ValueError("choose an external --out-contract, then use adh adopt to preview and approve it")
+        if path.is_relative_to(repo / ".adh/out"):
+            continue
+        if any(path.is_relative_to(p) for p in protected_dirs) or path.is_relative_to(repo / ".adh"):
+            raise ValueError(f"repository metadata cannot be an observation output: {path}")
+        if path.is_relative_to(repo) and path.exists():
+            raise ValueError(f"choose an external output or .adh/out to preserve existing repository file: {path}")
+
+
 def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
                      out_contract: Path | None = None, out_html: Path | None = None) -> dict:
+    repo = repo.resolve()
+    _observation_outputs(repo, out_contract, out_html)
     ref = git.branch(repo)
     head_tree = git.tree(repo)
     oid = git.capture_from_tree(repo, head_tree, staged=False)
     files = git.blobs(repo, oid)
     rules = config.rules_from(files.get(config.RULES))
-    ir = observation(None, oid, files, rules, observe)
-    graph = bootstrap_graph(ir, ref, scope_paths or None)
-    if out_contract is not None:
-        config.atomic_write(out_contract, config.dump(graph))
-    elif (repo / ".adh").is_dir():
-        config.atomic_write(repo / config.CONTRACT, config.dump(graph))
-        sync_policy_digest(repo)
-    report = analyze(graph, ir)
-    report.update(snapshot_identity=oid, base_snapshot=head_tree, baseline_ref=ref,
+    python_files = {p: data for p, data in files.items() if p.endswith(".py") or p == "pyproject.toml"}
+    ir = observe(oid, python_files)
+    native_paths = matching_scope_paths((p for p in files if p.endswith(_CPP_EXTENSIONS)), scope_paths or rules.scan_paths)
+    if native_paths:
+        native = {p: data for p, data in files.items() if p in native_paths or p.endswith(_CPP_HEADERS)}
+        observe_cpp(ir, native, files.get("compile_commands.json"))
+    graph, report = build_observation_report(ir, ref, files, scope_paths, repo, default_paths=rules.scan_paths)
+    report.update(repository=str(repo), branch=ref, snapshot_identity=oid, base_snapshot=head_tree, baseline_ref=ref,
+                  design_source="observation",
                   spec_revision=graph.spec_revision, graph_delta={}, ok=True)
     if out_contract is not None:
-        report["contract_file"] = str(out_contract)
+        config.atomic_write(out_contract, config.dump(graph))
+        report["contract_file"] = str(out_contract.resolve())
     if out_html is not None:
-        export_html(repo, report, "architecture.html", out=out_html)
+        export_html(repo, report, "architecture.html", out=out_html.resolve())
     return report
 
 
@@ -321,5 +367,6 @@ def path_lock(repo: Path, pattern: str, lock: str) -> dict:
 
 def export_html(repo: Path, report: dict, name: str, out: Path | None = None) -> None:
     path = out if out is not None else repo / ".adh/out" / name
+    _observation_outputs(repo, None, path)
     config.atomic_write(path, render_html(report))
     report["html"] = str(path)

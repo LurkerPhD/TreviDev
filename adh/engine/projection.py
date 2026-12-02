@@ -33,6 +33,8 @@ details{margin:14px 0}pre{font:12px/1.5 ui-monospace,monospace}#capsules button{
 <header><div><h1>Architecture X-Ray</h1><small id="snapshot"></small></div>
 <button id="toggle">Expand all modules</button></header>
 <main><section id="metrics" aria-label="Snapshot measurements"></section>
+<details id="scope" hidden><summary id="scope-summary"></summary><small id="scope-files"></small>
+<div id="boundary"></div></details>
 <section id="debt" aria-live="polite"></section>
 <div class="workspace"><section id="scene" aria-label="Architecture projection"><div id="drawing">
 <canvas id="lines"></canvas><div id="lanes"></div><div id="capsules"></div><div id="dock"></div></div>
@@ -71,7 +73,26 @@ const lanes=[...new Set(report.nodes.filter(n=>!infra(id(n))).map(n=>n.lane))].s
 for(const lane of lanes){const used=new Set(), list=report.nodes.filter(n=>n.lane===lane&&!infra(id(n)));
  for(const n of list){if(Number.isSafeInteger(n.slot)&&n.slot>=0&&!used.has(n.slot)){slots.set(id(n),n.slot);used.add(n.slot);}}
  let next=0;for(const n of list){if(!slots.has(id(n))){while(used.has(next))next++;slots.set(id(n),next);used.add(next);}}}
-get('snapshot').textContent='Snapshot '+report.snapshot_identity;
+get('snapshot').textContent=(report.design_source==='observation'?
+ 'Observed grouping · '+report.repository+' · '+report.branch+' · ':'')+'Snapshot '+report.snapshot_identity;
+if(report.scope){
+ const scope=report.scope, section=get('scope');
+ section.hidden=false;
+ get('scope-summary').textContent=scope.patterns.join(', ')+' · '+scope.included_count+' selected files · '+
+  scope.boundary_files.length+' dependencies outside scope';
+ get('scope-files').textContent=scope.files.length?scope.files.join(', '):scope.message;
+ section.addEventListener('toggle',()=>{
+  if(!section.open||get('boundary').childElementCount)return;
+  for(const path of scope.boundary_files){
+   const details=node('details'), evidence=report.boundary_dependencies[path];
+   details.append(node('summary',path+' ('+evidence.length+')'));
+   details.addEventListener('toggle',()=>{
+    if(details.open&&details.childElementCount===1)details.append(node('pre',JSON.stringify(evidence,null,2)));
+   });
+   get('boundary').append(details);
+  }
+ });
+}
 const p=report.progress;get('metrics').append(node('strong',p.matched+' / '+p.total+' matched contracts'),
  node('span',p.forbidden_edges+' conflicting edges'),node('span',p.unowned_files+' unowned files'),
  node('span',(report.modalities.unknown||0)+' unresolved observations'));

@@ -153,7 +153,7 @@ def _milestone(module, protected):
 def _slice_details(graph, modules, group, needs, protected):
     scope = {p for key in group if modules[key].mutation_lock != "frozen" for p in modules[key].members}
     visible = set(group) | needs.keys()
-    context = [item.model_dump() for item in [*graph.interfaces, *graph.data_types]
+    context = [{**item.model_dump(), "effective_status": "pinned"} for item in [*graph.interfaces, *graph.data_types]
                if item.module in visible and effective_status(graph, item) == "pinned"]
     return {"contract_context": context,
             "write_scope": sorted(p for p in scope - protected if not p.startswith("tests/protected/"))}

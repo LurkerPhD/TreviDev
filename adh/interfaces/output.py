@@ -21,6 +21,14 @@ def emit(result: dict, as_json: bool) -> None:
         typer.echo(json.dumps(result, ensure_ascii=True, indent=None if as_json else 2))
         return
     typer.echo(f"Snapshot {result['snapshot_identity']}   {'PASS' if result['ok'] else 'BLOCK'}")
+    if scope := result.get("scope"):
+        typer.echo(f"Observation of {result['repository']} ({result['branch']})")
+        typer.echo(f"Scope {scope['patterns']}  {scope['included_count']} files, "
+                   f"{len(scope['boundary_files'])} referenced files outside scope")
+        if scope.get("message"):
+            typer.echo(scope["message"])
+    if result.get("contract_file"):
+        typer.echo(result["contract_file"])
     typer.echo(json.dumps(result["progress"], ensure_ascii=True))
     for key in ("cycles", "base_candidates", "god_nodes", "delta", "burn_down"):
         if result.get(key):

@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from adh.contracts.models import ContractGraph, PublicInterface
+from adh.contracts.ownership import effective_status
 from adh.engine import mutation_ops as ops
 
 node = ops.node
@@ -22,8 +23,9 @@ _OPERATIONS = {
 }
 
 
-def _boundary(graph: ContractGraph, pinned: set[str]) -> tuple:
+def _boundary(graph: ContractGraph) -> tuple:
     items = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
+    pinned = {i.design_id for i in items if effective_status(graph, i) == "pinned"}
     items_in_scope = [i for i in items if i.design_id in pinned or
                       (isinstance(i, PublicInterface) and i.module in pinned)]
     return items_in_scope, [r for r in graph.relations if r.source in pinned], graph.layers
@@ -46,8 +48,6 @@ def _apply_one(draft: ContractGraph, operation: dict, approved: bool) -> bool:
     action = args.pop("op", None)
     if action not in _OPERATIONS:
         raise ValueError(f"unknown graph operation: {action}")
-    pinned = {i.design_id for i in [*draft.modules, *draft.interfaces, *draft.data_types, *draft.oracles]
-              if i.status == "pinned" or i.contract_origin == "human_pinned"}
     before = draft.model_copy(deep=True)
     if action == "add_edge" and args.get("kind", "depends_on") != "forbidden_dependency":
         _check_layer_order(draft, args, approved)
@@ -55,7 +55,7 @@ def _apply_one(draft: ContractGraph, operation: dict, approved: bool) -> bool:
         _OPERATIONS[action](draft, **args)
     except TypeError as error:
         raise ValueError(str(error)) from error
-    changed = _boundary(before, pinned) != _boundary(draft, pinned)
+    changed = _boundary(before) != _boundary(draft)
     if changed and not approved and action != "pin":
         raise ValueError("change touches a pinned boundary; review delta and explicitly approve")
     return changed or (action == "pin" and draft != before)

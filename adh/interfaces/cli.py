@@ -18,6 +18,7 @@ from adh.storage import config
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 app.add_typer(graph.app, name="graph")
 app.command("pin")(graph.pin)
+app.command("adopt")(graph.adopt)
 
 
 @app.command()
@@ -43,6 +44,14 @@ def init(install_hooks: bool = False, json: bool = False) -> None:
           "progress": result["progress"], "ok": result["ok"], "findings": result["findings"]}, json)
 
 
+def _readonly_html(project, filename, contract, html, out):
+    if html and out is None:
+        out = config.observation_html(project).with_name("xray.html" if filename == "architecture.html" else filename)
+    if contract is not None and out is not None and out.resolve() == contract.resolve():
+        raise ValueError("--out must be a different file from the mounted --contract")
+    return out
+
+
 def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
              gate: bool = False, staged: bool = False,
              target_repo: Path | None = None, out: Path | None = None,
@@ -51,6 +60,7 @@ def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
     if gate:
         result = inspect_snapshot(project, base, staged)
     elif contract is not None or not (project / ".adh").is_dir():
+        out = _readonly_html(project, filename, contract, html, out)
         result = inspect_readonly(project, base, contract)
     else:
         result = cached_projection(project, base)
@@ -87,7 +97,7 @@ def observe(target_repo: Path | None = typer.Option(None, "--repo"),
             out: Path | None = typer.Option(None, "--out"),
             html: bool = False, json: bool = False) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
-    html_out = out if out is not None else (project / ".adh/out/architecture.html" if html else None)
+    html_out = out if out is not None else (config.observation_html(project) if html else None)
     emit(observe_baseline(project, scope, out_contract, html_out), json)
 
 
@@ -187,20 +197,20 @@ def hook(event: str, json: bool = False) -> None:
         payload = jsonlib.load(sys.stdin)
         if not isinstance(payload, dict):
             raise ValueError("hook input must be a JSON object")
-        failures = hooks.handle(repo(), event, payload)
+        findings = hooks.handle(repo(), event, payload)
     except (ValueError, OSError, KeyError, TypeError, StorageError, yaml.YAMLError) as error:
         if json:
             emit({"ok": False, "error": str(error)}, True)
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
-    if failures:
-        if json:
-            emit({"ok": False, "findings": failures}, True)
-        typer.echo(jsonlib.dumps(failures, ensure_ascii=True), err=True)
-        raise typer.Exit(2)
+    blocked = any(item["severity"] == "hard_block" for item in findings)
+    if findings:
+        typer.echo(jsonlib.dumps(findings, ensure_ascii=True), err=True)
     if json:
-        emit({"ok": True}, True)
+        emit({"ok": not blocked, "findings": findings}, True)
+    if blocked:
+        raise typer.Exit(2)
 
 
 def main() -> None:
-    app()
+    app(windows_expand_args=False)

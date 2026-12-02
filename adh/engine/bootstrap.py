@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from fnmatch import fnmatchcase
+from pathlib import Path
 
-from adh.contracts.models import ContractGraph, Module, ObservationIR, Relation
+from adh.contracts.models import ContractGraph, Module, ObservationIR, Relation, relative_path
+from adh.engine.analysis import analyze
 from adh.engine.dependencies import lca_siblings
 from adh.engine.topology import topology
 
@@ -16,11 +19,25 @@ def _is_ignored(path: str) -> bool:
             or leaf.startswith("test_") or leaf.endswith("_test.py"))
 
 
+def _scope_pattern(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        value = value[1:-1]
+    pattern = value.replace("\\", "/").removeprefix("./")
+    if value in {".", "./", ".\\"}:
+        return "*"
+    return relative_path(pattern).rstrip("/")
+
+
+def matching_scope_paths(paths: Iterable[str], patterns: list[str]) -> set[str]:
+    # A literal directory selects descendants. As in the original bootstrap,
+    # fnmatch's '*' spans directory separators, independent of the host OS.
+    normalized = [_scope_pattern(pat) for pat in patterns]
+    return {p for p in paths if any(fnmatchcase(p, pat) or p.startswith(pat + "/") for pat in normalized)}
+
+
 def _scoped_files(ir: ObservationIR, scope_paths: list[str] | None) -> list[str]:
-    files = [p for p in sorted(ir.files) if p.endswith(".py") and not _is_ignored(p)]
-    if scope_paths:
-        files = [p for p in files if any(fnmatchcase(p, pat) for pat in scope_paths)]
-    return files
+    selected = matching_scope_paths(ir.files, scope_paths or ["*"])
+    return sorted(p for p in selected if p.endswith(".py") and not _is_ignored(p))
 
 
 def _leaf(design_id: str, name: str, members: list[str], target_path: str,
@@ -166,3 +183,46 @@ def bootstrap_graph(ir: ObservationIR, baseline_ref: str = "main",
         "modules": [m.model_dump(mode="json") for m in modules],
         "relations": [r.model_dump(mode="json", by_alias=True) for r in relations],
     })
+
+
+def _scope_observations(ir: ObservationIR, selected: set[str]) -> tuple[ObservationIR, dict]:
+    """Keep boundary locations available separately from the selected graph's measurements."""
+    internal = []
+    boundary = defaultdict(list)
+    for edge in ir.edges:
+        if edge.file not in selected:
+            continue
+        if edge.target_file is not None and edge.target_file not in selected:
+            boundary[edge.target_file].append(edge.model_dump(mode="json"))
+        else:
+            internal.append(edge)
+    scoped = ObservationIR(
+        snapshot_identity=ir.snapshot_identity, files=sorted(selected),
+        file_hashes={p: ir.file_hashes[p] for p in selected if p in ir.file_hashes},
+        symbols=[s for s in ir.symbols if s.file in selected], edges=internal,
+        errors={p: ir.errors[p] for p in selected if p in ir.errors},
+        exports={p: ir.exports[p] for p in selected if p in ir.exports},
+        explicit_exports=[p for p in ir.explicit_exports if p in selected],
+    )
+    return scoped, dict(sorted(boundary.items()))
+
+
+def build_observation_report(ir: ObservationIR, ref: str, files: Iterable[str],
+                             scope_paths: list[str] | None, repository: Path,
+                             default_paths: list[str] | None = None) -> tuple[ContractGraph, dict]:
+    requested = [_scope_pattern(s) for s in scope_paths or []]
+    patterns = requested or [_scope_pattern(s) for s in (["*"] if default_paths is None else default_paths)]
+    matched = matching_scope_paths(files, patterns)
+    if requested and not matched:
+        raise ValueError(f"No snapshot paths matched {requested!r} in {repository}. "
+                         "Use a path or quoted glob relative to the repository root (e.g. --scope 'src/*').")
+    scoped, boundary = _scope_observations(ir, set(ir.files).intersection(matched))
+    graph = bootstrap_graph(scoped, ref)
+    report = analyze(graph, scoped)
+    report["scope"] = {
+        "requested": requested, "patterns": patterns, "matched_count": len(matched),
+        "files": scoped.files, "included_count": len(scoped.files), "boundary_files": list(boundary),
+        "message": "Scan completed." if scoped.files else "No analyzable files in the selected scope.",
+    }
+    report["boundary_dependencies"] = boundary
+    return graph, report

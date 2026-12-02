@@ -13,7 +13,7 @@ from adh.contracts.models import ObservationIR, ObservedEdge, Provenance, relati
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.mutations import apply_delta, diff
-from adh.interfaces.workflow import cached_projection, database, policy_digest
+from adh.interfaces.workflow import cached_projection, database, policy_digest, trusted_policy
 from adh.rules.boundaries import preflight
 from adh.storage import config
 from adh.storage.state import StorageError
@@ -66,7 +66,8 @@ def _identity(ref, fingerprint, operations):
 
 def _pinned(graph):
     records = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
-    return {i.design_id: i.model_dump() for i in records if effective_status(graph, i) == "pinned"}
+    return {i.design_id: {**i.model_dump(), "effective_status": "pinned"}
+            for i in records if effective_status(graph, i) == "pinned"}
 
 
 def _proposal(graph, operations):
@@ -86,16 +87,6 @@ def _proposal(graph, operations):
     return candidate
 
 
-def _trusted(repo, ref, store, contract, rules):
-    fingerprint = policy_digest(contract, rules)
-    if store.policy_digest(ref) == fingerprint:
-        return fingerprint
-    baseline = git.blobs(repo, git.tree(repo))
-    if config.CONTRACT in baseline and policy_digest(baseline.get(config.CONTRACT), baseline.get(config.RULES)) != fingerprint:
-        raise ValueError("local policy differs from the approved policy; review it first")
-    return fingerprint
-
-
 def mutate(repo, operations, *, human=False, preview=False, confirmation=None, expected_graph=None):
     """Compare-and-apply using the same locked graph state for validation and persistence."""
     ref = git.branch(repo)
@@ -104,7 +95,7 @@ def mutate(repo, operations, *, human=False, preview=False, confirmation=None, e
         contract, rules = path.read_bytes(), (repo / config.RULES).read_bytes()
         if expected_graph is not None and hashlib.sha256(contract).hexdigest() != expected_graph:
             raise ValueError("graph changed since display; refresh before reviewing")
-        base = _trusted(repo, ref, store, contract, rules)
+        base = trusted_policy(repo, ref, store, contract, rules)
         graph = config.graph_from(contract, ref)
         candidate = apply_delta(graph, operations, approved=True) if human else _proposal(graph, operations)
         candidate.baseline_ref = ref
@@ -138,7 +129,7 @@ def constraint(repo, rule_spec, approval=None):
     with closing(database(repo)) as store, store.writer():
         path = repo / config.CONTRACT
         previous, rules = path.read_bytes(), (repo / config.RULES).read_bytes()
-        base = _trusted(repo, ref, store, previous, rules)
+        base = trusted_policy(repo, ref, store, previous, rules)
         graph = config.graph_from(previous, ref)
         pinned = {m.design_id for m in graph.modules if effective_status(graph, m) == "pinned"}
         if not {spec["source"], spec["target"]} <= pinned or spec["source"] == spec["target"]:

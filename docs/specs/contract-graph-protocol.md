@@ -37,6 +37,8 @@
      - `pending_delete`：提议删除，画布标待删，经人确认后移除。
    - **继承与局部覆写**：`Module` 显式持有 `status`；`PublicInterface`、`DataType`、`OracleContract` 省略 `status` 时默认继承所属模块状态，仅在向已 `pinned` 模块局部新增草稿或标待删时单独覆写 `status: draft | pending_delete`；与兼容字段 `contract_origin` 保持同步投影（`pinned` $\leftrightarrow$ `human_pinned`，其余 $\leftrightarrow$ `agent_assumed`）。
    - **实时防篡改**：Agent 未经人类 `Pin`/审批通道不得修改既有 `pinned` 节点、不得自行将节点标为 `pinned`、不得削弱 `guardrails.yaml`；`PreToolUse`、`PostToolUse(Bash)`、`Stop` 与 `git pre-commit` 四道防线实时校验并拦截。
+   - 接口和类型继承模块状态时，保存的 YAML 同时省略 `status` 和 `contract_origin`。旧文档只有来源字段时，`human_pinned` 和 `agent_assumed` 分别表示显式批准和草稿。旧保存器在继承项上产生的 `status: null` 与 `contract_origin: agent_assumed` 组合继续按继承读取。
+   - MCP 的 `get_pinned_contracts` 与切片的 `contract_context` 返回已批准条目，并给出 `effective_status`。编辑完成后的 `PostToolUse` 会展示诊断的规则、位置和严重程度。只有普通警告时返回 0，有 `hard_block` 时返回 2。
 8. **受保护测试混合关联（`oracles`）**
    - `tests/protected/**` 下的白盒单测通过静态 `import` 自动关联至对应模块并默认 `frozen`；
    - 无静态 `import` 的黑盒/跨进程端到端测试在 `oracles` 中显式声明 `{design_id, path, targets, status?}`，并自动继承 `frozen` 路径锁。

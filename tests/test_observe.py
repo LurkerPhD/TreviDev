@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from adh.adapters import git
@@ -11,6 +12,7 @@ from adh.adapters.python import observe
 from adh.engine.bootstrap import bootstrap_graph
 from adh.interfaces.cli import app
 from adh.storage import config
+from adh.storage.state import Store
 
 
 def test_bootstrap_groups_subpackages_orders_layers_and_marks_infrastructure():
@@ -91,3 +93,159 @@ def test_cli_observe_and_diff_with_external_contract_leave_repo_untouched(tmp_pa
     data = json.loads(diff_res.stdout)
     assert data["cycles"] == [["src.backend", "src.frontend"]]
     assert diff_html.is_file() and not (repo / ".adh").exists()
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "project"
+    root.mkdir()
+    git.git(root, "init", "-q", "-b", "main")
+    (root / "entry.py").write_text("def run():\n    pass\n")
+    git.git(root, "add", "entry.py")
+    git.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+    return root
+
+
+def command(args, expected=0):
+    result = CliRunner().invoke(app, [*args, "--json"], catch_exceptions=False)
+    assert result.exit_code == expected, result.stdout
+    return json.loads(result.stdout)
+
+
+def test_default_report_keeps_managed_and_unmanaged_project_readonly(project, tmp_path, monkeypatch):
+    args = ["observe", "--repo", str(project), "--html"]
+    index = (project / ".git/index").read_bytes()
+    reports = [command(args) for _ in range(2)]
+    assert reports[0] == reports[1]
+    assert not (project / ".adh").exists()
+    report_path = Path(reports[0]["html"])
+    assert report_path.is_file() and not report_path.is_relative_to(project)
+    monkeypatch.chdir(project)
+    command(["init"])
+    command(["graph", "create-module", "core", "--member", "entry.py"])
+    command(["pin", "core"])
+    files = [project / p for p in (config.CONTRACT, config.RULES, config.LAYOUT)]
+    original = [p.read_bytes() for p in files]
+    store = Store(project / ".adh/state.db")
+    try:
+        state = store.state("main")
+        managed = command(["observe", "--html"])
+        assert command(args) == managed
+        assert managed["design_source"] == "observation"
+        assert managed["spec_revision"] == 0 and state["spec_revision"] == 1
+        assert store.state("main") == state
+    finally:
+        store.close()
+    assert [p.read_bytes() for p in files] == original
+    assert (project / ".git/index").read_bytes() == index
+    for option in ("--out", "--out-contract"):
+        assert "adh adopt" in command([*args, option, config.CONTRACT], 2)["error"]
+        assert "metadata" in command([*args, option, ".git/index"], 2)["error"]
+    assert "preserve" in command([*args, "--out", "entry.py"], 2)["error"]
+    assert [p.read_bytes() for p in files] == original
+    assert (project / ".git/index").read_bytes() == index
+
+
+def test_review_binds_deletions_signatures_fields_and_workspace(project, tmp_path, monkeypatch):
+    monkeypatch.chdir(project)
+    command(["init"])
+    command(["graph", "create-module", "old", "--member", "entry.py"])
+    delta = tmp_path / "delta.json"
+    delta.write_text(json.dumps([
+        {"op": "set_interface", "design_id": "old.run", "module": "old",
+         "qualified_name": "entry.run", "signature": "()"},
+        {"op": "set_datatype", "design_id": "old.Result", "module": "old", "name": "Result",
+         "fields": {"code": "int"}},
+    ]))
+    command(["graph", "apply-delta", str(delta)])
+    command(["pin", "old"])
+    source = tmp_path / "observed.yaml"
+    command(["observe", "--out-contract", str(source)])
+    old = (project / config.CONTRACT).read_bytes()
+    args = ["adopt", str(source)]
+    review = command(args)
+    removed = {row["before"]["design_id"]: row["before"] for row in review["delta"]["removed"]}
+    assert removed["old.run"]["signature"] == "()"
+    assert removed["old.Result"]["fields"] == {"code": "int"}
+    assert review["delta"]["added"][0]["after"]["members"] == ["entry.py"]
+    assert review["applied"] is False
+    assert (project / config.CONTRACT).read_bytes() == old
+    (project / "entry.py").write_text("def run():\n    return 1\n")
+    assert "preview" in command([*args, "--approve", review["plan_id"]], 2)["error"]
+    assert (project / config.CONTRACT).read_bytes() == old
+    fresh = command(args)
+    source.write_bytes(source.read_bytes() + b"\n")
+    assert "preview" in command([*args, "--approve", fresh["plan_id"]], 2)["error"]
+    fresh = command(args)
+    assert command([*args, "--approve", fresh["plan_id"]])["applied"]
+    adopted = config.graph_from((project / config.CONTRACT).read_bytes(), "main")
+    assert adopted.modules[0].status == "observed"
+    assert adopted.spec_revision == config.graph_from(old, "main").spec_revision + 1
+    assert command(args)["delta"] == {"added": [], "removed": [], "modified": []}
+
+
+def test_first_adoption_previews_initial_files_and_preserves_stale_design(project, tmp_path):
+    proposal = tmp_path / "export.yaml"
+    command(["observe", "--repo", str(project), "--out-contract", str(proposal)])
+    mounted = command(["xray", "--repo", str(project), "--contract", str(proposal), "--html"])
+    assert not Path(mounted["html"]).is_relative_to(project)
+    command(["xray", "--repo", str(project), "--contract", str(proposal), "--out", str(proposal)], 2)
+    args = ["adopt", str(proposal), "--repo", str(project)]
+    first = command(args)
+    assert set(first["project_files"]) == {".gitignore", config.RULES, config.LAYOUT}
+    assert not (project / ".adh").exists()
+    command([*args, "--approve", "incorrect"], 2)
+    assert not (project / ".adh").exists()
+    config.initialize(project, "main")
+    contract = (project / config.CONTRACT).read_bytes()
+    command([*args, "--approve", first["plan_id"]], 2)
+    assert (project / config.CONTRACT).read_bytes() == contract
+    fresh = command(args)
+    assert fresh["plan_id"] != first["plan_id"]
+    assert command([*args, "--approve", fresh["plan_id"]])["applied"]
+
+
+def test_repeated_relation_endpoints_do_not_hide_review_changes(project, tmp_path):
+    from adh.contracts.models import ContractGraph, Module, Relation
+
+    config.initialize(project, "main")
+    old = Relation(source="a", target="b", rationale="remove this")
+    kept = Relation(source="a", target="b", rationale="keep this")
+    graph = ContractGraph(modules=[Module(design_id="a"), Module(design_id="b")], relations=[old, kept])
+    config.atomic_write(project / config.CONTRACT, config.dump(graph))
+    proposal = tmp_path / "graph.yaml"
+    graph.relations = [kept]
+    config.atomic_write(proposal, config.dump(graph))
+    delta = command(["adopt", str(proposal), "--repo", str(project)])["delta"]
+    assert [row["before"]["rationale"] for row in delta["removed"]] == ["remove this"]
+    assert not delta["added"] and not delta["modified"]
+
+
+def test_fresh_adoption_installs_reviewed_files(project, tmp_path):
+    proposal = tmp_path / "graph.yaml"
+    command(["observe", "--repo", str(project), "--out-contract", str(proposal)])
+    args = ["adopt", str(proposal), "--repo", str(project)]
+    plan = command(args)
+    applied = command([*args, "--approve", plan["plan_id"]])
+    assert applied["applied"]
+    assert all((project / name).read_bytes() == row["after"].encode()
+               for name, row in plan["project_files"].items())
+    assert (project / config.CONTRACT).read_bytes() == proposal.read_bytes()
+
+
+def test_policy_approval_accepts_only_same_yaml_with_historical_checkout_endings(tmp_path):
+    from hashlib import sha256
+    from adh.interfaces.workflow import policy_approved, policy_digest
+
+    contract, rules = b"status: pinned\n", b"scan_paths: ['*']\n"
+    legacy = sha256(contract + b"\0" + rules.replace(b"\n", b"\r\n")).hexdigest()
+    store = Store(tmp_path / "state.db")
+    try:
+        store.set_policy_digest("main", legacy)
+        assert policy_approved(store, "main", contract, rules)
+        assert not policy_approved(store, "main", b"status: draft\n", rules)
+        assert policy_digest(contract, rules) == policy_digest(contract.replace(b"\n", b"\r\n"), rules)
+    finally:
+        store.close()

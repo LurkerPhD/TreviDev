@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import tempfile
@@ -14,6 +15,18 @@ from adh.contracts.models import ContractGraph, GuardrailConfig, relative_path
 CONTRACT = ".adh/contracts.yaml"
 RULES = ".adh/rules/guardrails.yaml"
 LAYOUT = ".adh/layout.json"
+
+
+def observation_html(repo: Path) -> Path:
+    """Choose an external, project-specific location for a requested offline report."""
+    local = os.environ.get("LOCALAPPDATA") if os.name == "nt" else os.environ.get("XDG_CACHE_HOME")
+    roots = [Path(local) if local else Path.home() / ".cache", Path(tempfile.gettempdir())]
+    key = hashlib.sha256(os.fsencode(repo)).hexdigest()[:16]
+    for root in roots:
+        path = (root / "CodeMap" / "observations" / key / "architecture.html").resolve()
+        if not path.is_relative_to(repo):
+            return path
+    raise ValueError("choose --out with an output path outside the target repository")
 
 
 def atomic_write(path: Path, text: str) -> None:
@@ -66,17 +79,24 @@ def sync_layout(repo: Path, graph: ContractGraph) -> None:
         atomic_write(path, json.dumps(slots, indent=2, ensure_ascii=False) + "\n")
 
 
-def initialize(repo: Path, ref: str) -> None:
-    for filename, model in ((CONTRACT, ContractGraph(baseline_ref=ref)), (RULES, GuardrailConfig())):
+def initialization_files(repo: Path, graph: ContractGraph) -> dict[str, str]:
+    files = {}
+    for filename, model in ((CONTRACT, graph), (RULES, GuardrailConfig())):
         if not (repo / filename).exists():
-            atomic_write(repo / filename, dump(model))
+            files[filename] = dump(model)
     if not (repo / LAYOUT).exists():
-        atomic_write(repo / LAYOUT, "{}\n")
+        files[LAYOUT] = "{}\n"
     ignore = repo / ".gitignore"
     old = ignore.read_bytes().decode("utf-8") if ignore.exists() else ""
     missing = [p for p in (".adh/state.db*", ".adh/out/", ".adh/cache/") if p not in old.splitlines()]
     if missing:
-        atomic_write(ignore, old.rstrip("\r\n") + ("\n" if old else "") + "\n".join(missing) + "\n")
+        files[".gitignore"] = old.rstrip("\r\n") + ("\n" if old else "") + "\n".join(missing) + "\n"
+    return files
+
+
+def initialize(repo: Path, ref: str) -> None:
+    for name, content in initialization_files(repo, ContractGraph(baseline_ref=ref)).items():
+        atomic_write(repo / name, content)
 
 
 def _destination(root: Path, relative: str) -> Path:

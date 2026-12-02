@@ -1,6 +1,6 @@
 schema_version: '2.1'
-baseline_ref: main
-spec_revision: 8
+baseline_ref: codex/codemap-m0-m4-roadmap
+spec_revision: 9
 layers:
 - Host
 - Analysis
@@ -669,6 +669,40 @@ interfaces:
   qualified_name: adh.engine.bootstrap.bootstrap_graph
   signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str]
     | None=None) -> ContractGraph'
+  language: null
+- design_id: engine.matching_scope_paths
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: engine
+  qualified_name: adh.engine.bootstrap.matching_scope_paths
+  signature: '(paths: Iterable[str], patterns: list[str]) -> set[str]'
+  language: null
+- design_id: engine.build_observation_report
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: engine
+  qualified_name: adh.engine.bootstrap.build_observation_report
+  signature: '(ir: ObservationIR, ref: str, files: Iterable[str], scope_paths: list[str]
+    | None, repository: Path, default_paths: list[str] | None=None) -> tuple[ContractGraph,
+    dict]'
+  language: null
+- design_id: storage.observation_html
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: storage
+  qualified_name: adh.storage.config.observation_html
+  signature: '(repo: Path) -> Path'
+  language: null
+- design_id: storage.initialization_files
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: storage
+  qualified_name: adh.storage.config.initialization_files
+  signature: '(repo: Path, graph: ContractGraph) -> dict[str, str]'
   language: null
 data_types:
 - design_id: contracts.ContractGraph

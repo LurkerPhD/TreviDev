@@ -1,5 +1,10 @@
 """Typer surface for the Graph Mutation API."""
+from collections import defaultdict
+from contextlib import closing
 from fnmatch import fnmatchcase
+import hashlib
+import json as jsonlib
+from itertools import zip_longest
 from pathlib import Path
 
 import typer
@@ -10,10 +15,113 @@ from adh.contracts.models import GuardrailFinding
 from adh.contracts.ownership import effective_status
 from adh.engine.mutations import diff
 from adh.interfaces.output import emit, mutation, protected, repo
-from adh.interfaces.workflow import SnapshotInput, assess_pair, cached_projection, gate_candidate, update_graph
+from adh.interfaces.workflow import (
+    SnapshotInput, assess_pair, cached_projection, database, gate_candidate, policy_digest, trusted_policy, update_graph,
+)
 from adh.storage import config
 
 app = typer.Typer(no_args_is_help=True)
+
+
+def _design_records(graph):
+    records = defaultdict(list)
+    for section in ("modules", "interfaces", "data_types", "oracles"):
+        for item in getattr(graph, section):
+            records[(section, item.design_id)].append(item.model_dump(mode="json", by_alias=True))
+    for rel in graph.relations:
+        records[("relations", rel.source, rel.target, rel.kind)].append(rel.model_dump(mode="json", by_alias=True))
+    return records
+
+
+def _different_records(before, after):
+    remaining = after.copy()
+    changed = []
+    for item in before:
+        if item in remaining:
+            remaining.remove(item)
+        else:
+            changed.append(item)
+    return zip_longest(changed, remaining)
+
+
+def _adoption_delta(original, candidate):
+    old, new = _design_records(original), _design_records(candidate)
+    change = {"added": [], "modified": [], "removed": []}
+    for key in sorted(old.keys() | new.keys()):
+        for before, after in _different_records(old[key], new[key]):
+            action = "modified" if before and after else ("removed" if before else "added")
+            change[action].append({"section": key[0], "before": before, "after": after})
+    for name in ("layers", "schema_version", "baseline_ref", "spec_revision"):
+        before, after = getattr(original, name), getattr(candidate, name)
+        if before != after:
+            change["modified"].append({"section": name, "before": before, "after": after})
+    return change
+
+
+def _approved_design(graph):
+    items = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
+    pinned = {i.design_id: i for i in items if effective_status(graph, i) == "pinned"}
+    relations = [r for r in graph.relations if r.source in pinned or r.target in pinned]
+    return pinned, relations, graph.layers if pinned else []
+
+
+def _adoption_plan(project, source):
+    branch = git.branch(project)
+    path = project / config.CONTRACT
+    previous = path.read_bytes() if path.exists() else None
+    original = config.graph_from(previous, branch)
+    proposed = source.read_bytes()
+    candidate = config.graph_from(proposed, branch)
+    candidate.baseline_ref = branch
+    candidate.spec_revision = original.spec_revision + int(_approved_design(original) != _approved_design(candidate))
+    updates = config.initialization_files(project, candidate) if previous is None else {}
+    if candidate != original:
+        updates[config.CONTRACT] = config.dump(candidate)
+    before = {name: p.read_bytes() if (p := project / name).exists() else None for name in updates}
+    if config.CONTRACT in updates:
+        before[config.CONTRACT] = previous
+    rules_file = project / config.RULES
+    rules = rules_file.read_bytes() if rules_file.exists() else None
+    plan = {"repository": str(project), "branch": branch, "snapshot_identity": git.capture(project),
+            "policy_digest": policy_digest(previous, rules), "source_digest": hashlib.sha256(proposed).hexdigest(),
+            "delta": _adoption_delta(original, candidate), "spec_revision": candidate.spec_revision,
+            "project_files": {k: {"before": before[k].decode() if before[k] is not None else None, "after": v}
+                              for k, v in updates.items() if k != config.CONTRACT}}
+    plan["plan_id"] = hashlib.sha256(jsonlib.dumps(plan, sort_keys=True).encode()).hexdigest()
+    return plan, before, updates, previous, rules
+
+
+def _confirm_adoption(project, source, approval, store):
+    plan, before, updates, previous, rules = _adoption_plan(project, source)
+    if approval != plan["plan_id"] or git.branch(project) != plan["branch"]:
+        raise ValueError("adoption plan changed; preview and approve the new plan")
+    if updates:
+        trusted_policy(project, plan["branch"], store, previous, rules)
+        after = {k: v.encode("utf-8") for k, v in updates.items()}
+        config.replace_files(project, before, after)
+        digest = policy_digest(after.get(config.CONTRACT, previous), after.get(config.RULES, rules))
+        store.update_graph(plan["branch"], plan["spec_revision"], digest)
+    return {**plan, "applied": True}
+
+
+@protected
+def adopt(source: Path, target_repo: Path | None = typer.Option(None, "--repo"),
+          approve: str | None = typer.Option(None, "--approve"), json: bool = False) -> None:
+    """Review a replacement ContractGraph, then confirm its exact plan ID to apply it."""
+    project = git.root(target_repo.resolve()) if target_repo is not None else repo()
+    plan, *_ = _adoption_plan(project, source)
+    if approve is None:
+        emit({**plan, "applied": False}, json)
+        return
+    if approve != plan["plan_id"]:
+        raise ValueError("adoption plan changed; preview and approve the new plan")
+    managed = project / ".adh"
+    if managed.resolve() != managed:
+        raise ValueError("cannot adopt into a symlinked .adh directory")
+    managed.mkdir(exist_ok=True)
+    with closing(database(project)) as store, store.writer():
+        result = _confirm_adoption(project, source, approve, store)
+    emit(result, json)
 
 
 @app.command()

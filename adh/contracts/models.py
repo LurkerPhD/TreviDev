@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 
 from adh.contracts.vocabulary import (
     AnalysisMethod, ChangeAuthority, Completeness, ContractLanguage, ContractOrigin,
@@ -39,8 +39,16 @@ def _python_signature(signature: str) -> str:
     return result + (" -> " + ast.unparse(fn.returns) if fn.returns else "")
 
 
+def _inherited_dump(data: dict[str, Any]) -> bool:
+    # Older full dumps emitted a null status and the model's default origin for
+    # inherited children. Origin-only records predate status and remain explicit.
+    return "module" in data and data.get("status", "") is None and data.get("contract_origin") == "agent_assumed"
+
+
 def _sync_status_fields(data: dict[str, Any], default_status: ContractStatus | None) -> dict[str, Any]:
     out = dict(data)
+    if _inherited_dump(out):
+        out.pop("contract_origin")
     status, origin = out.get("status"), out.get("contract_origin")
     if status is None and origin is not None:
         out["status"] = "pinned" if origin == "human_pinned" else "draft"
@@ -62,6 +70,14 @@ class Managed(Record):
     governance_coverage: GovernanceCoverage = "required_upfront"
     change_authority: ChangeAuthority = "planner_approval"
     confirmed_by: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        record = handler(self)
+        if self.status is None:
+            record.pop("status", None)
+            record.pop("contract_origin", None)
+        return record
 
     @model_validator(mode="before")
     @classmethod
