@@ -17,7 +17,7 @@ _TOKENS = re.compile(
 _CONFIG = ("pyproject.toml", "requirements.txt", "requirements.lock", "uv.lock", "compile_commands.json")
 
 
-def _semantic(path, blob):
+def _semantic(path: str, blob: bytes) -> bytes:
     if path.endswith(".py"):
         try:
             return ast.dump(ast.parse(blob), include_attributes=False).encode()
@@ -33,7 +33,7 @@ def _semantic(path, blob):
     return blob
 
 
-def _module_paths(graph, targets):
+def _module_paths(graph: ContractGraph, targets: list[str]) -> set[str]:
     selected = set(targets)
     while True:
         expanded = selected | {m.design_id for m in graph.modules if m.parent in selected}
@@ -43,8 +43,8 @@ def _module_paths(graph, targets):
     return {p for m in graph.modules if m.design_id in selected for p in m.members}
 
 
-def _dependencies(edges, files):
-    links = {}
+def _dependencies(edges: list[ObservedEdge], files: dict[str, bytes]) -> dict[str, set[str]]:
+    links: dict[str, set[str]] = {}
     for edge in edges:
         if edge.target_file in files:
             links.setdefault(edge.file, set()).add(edge.target_file)
@@ -55,7 +55,7 @@ def _dependencies(edges, files):
     return links
 
 
-def _uses_test_double(tree):
+def _uses_test_double(tree: ast.AST) -> bool:
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(("unittest.mock", "pytest_mock")):
             return True

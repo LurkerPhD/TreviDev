@@ -92,13 +92,14 @@ def _lookup(item: DataType | PublicInterface, module: Module, graph: ContractGra
             if len(exact) == 1:
                 return exact
         return matches
-    return [s for file in _files(module) for s in index.local.get((file, item.name), [])
+    label = item.name if isinstance(item, DataType) else item.design_id
+    return [s for file in _files(module) for s in index.local.get((file, label), [])
             if owner(graph, file, s.symbol_identity) == module]
 
 
 def _symbol(item: DataType | PublicInterface, module: Module, graph: ContractGraph, ir: ObservationIR,
             index: SymbolIndex) -> Match:
-    name = item.qualified_name or item.name
+    name = item.qualified_name or (item.name if isinstance(item, DataType) else item.design_id)
     files = _files(module)
     file = min(files, default=".adh/contracts.yaml")
     candidates = _lookup(item, module, graph, index)

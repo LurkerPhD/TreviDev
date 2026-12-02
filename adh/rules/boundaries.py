@@ -68,8 +68,7 @@ def changed_locks(graph: ContractGraph, config: GuardrailConfig, path: str, old:
     appended = appended_only(path, old, new)
     result = preflight(graph, config, path, "append" if appended else "write")
     if "contract_pinned" in locks(graph, config, path):
-        comparable = old_source is not None and new_source is not None
-        if not comparable or pinned_shape(old_source) != pinned_shape(new_source):
+        if old_source is None or new_source is None or pinned_shape(old_source) != pinned_shape(new_source):
             result.append(block("mutation_lock.contract_pinned", path, 1, "Pinned public shape or import boundary changed.",
                                 "Restore the public signatures and dependencies, or request a contract change."))
     return result

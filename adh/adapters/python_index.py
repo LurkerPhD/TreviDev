@@ -44,7 +44,7 @@ class Binding:
 
 
 class SnapshotIndex:
-    def __init__(self, files: dict[str, FileFacts]):
+    def __init__(self, files: dict[str, FileFacts]) -> None:
         self.modules: dict[str, str] = {}
         self.definitions: dict[str, Definition] = {}
         self.aliases: dict[tuple[str, str, str], Binding] = {}
@@ -82,7 +82,7 @@ class SnapshotIndex:
             self.owners[mod + "." + name] = mod
             self.aliases.pop((mod, "", name), None)
 
-    def import_target(self, mod: str, site: ImportSite):
+    def import_target(self, mod: str, site: ImportSite) -> tuple[str, str, str | None]:
         """Return import owner, textual entity, and directly referenced file."""
         if site.base is None:
             return site.name, site.name, self.modules.get(site.name)
@@ -173,8 +173,8 @@ class SnapshotIndex:
             return Binding("", False)
         return Binding(binding.name, binding.certain and not definition.decorated)
 
-    def _is_external_alias(self, alias: object) -> bool:
-        name = getattr(alias, "name", "")
+    def _is_external_alias(self, alias: Binding) -> bool:
+        name = alias.name
         root = name.partition(".")[0]
         local = name in self.owners or name in self.definitions or name in self.modules or root in self.modules
         return not local and name != "importlib" and not name.startswith("importlib.")

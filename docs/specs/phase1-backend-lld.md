@@ -17,7 +17,7 @@ ContractGraph 遵循 [图协议规范 v2.1](contract-graph-protocol.md)：包含
 
 ObservationIR 记录 snapshot_identity、files、symbols、edges、errors 与 exports。每个符号带 file、line、symbol_identity、signature、可选 design_id、fields；边带 file、line、source_symbol、target_file、target_symbol、kind。两类记录均附 analysis_method、relation_modality、soundness、completeness 与 provenance（分析器、版本、快照、配置哈希）。静态提取只读不可变 blob；缓存按 AST 版本及文件内容 SHA256 寻址，每次跨文件解析使用当次快照的模块索引。
 
-GuardrailConfig 包含 path_locks、capability_whitelist、manifest_paths、import_packages（导入名到分发名）、extra_dependencies、core_paths、entry_points、scan_paths，以及 max_changed_modules、max_deleted_lines、max_file_lines、max_function_complexity。锁/能力路径使用仓库相对 glob；模块归属单独按 members 解析。基线策略对同一候选内的解锁仍有效。诊断记录形如
+GuardrailConfig 包含 path_locks、capability_whitelist、manifest_paths、import_packages（导入名到分发名）、extra_dependencies、core_paths、entry_points、scan_paths、languages（空列表表示按快照文件自动识别活跃语言，非空则显式限定如 `["python"]`）、strict_typing（启用 `glass_box_strict` Python 严格静态类型与 Pyright 硬门禁），以及 max_changed_modules、max_deleted_lines、max_file_lines、max_function_complexity。锁/能力路径使用仓库相对 glob；模块归属单独按 members 解析。基线策略对同一候选内的解锁仍有效。诊断记录形如
 
 ```json
 {"rule_id":"mutation_lock.frozen","severity":"hard_block","file":"src/a.py","line":1,"message":"Frozen file changed","suggested_fix":"Restore the file from the baseline."}
@@ -56,7 +56,7 @@ SQLite 使用 WAL。分支状态表按当前 Git ref 隔离，保存 spec_revisi
 
 可选 Python 语义增强器实现 `adh.adapters.LanguageAdapter(snapshot_identity, files, cache) -> ObservationIR`，可传给 `assess_pair(repo, candidate, baseline, adapter=...)`。该扩展点和内置 AST 使用相同的快照与来源校验。
 
-使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`，然后切到要监督的 Git 仓库。以下命令可在新仓库直接使用。
+使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`（可选扩展：`[python]` 含 `pytest`/`pyright`，`[cpp]` 含 `libclang`，`[ui]` 含 `fastapi`/`httpx`，`[all]` 安装全量工具链），然后切到要监督的 Git 仓库。语言适配器由 `adh.adapters.registry` 按快照语言惰性加载（纯 Python 仓库或 `languages: ["python"]` 不加载 C++ / `libclang`），并通过 `probe_tools` 探测运行时工具（`pyright` 支持 `ADH_PYRIGHT`、`PATH` 与当前 Python 环境目录；C++ 探测 `libclang`/`clang++`/`nm`）。以下命令可在新仓库直接使用。
 
 ```sh
 adh init --json

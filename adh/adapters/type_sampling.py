@@ -11,7 +11,7 @@ from adh.adapters import sampling_worker
 from adh.contracts.models import relative_path
 
 
-def _materialize(root, files):
+def _materialize(root: Path, files: dict[str, bytes]) -> None:
     root.mkdir()
     for name, blob in files.items():
         parts = relative_path(name).split("/")
@@ -22,12 +22,12 @@ def _materialize(root, files):
         target.write_bytes(blob)
 
 
-def _environment(root):
+def _environment(root: Path) -> dict[str, str]:
     return {**os.environ, "PYTHONPATH": os.pathsep.join([str(root), str(root / "src")]),
             "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-def _run(argv, root, env):
+def _run(argv: list[str], root: Path, env: dict[str, str]) -> None:
     if not argv:
         raise ValueError("test command is empty")
     if argv[0] in ("python", "python3"):
@@ -42,8 +42,8 @@ def _run(argv, root, env):
         raise ValueError((proc.stdout + proc.stderr).decode(errors="replace")[-4000:] or f"exit {proc.returncode}")
 
 
-def _merge(directory):
-    result = {}
+def _merge(directory: Path) -> dict[str, dict[str, dict[str, list[str]]]]:
+    result: dict[str, dict[str, dict[str, list[str]]]] = {}
     logs = sorted(directory.glob("*.json"))
     if not logs:
         raise ValueError("the test command produced no Python monitoring session")
@@ -75,10 +75,18 @@ def sample_types(files: dict[str, bytes], targets: list[str], command: list[str]
 
 
 def _pyright_binary() -> str:
+    env_bin = os.environ.get("ADH_PYRIGHT")
+    if env_bin:
+        if os.access(env_bin, os.X_OK):
+            return env_bin
+        raise ValueError(f"configured ADH_PYRIGHT is not executable: {env_bin}")
     binary = shutil.which("pyright") or shutil.which("pyright", path=str(Path(sys.executable).parent))
-    if not binary:
-        raise ValueError("install Pyright in the project environment to validate annotation edits")
-    return binary
+    if binary:
+        return binary
+    cache_bin = Path.home() / ".cache" / "bin" / "pyright"
+    if cache_bin.is_file() and os.access(cache_bin, os.X_OK):
+        return str(cache_bin)
+    raise ValueError("install Pyright in the project environment to validate annotation edits")
 
 
 def _pyright_errors(binary: str, files: dict[str, bytes], targets: list[str]) -> list[tuple[str, int, str]]:
@@ -118,6 +126,12 @@ def new_type_errors(baseline_files: dict[str, bytes], candidate_files: dict[str,
         else:
             added.setdefault(rel, set()).add(line)
     return added
+
+
+def check_strict_types(files: dict[str, bytes], targets: list[str]) -> list[tuple[str, int, str]]:
+    if not targets:
+        return []
+    return _pyright_errors(_pyright_binary(), files, targets)
 
 
 def validate_annotations(files: dict[str, bytes], targets: list[str], command: list[str],

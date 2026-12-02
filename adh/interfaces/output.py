@@ -33,11 +33,11 @@ def emit(result: dict, as_json: bool) -> None:
 
 def protected(command: Callable) -> Callable:
     @wraps(command)
-    def run(*args, **kwargs):
+    def run(*args: object, **kwargs: object) -> object:
         try:
             return command(*args, **kwargs)
         except (ValueError, OSError, StorageError, yaml.YAMLError, KeyError) as error:
-            emit({"ok": False, "error": str(error)}, kwargs.get("json", False))
+            emit({"ok": False, "error": str(error)}, bool(kwargs.get("json", False)))
             raise typer.Exit(2) from error
     return run
 

@@ -6,7 +6,7 @@ import typer
 import yaml
 
 from adh.adapters import git
-from adh.contracts.models import GuardrailFinding
+from adh.contracts.models import GuardrailConfig, GuardrailFinding
 from adh.contracts.ownership import effective_status
 from adh.engine.mutations import diff
 from adh.interfaces.output import emit, mutation, protected, repo
@@ -164,31 +164,31 @@ def graph_diff(base: str = "HEAD", json: bool = False) -> None:
     emit(diff(config.graph_from(left, ref), config.graph_from(right, ref)), json)
 
 
-def _slice_scope(plan, rules):
+def _slice_scope(plan: dict, rules: GuardrailConfig) -> dict:
     protected = list(rules.manifest_paths) + [p for p, lock in rules.path_locks.items() if lock == "frozen"]
     return {**plan, "write_scope": [path for path in plan["write_scope"]
                                     if not any(fnmatchcase(path, pattern) for pattern in protected)]}
 
 
-def plan_slices(repo):
+def plan_slices(repo: Path) -> dict:
     report = cached_projection(repo)
     data = SnapshotInput.read(repo, report["snapshot_identity"], report["baseline_ref"])
     return {"snapshot_identity": data.oid, "spec_revision": data.graph.spec_revision,
             "slices": [_slice_scope(plan, data.rules) for plan in report["slices"]]}
 
 
-def _reject(report, rule, path, message):
+def _reject(report: dict, rule: str, path: str, message: str) -> None:
     report["ok"] = False
     report["findings"].append(GuardrailFinding(rule_id=rule, severity="hard_block", file=path,
         message=message, suggested_fix="Review the candidate against the trusted baseline and retry.").model_dump())
 
 
-def _passed_proofs(evidence, module):
+def _passed_proofs(evidence: list[dict], module: str) -> bool:
     proofs = [r for r in evidence if module in r["targets"]]
     return bool(proofs) and all((r["validity"], r["result"]) == ("VALID", "passed") for r in proofs)
 
 
-def _milestone_ready(need, report):
+def _milestone_ready(need: dict, report: dict) -> bool:
     module, level = need["design_id"], need["required"]
     rows = [r for r in report["mappings"] if r["module"] == module and r["required"]]
     if level == "CONTRACT_APPROVED":
@@ -202,7 +202,7 @@ def _milestone_ready(need, report):
     return _passed_proofs(report.get("evidence", []), module)
 
 
-def _check_slice(plan, report, baseline, changed):
+def _check_slice(plan: dict, report: dict, baseline: SnapshotInput, changed: set[str]) -> None:
     scope = set(_slice_scope(plan, baseline.rules)["write_scope"])
     for path in sorted(changed - scope):
         _reject(report, "slice.scope", path, "Candidate changes a path outside the selected slice.")
@@ -211,7 +211,7 @@ def _check_slice(plan, report, baseline, changed):
             _reject(report, "slice.milestone", config.CONTRACT, f"{need['design_id']} requires {need['required']}")
 
 
-def verify_snapshot(repo, snapshot, slice_id):
+def verify_snapshot(repo: Path, snapshot: str, slice_id: str | None) -> dict:
     if len(snapshot) not in (40, 64) or any(c not in "0123456789abcdef" for c in snapshot):
         raise ValueError("supply a full immutable Git commit or tree object ID")
     ref, base, oid = git.branch(repo), git.tree(repo), git.tree(repo, snapshot)

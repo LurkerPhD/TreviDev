@@ -26,7 +26,7 @@ def _host_settings(path: Path) -> dict:
     settings = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
     hooks = settings.setdefault("hooks", {})
     for event in ("PreToolUse", "PostToolUse", "Stop"):
-        entry = {"hooks": [{"type": "command", "command": hook_command(event)}]}
+        entry: dict[str, object] = {"hooks": [{"type": "command", "command": hook_command(event)}]}
         if event == "PreToolUse":
             entry["matcher"] = "Edit|Write|NotebookEdit"
         elif event == "PostToolUse":

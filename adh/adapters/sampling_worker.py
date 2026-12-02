@@ -8,7 +8,10 @@ from pathlib import Path
 import sys
 
 
-def _type(value):
+from types import CodeType
+
+
+def _type(value: object) -> str:
     cls = type(value)
     if value is None:
         return "None"
@@ -19,21 +22,21 @@ def _type(value):
     return cls.__module__ + "." + cls.__name__
 
 
-def install():
+def install() -> None:
     paths = json.loads(os.environ["ADH_SAMPLE_PATHS"])
     directory = Path(os.environ["ADH_SAMPLE_OUTPUT"])
     monitor = sys.monitoring
     tool = next((i for i in range(6) if monitor.get_tool(i) is None), None)
     if tool is None:
         raise RuntimeError("no free sys.monitoring tool ID")
-    samples = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
+    samples: dict[str, dict[int, dict[str, set[str]]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
 
-    def target(code):
+    def target(code: CodeType) -> str | None:
         if code.co_flags & inspect.CO_OPTIMIZED and not code.co_name.startswith("<"):
             return paths.get(code.co_filename)
         return None
 
-    def start(code, offset):
+    def start(code: CodeType, offset: int) -> object:
         path = target(code)
         if not path:
             return monitor.DISABLE
@@ -42,15 +45,17 @@ def install():
         for name in code.co_varnames[:code.co_argcount + code.co_kwonlyargcount]:
             if name in values:
                 row[name].add(_type(values[name]))
+        return None
 
-    def finish(code, offset, value):
+    def finish(code: CodeType, offset: int, value: object) -> object:
         path = target(code)
         if not path:
             return monitor.DISABLE
         if not code.co_flags & (inspect.CO_GENERATOR | inspect.CO_ASYNC_GENERATOR):
             samples[path][code.co_firstlineno]["return"].add(_type(value))
+        return None
 
-    def flush():
+    def flush() -> None:
         monitor.set_events(tool, 0)
         monitor.register_callback(tool, monitor.events.PY_START, None)
         monitor.register_callback(tool, monitor.events.PY_RETURN, None)

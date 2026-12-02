@@ -17,6 +17,12 @@
 3. **Same-Commit Alignment**: Adding or changing any core concept, status enum, or bound symbol MUST update `docs/glossary.yaml` + `code_bindings` (and `docs/architecture/hld.md` if architectural) in the same commit.
 4. **No Deprecated Aliases**: Never introduce banned legacy identifiers listed under `deprecated_aliases` in `docs/glossary.yaml`.
 
+## Python Strict Static Typing Contract
+- All functions and methods in `adh/` MUST have complete parameter and return type annotations (except `self`/`cls`).
+- Zero opaque `Any` / `typing.Any` in signatures or annotations; use explicit domain types, `Union`, `Protocol`, `object`, or bounded generics.
+- Zero dynamic escapes (`getattr`, `setattr`, `delattr`, `exec`, `eval`, `__import__`, `globals`, `locals`, `importlib.import_module`, or `from ... import *`).
+- `adh/` MUST pass `pyright --pythonpath "$(which python3)" adh` with 0 errors and zero `# type: ignore` / `# pyright: ignore` suppressions.
+
 ## Mandatory Verification Gate
 Before declaring any change complete, run both commands and require 0 failures:
 ```bash

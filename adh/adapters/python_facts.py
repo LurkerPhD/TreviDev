@@ -85,14 +85,17 @@ def string_list(value: ast.AST) -> list[str] | None:
     return None
 
 
-def lexical_nodes(node):
+from collections.abc import Iterator
+
+
+def lexical_nodes(node: ast.AST) -> Iterator[ast.AST]:
     for child in ast.iter_child_nodes(node):
         yield child
         if not isinstance(child, (*FUNCTIONS, ast.ClassDef, ast.Lambda)):
             yield from lexical_nodes(child)
 
 
-def parameter_bindings(node, class_scope: str) -> dict[str, str]:
+def parameter_bindings(node: ast.FunctionDef | ast.AsyncFunctionDef, class_scope: str) -> dict[str, str]:
     args = (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
     bindings = {a.arg: annotation(a.annotation) for a in args}
     for vararg in (node.args.vararg, node.args.kwarg):
@@ -103,7 +106,7 @@ def parameter_bindings(node, class_scope: str) -> dict[str, str]:
     return bindings
 
 
-def local_bindings(node, class_scope: str) -> dict[str, str]:
+def local_bindings(node: ast.FunctionDef | ast.AsyncFunctionDef, class_scope: str) -> dict[str, str]:
     bindings = parameter_bindings(node, class_scope)
     for child in lexical_nodes(node):
         if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
@@ -114,8 +117,8 @@ def local_bindings(node, class_scope: str) -> dict[str, str]:
     return bindings
 
 
-def constructor_fields(node, bindings) -> dict[str, str]:
-    fields = {}
+def constructor_fields(node: ast.FunctionDef | ast.AsyncFunctionDef, bindings: dict[str, str]) -> dict[str, str]:
+    fields: dict[str, str] = {}
     for stmt in node.body:
         if isinstance(stmt, ast.AnnAssign):
             targets, hint = [stmt.target], annotation(stmt.annotation)
@@ -130,7 +133,7 @@ def constructor_fields(node, bindings) -> dict[str, str]:
     return fields
 
 
-def function_definition(node, name: str, anchor: str | None) -> Definition:
+def function_definition(node: ast.FunctionDef | ast.AsyncFunctionDef, name: str, anchor: str | None) -> Definition:
     signature = f"({ast.unparse(node.args)})"
     if node.returns is not None:
         signature += " -> " + ast.unparse(node.returns)
@@ -141,7 +144,7 @@ def function_definition(node, name: str, anchor: str | None) -> Definition:
 
 
 class FactVisitor(ast.NodeVisitor):
-    def __init__(self, tree: ast.Module, anchors: dict[int, str]):
+    def __init__(self, tree: ast.Module, anchors: dict[int, str]) -> None:
         self.facts = FileFacts()
         self.direct = set(tree.body)
         self.anchors = anchors
@@ -151,11 +154,11 @@ class FactVisitor(ast.NodeVisitor):
     def name(self, local: str) -> str:
         return f"{self.scope}.{local}" if self.scope else local
 
-    def take_anchor(self, node) -> str | None:
+    def take_anchor(self, node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
         first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
         return self.anchors.pop(first - 1, None)
 
-    def visit_ClassDef(self, node):
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
         for element in (*node.decorator_list, *node.bases, *node.keywords):
             self.visit(element)
         name = self.name(node.name)
@@ -169,7 +172,7 @@ class FactVisitor(ast.NodeVisitor):
             self.visit(stmt)
         self.scope, self.class_scope = previous
 
-    def visit_FunctionDef(self, node):
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         for element in (*node.decorator_list, *node.args.defaults, *node.args.kw_defaults):
             if element is not None:
                 self.visit(element)
@@ -187,7 +190,7 @@ class FactVisitor(ast.NodeVisitor):
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
-    def visit_Import(self, node):
+    def visit_Import(self, node: ast.Import | ast.ImportFrom) -> None:
         base, level = (node.module or "", node.level) if isinstance(node, ast.ImportFrom) else (None, 0)
         for alias in node.names:
             self.facts.imports.append(ImportSite(self.scope, node.lineno, alias.name,
@@ -195,11 +198,11 @@ class FactVisitor(ast.NodeVisitor):
 
     visit_ImportFrom = visit_Import
 
-    def visit_Call(self, node):
+    def visit_Call(self, node: ast.Call) -> None:
         self.facts.calls.append(Call(self.scope, node.lineno, node.col_offset, expression(node.func)))
         self.generic_visit(node)
 
-    def visit_Lambda(self, node):
+    def visit_Lambda(self, node: ast.Lambda) -> None:
         parent = self.scope
         self.scope = self.name(f"<lambda:{node.lineno}:{node.col_offset}>")
         args = (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
@@ -207,7 +210,7 @@ class FactVisitor(ast.NodeVisitor):
         self.visit(node.body)
         self.scope = parent
 
-    def visit_Assign(self, node):
+    def visit_Assign(self, node: ast.Assign) -> None:
         if not self.scope:
             for target in node.targets:
                 if isinstance(target, ast.Name):
@@ -216,20 +219,20 @@ class FactVisitor(ast.NodeVisitor):
                         self.facts.exports = string_list(node.value) if node in self.direct else None
         self.generic_visit(node)
 
-    def visit_AnnAssign(self, node):
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         if not self.scope and isinstance(node.target, ast.Name):
             self.facts.assignments.append(node.target.id)
             if node.target.id == "__all__" and node.value is not None:
                 self.facts.exports = string_list(node.value) if node in self.direct else None
         self.generic_visit(node)
 
-    def visit_AugAssign(self, node):
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
         if not self.scope and expression(node.target) == ["__all__"]:
             names = string_list(node.value) if node in self.direct and isinstance(node.op, ast.Add) else None
             self._extend_exports(names)
         self.generic_visit(node)
 
-    def visit_Expr(self, node):
+    def visit_Expr(self, node: ast.Expr) -> None:
         call = node.value
         if not self.scope and isinstance(call, ast.Call) and expression(call.func)[:1] == ["__all__"]:
             self._extend_exports(self._export_method(node))
@@ -241,9 +244,9 @@ class FactVisitor(ast.NodeVisitor):
         else:
             self.facts.exports.extend(names)
 
-    def _export_method(self, node) -> list[str] | None:
+    def _export_method(self, node: ast.Expr) -> list[str] | None:
         call = node.value
-        if node not in self.direct or len(call.args) != 1:
+        if not isinstance(call, ast.Call) or node not in self.direct or len(call.args) != 1:
             return None
         method, value = expression(call.func)[-1], call.args[0]
         if method == "append" and isinstance(value, ast.Constant) and isinstance(value.value, str):

@@ -89,15 +89,15 @@ def _destination(root: Path, relative: str) -> Path:
     return path
 
 
-def _contents(path):
+def _contents(path: Path) -> bytes | None:
     return path.read_bytes() if path.exists() else None
 
 
-def _encoded(value):
+def _encoded(value: bytes | None) -> str | None:
     return base64.b64encode(value).decode() if value is not None else None
 
 
-def _put(path, blob, mode):
+def _put(path: Path, blob: bytes | None, mode: int) -> None:
     if blob is None:
         path.unlink(missing_ok=True)
         return
@@ -114,7 +114,7 @@ def _put(path, blob, mode):
         Path(tmp).unlink(missing_ok=True)
 
 
-def _restore(root, journal):
+def _restore(root: Path, journal: Path) -> None:
     rows = json.loads(journal.read_bytes())
     for row in rows:
         path = _destination(root, row["path"])
@@ -126,13 +126,16 @@ def _restore(root, journal):
     journal.unlink()
 
 
-def _recover(root):
+def _recover(root: Path) -> None:
     journal = _destination(root, ".adh/cache/file-edit.json")
     if journal.exists():
         _restore(root, journal)
 
 
-def replace_files(root: Path, before: dict[str, bytes | None], after: dict[str, bytes | None],
+from collections.abc import Mapping
+
+
+def replace_files(root: Path, before: Mapping[str, bytes | None], after: Mapping[str, bytes | None],
                   modes: dict[str, int] | None = None) -> None:
     _recover(root)
     rows = []

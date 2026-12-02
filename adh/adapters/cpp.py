@@ -1,4 +1,7 @@
 """libclang observation of snapshot bytes, using canonical signatures and compiler USRs."""
+from __future__ import annotations
+
+from collections.abc import Iterator
 import hashlib
 import importlib.metadata
 import json
@@ -7,13 +10,20 @@ import re
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING
 
 from adh.adapters import FactCache
 from adh.adapters.type_sampling import _materialize
 from adh.adapters.cpp_build import compile_flags
 from adh.contracts.models import ObservationIR, ObservedEdge, ObservedSymbol, Provenance
+from adh.contracts.vocabulary import Completeness, RelationModality, Soundness
+
+if TYPE_CHECKING:
+    from clang import cindex as _ci
 
 
 EXTENSIONS = (".cpp", ".cc", ".cxx", ".c", ".hpp", ".hh", ".h", ".hxx")
@@ -23,7 +33,7 @@ TYPES = {"CLASS_DECL", "STRUCT_DECL", "ENUM_DECL", "CLASS_TEMPLATE"}
 
 
 @lru_cache(maxsize=1)
-def system_includes():
+def system_includes() -> list[str]:
     driver = shutil.which("clang++")
     if not driver:
         return []
@@ -40,16 +50,17 @@ def system_includes():
     return flags
 
 
-def qualified(cursor):
-    names = []
-    while cursor and cursor.kind.name != "TRANSLATION_UNIT":
-        if cursor.spelling:
-            names.append(cursor.spelling)
-        cursor = cursor.semantic_parent
+def qualified(cursor: _ci.Cursor) -> str:
+    names: list[str] = []
+    cur: _ci.Cursor | None = cursor
+    while cur and cur.kind.name != "TRANSLATION_UNIT":
+        if cur.spelling:
+            names.append(cur.spelling)
+        cur = cur.semantic_parent
     return "::".join(reversed(names))
 
 
-def local(location, root):
+def local(location: _ci.SourceLocation, root: Path) -> str | None:
     file = location.file
     if file is None:
         return None
@@ -57,7 +68,7 @@ def local(location, root):
     return path.relative_to(root).as_posix() if path.is_relative_to(root) else None
 
 
-def cursors(parent, root):
+def cursors(parent: _ci.Cursor, root: Path) -> Iterator[tuple[str, _ci.Cursor]]:
     for cursor in parent.get_children():
         path = local(cursor.location, root)
         if path:
@@ -65,28 +76,33 @@ def cursors(parent, root):
             yield from cursors(cursor, root)
 
 
-def map_symbol(cursor, path, lines, meta):
+def map_symbol(cursor: _ci.Cursor, path: str, lines: list[str],
+               prov: Provenance, modality: RelationModality, soundness: Soundness,
+               completeness: Completeness) -> ObservedSymbol:
     kind = cursor.kind.name
     signature = cursor.type.get_canonical().spelling if kind in FUNCTIONS else None
     fields = {c.spelling: c.type.get_canonical().spelling for c in cursor.get_children()
               if c.kind.name == "FIELD_DECL"} if kind in TYPES else {}
     line = cursor.location.line
     anchor = re.search(r"//\s*@adh\s+design_id=([\w.:-]+)", lines[line-2]) if 2 <= line <= len(lines) + 1 else None
-    return ObservedSymbol(file=path, line=line, symbol_identity=qualified(cursor), signature=signature,
-                          fields=fields, compiler_identity=cursor.get_usr(), design_id=anchor[1] if anchor else None,
-                          **meta)
+    return ObservedSymbol(
+        file=path, line=line, symbol_identity=qualified(cursor), signature=signature,
+        fields=fields, compiler_identity=cursor.get_usr(), design_id=anchor[1] if anchor else None,
+        analysis_method="static_semantic", relation_modality=modality, soundness=soundness,
+        completeness=completeness, provenance=prov,
+    )
 
 
-def _mutable_global(cursor):
+def _mutable_global(cursor: _ci.Cursor) -> bool:
     return (cursor.semantic_parent.kind.name in ("NAMESPACE", "TRANSLATION_UNIT")
             and not cursor.type.is_const_qualified() and "constexpr" not in (t.spelling for t in cursor.get_tokens()))
 
 
-def _opaque(spelling):
+def _opaque(spelling: str) -> bool:
     return spelling == "void *" or any(s in spelling for s in ("std::any", "std::function<", "(*)"))
 
 
-def policy_facts(cursor, path):
+def policy_facts(cursor: _ci.Cursor, path: str) -> dict[str, object] | None:
     kind, rule = cursor.kind.name, None
     spelling = cursor.type.get_canonical().spelling
     if kind == "CXX_METHOD" and cursor.is_virtual_method():
@@ -102,49 +118,66 @@ def policy_facts(cursor, path):
     return None
 
 
-def _remember(symbols, symbol):
+def _remember(symbols: dict[str, ObservedSymbol], symbol: ObservedSymbol) -> None:
     usr = symbol.compiler_identity
-    old = symbols.get(usr)
+    old = symbols.get(usr) if usr else None
     if usr and (old is None or (symbol.file.endswith(HEADERS) and not old.file.endswith(HEADERS)) or symbol.design_id):
         symbols[usr] = symbol
 
 
-def inspect_cursor(state, path, cursor, meta):
+def _call_edge(path: str, cursor: _ci.Cursor, root: Path, prov: Provenance,
+               modality: RelationModality, soundness: Soundness, completeness: Completeness) -> ObservedEdge | None:
+    ref = cursor.referenced
+    dest = local(ref.location, root) if ref else None
+    if not ref or not dest:
+        return None
+    virtual = ref.kind.name == "CXX_METHOD" and ref.is_virtual_method()
+    return ObservedEdge(
+        file=path, line=cursor.location.line, target_file=dest, target_symbol=qualified(ref),
+        kind="call", analysis_method="static_semantic",
+        relation_modality="may" if virtual else modality,
+        soundness="unsound" if virtual else soundness,
+        completeness="partial" if virtual else completeness,
+        provenance=prov,
+    )
+
+
+def inspect_cursor(state: tuple[ObservationIR, Path, dict[str, list[str]], dict[str, ObservedSymbol]],
+                   path: str, cursor: _ci.Cursor, prov: Provenance, modality: RelationModality,
+                   soundness: Soundness, completeness: Completeness) -> None:
     kind = cursor.kind.name
     report, root, lines, symbols = state
     if kind in FUNCTIONS | TYPES and cursor.spelling:
-        _remember(symbols, map_symbol(cursor, path, lines[path], meta))
+        _remember(symbols, map_symbol(cursor, path, lines[path], prov, modality, soundness, completeness))
     if kind in FUNCTIONS and cursor.mangled_name:
         report.native_symbols.setdefault(qualified(cursor), {})[cursor.type.get_canonical().spelling] = cursor.mangled_name
-    if kind == "CALL_EXPR" and cursor.referenced:
-        ref = cursor.referenced
-        dest = local(ref.location, root)
-        if dest:
-            edge_meta = dict(meta)
-            if ref.kind.name == "CXX_METHOD" and ref.is_virtual_method():
-                edge_meta.update(relation_modality="may", soundness="unsound", completeness="partial")
-            report.edges.append(ObservedEdge(file=path, line=cursor.location.line, target_file=dest,
-                                target_symbol=qualified(ref), kind="call", **edge_meta))
-    if meta["completeness"] == "complete" and (fact := policy_facts(cursor, path)):
+    if kind == "CALL_EXPR" and (edge := _call_edge(path, cursor, root, prov, modality, soundness, completeness)):
+        report.edges.append(edge)
+    if completeness == "complete" and (fact := policy_facts(cursor, path)):
         report.policy_facts.append(fact)
 
 
-def inspect_unit(tu, state, source, prov):
+def inspect_unit(tu: _ci.TranslationUnit,
+                 state: tuple[ObservationIR, Path, dict[str, list[str]], dict[str, ObservedSymbol]],
+                 source: str, prov: Provenance) -> None:
     report, root, lines, _ = state
     errors = [d.spelling for d in tu.diagnostics if d.severity >= d.Error]
-    meta = {"analysis_method": "static_semantic", "relation_modality": "must" if not errors else "unknown",
-            "soundness": "sound" if not errors else "unsound", "completeness": "complete" if not errors else "partial",
-            "provenance": prov}
+    modality: RelationModality = "must" if not errors else "unknown"
+    soundness: Soundness = "sound" if not errors else "unsound"
+    completeness: Completeness = "complete" if not errors else "partial"
     if errors:
         report.errors[source] = "\n".join(errors)
     for inc in tu.get_includes():
         src = local(inc.location, root)
         target = Path(inc.include.name)
-        if src in lines and target.is_relative_to(root):
-            report.edges.append(ObservedEdge(file=src, line=inc.location.line, target_file=target.relative_to(root).as_posix(),
-                                             kind="import", **meta))
+        if src is not None and src in lines and target.is_relative_to(root):
+            report.edges.append(ObservedEdge(
+                file=src, line=inc.location.line, target_file=target.relative_to(root).as_posix(),
+                kind="import", analysis_method="static_semantic", relation_modality=modality,
+                soundness=soundness, completeness=completeness, provenance=prov,
+            ))
     for path, cursor in cursors(tu.cursor, root):
-        inspect_cursor(state, path, cursor, meta)
+        inspect_cursor(state, path, cursor, prov, modality, soundness, completeness)
 
 
 def _include_dirs(files: dict[str, bytes]) -> list[str]:
@@ -218,39 +251,57 @@ def _merge_tu(report: ObservationIR, symbols: dict, tu_report: ObservationIR, tu
     report.errors.update(tu_report.errors)
 
 
-def _parse_tu(path: str, report: ObservationIR, files: dict[str, bytes], ci, ctx: dict) -> set[str]:
-    key = _tu_key(path, report.file_hashes[path], ctx["db_hash"])
-    hit, cached_deps = _replay_tu(report, ctx["symbols"], key, ctx["cache"])
+@dataclass
+class _UnitCtx:
+    temp: str
+    includes: list[str]
+    database: bytes | None
+    db_hash: str
+    prov: Provenance
+    lines: dict[str, list[str]]
+    cache: FactCache | None
+    symbols: dict[str, ObservedSymbol] = field(default_factory=dict)
+    root: Path | None = None
+    base_args: list[str] = field(default_factory=list)
+    flags: dict[str, list[str]] = field(default_factory=dict)
+    index: _ci.Index | None = None
+
+
+def _parse_tu(path: str, report: ObservationIR, files: dict[str, bytes], ci: ModuleType, ctx: _UnitCtx) -> set[str]:
+    key = _tu_key(path, report.file_hashes[path], ctx.db_hash)
+    hit, cached_deps = _replay_tu(report, ctx.symbols, key, ctx.cache)
     if hit:
         return cached_deps
-    if ctx["root"] is None:
-        root = Path(ctx["temp"]) / "source"
+    if ctx.root is None:
+        root = Path(ctx.temp) / "source"
         _materialize(root, files)
-        ctx["root"] = root
-        ctx["base_args"] = ["-std=c++20", "-x", "c++", "-I" + str(root),
-                            *["-I" + str(root / d) for d in ctx["includes"]], *system_includes()]
-        ctx["flags"] = compile_flags(ctx["database"], files, root)
-        ctx["index"] = ci.Index.create()
+        ctx.root = root
+        ctx.base_args = ["-std=c++20", "-x", "c++", "-I" + str(root),
+                         *["-I" + str(root / d) for d in ctx.includes], *system_includes()]
+        ctx.flags = compile_flags(ctx.database, files, root)
+        ctx.index = ci.Index.create()
+    assert ctx.root is not None and ctx.index is not None
     tu_report = ObservationIR(snapshot_identity=report.snapshot_identity)
-    tu_symbols: dict = {}
+    tu_symbols: dict[str, ObservedSymbol] = {}
     deps = {path: report.file_hashes[path]}
     try:
-        unit = ctx["index"].parse(str(ctx["root"] / path), args=[*ctx["base_args"], *ctx["flags"].get(path, [])])
-        inspect_unit(unit, (tu_report, ctx["root"], ctx["lines"], tu_symbols), path, ctx["prov"])
+        unit = ctx.index.parse(str(ctx.root / path), args=[*ctx.base_args, *ctx.flags.get(path, [])])
+        inspect_unit(unit, (tu_report, ctx.root, ctx.lines, tu_symbols), path, ctx.prov)
         for inc in unit.get_includes():
             dest = Path(inc.include.name)
-            if dest.is_relative_to(ctx["root"]):
-                rel = dest.relative_to(ctx["root"]).as_posix()
+            if dest.is_relative_to(ctx.root):
+                rel = dest.relative_to(ctx.root).as_posix()
                 if rel in report.file_hashes:
                     deps[rel] = report.file_hashes[rel]
     except ci.TranslationUnitLoadError as exc:
         tu_report.errors[path] = str(exc)
-    _merge_tu(report, ctx["symbols"], tu_report, tu_symbols)
-    _store_tu(path, key, deps, tu_report, tu_symbols, ctx["cache"])
+    _merge_tu(report, ctx.symbols, tu_report, tu_symbols)
+    _store_tu(path, key, deps, tu_report, tu_symbols, ctx.cache)
     return set(deps)
 
 
-def analyze(report, files, ci, database, cache: FactCache | None = None):
+def analyze(report: ObservationIR, files: dict[str, bytes], ci: ModuleType, database: bytes | None,
+            cache: FactCache | None = None) -> None:
     includes = _include_dirs(files)
     db_hash = hashlib.sha256(database or b"").hexdigest()[:16]
     prov = Provenance(analyzer="libclang", version=importlib.metadata.version("libclang"),
@@ -258,14 +309,14 @@ def analyze(report, files, ci, database, cache: FactCache | None = None):
                       config_hash=hashlib.sha256(repr([includes, db_hash]).encode()).hexdigest())
     lines = {p: blob.decode("utf8", errors="replace").splitlines() for p, blob in files.items()}
     with tempfile.TemporaryDirectory(prefix="adh-cpp-") as temp:
-        ctx = {"temp": temp, "root": None, "includes": includes, "database": database, "db_hash": db_hash,
-               "prov": prov, "lines": lines, "symbols": {}, "cache": cache}
+        ctx = _UnitCtx(temp=temp, includes=includes, database=database, db_hash=db_hash,
+                       prov=prov, lines=lines, cache=cache)
         covered: set[str] = set()
         for path in [p for p in files if not p.endswith(HEADERS)]:
             covered.update(_parse_tu(path, report, files, ci, ctx))
         for path in [p for p in files if p.endswith(HEADERS) and p not in covered]:
             _parse_tu(path, report, files, ci, ctx)
-        report.symbols.extend(ctx["symbols"].values())
+        report.symbols.extend(ctx.symbols.values())
         report.edges = list({e.model_dump_json(): e for e in report.edges}.values())
 
 

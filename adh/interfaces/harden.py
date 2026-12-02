@@ -1,6 +1,7 @@
 """Coordinate observed annotation proposals, the independent body lock and publication."""
 import ast
 from contextlib import closing
+from pathlib import Path
 import shlex
 
 from adh.adapters import git
@@ -14,8 +15,8 @@ from adh.rules.source import parse
 from adh.storage import config
 
 
-def _targets(files, paths):
-    result = set()
+def _targets(files: dict[str, bytes], paths: list[str]) -> list[str]:
+    result: set[str] = set()
     for path in paths:
         prefix = relative_path(path).rstrip("/")
         matches = {p for p in files if p.endswith(".py") and (p == prefix or p.startswith(prefix + "/"))}
@@ -25,14 +26,14 @@ def _targets(files, paths):
     return sorted(result)
 
 
-def _command(test_command, files):
+def _command(test_command: str | None, files: dict[str, bytes]) -> list[str]:
     command = shlex.split(test_command) if test_command else []
     if not command and any(p.split("/")[-1].startswith("test_") or p.endswith("_test.py") for p in files):
         return ["python", "-m", "pytest", "-q", "tests"] if any(p.startswith("tests/") for p in files) else ["python", "-m", "pytest", "-q"]
     return command
 
 
-def _pinned_targets(files, targets, ref):
+def _pinned_targets(files: dict[str, bytes], targets: list[str], ref: str) -> dict[str, bool]:
     graph = config.graph_from(files.get(config.CONTRACT), ref)
     rules = config.rules_from(files.get(config.RULES))
     return {name: "contract_pinned" in locks(graph, rules, name) for name in targets}
@@ -49,7 +50,7 @@ def _enclosing_functions(source: str, edited: str, error_lines: set[int]) -> set
             if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name in names}
 
 
-def _check_paths(files, edits, ref):
+def _check_paths(files: dict[str, bytes], edits: dict[str, bytes], ref: str) -> None:
     graph = config.graph_from(files.get(config.CONTRACT), ref)
     rules = config.rules_from(files.get(config.RULES))
     for name, updated in edits.items():
@@ -59,8 +60,9 @@ def _check_paths(files, edits, ref):
             raise ValueError(f"{name}: " + " ".join(f.message for f in findings))
 
 
-def _build_edits(files, targets, samples, pinned_only, skip):
-    edits = {}
+def _build_edits(files: dict[str, bytes], targets: list[str], samples: dict[str, dict],
+                 pinned_only: dict[str, bool], skip: dict[str, set[int]]) -> dict[str, bytes]:
+    edits: dict[str, bytes] = {}
     for name in targets:
         source = files[name].decode("utf8")
         if pinned_only[name] or skip.get(name):
@@ -73,7 +75,8 @@ def _build_edits(files, targets, samples, pinned_only, skip):
     return edits
 
 
-def _rollback_edits(files, targets, samples, pinned_only):
+def _rollback_edits(files: dict[str, bytes], targets: list[str], samples: dict[str, dict],
+                    pinned_only: dict[str, bool]) -> dict[str, bytes]:
     skip: dict[str, set[int]] = {}
     edits = _build_edits(files, targets, samples, pinned_only, skip)
     for _ in range(4):
@@ -92,7 +95,7 @@ def _rollback_edits(files, targets, samples, pinned_only):
     return edits
 
 
-def harden(project, paths, test_command, dry_run):
+def harden(project: Path, paths: list[str], test_command: str | None, dry_run: bool) -> dict[str, object]:
     oid = git.capture(project)
     files = git.blobs(project, oid)
     ref = git.branch(project)

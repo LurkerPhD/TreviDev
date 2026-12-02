@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 10
+spec_revision: 12
 layers:
 - Host
 - Analysis
@@ -100,6 +100,7 @@ modules:
   - adh/adapters/cpp.py
   - adh/adapters/cpp_build.py
   - adh/adapters/oracles.py
+  - adh/adapters/registry.py
   exports: []
   target_path: adh/adapters
   language: python
@@ -199,8 +200,8 @@ interfaces:
   confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.mutations.apply_delta
-  signature: '(graph: ContractGraph, operations: list[dict[str, Any]], approved: bool=False)
-    -> ContractGraph'
+  signature: '(graph: ContractGraph, operations: list[dict[str, object]], approved:
+    bool=False) -> ContractGraph'
   language: null
 - design_id: engine.diff
   status: pinned
@@ -573,8 +574,8 @@ interfaces:
   confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.replace_files
-  signature: '(root: Path, before: dict[str, bytes | None], after: dict[str, bytes
-    | None], modes: dict[str, int] | None=None) -> None'
+  signature: '(root: Path, before: Mapping[str, bytes | None], after: Mapping[str,
+    bytes | None], modes: dict[str, int] | None=None) -> None'
   language: null
 - design_id: engine.annotate
   status: pinned
@@ -692,6 +693,59 @@ interfaces:
   signature: '(baseline_files: dict[str, bytes], candidate_files: dict[str, bytes],
     targets: list[str]) -> dict[str, set[int]]'
   language: null
+- design_id: adapters.check_strict_types
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: adh.adapters.type_sampling.check_strict_types
+  signature: '(files: dict[str, bytes], targets: list[str]) -> list[tuple[str, int,
+    str]]'
+  language: null
+- design_id: adapters.observe_languages
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: adh.adapters.registry.observe_languages
+  signature: '(oid: str, files: dict[str, bytes], rules: GuardrailConfig, cache: FactCache
+    | None=None) -> ObservationIR'
+  language: null
+- design_id: adapters.detect_languages
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: adh.adapters.registry.detect_languages
+  signature: '(files: dict[str, bytes], rules: GuardrailConfig) -> list[ContractLanguage]'
+  language: null
+- design_id: adapters.probe_tools
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: adh.adapters.registry.probe_tools
+  signature: '(languages: list[ContractLanguage] | None=None) -> dict[str, dict[str,
+    str | None]]'
+  language: null
+- design_id: rules.test_path
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: rules
+  qualified_name: adh.rules.source.test_path
+  signature: '(path: str) -> bool'
+  language: null
 data_types:
 - design_id: contracts.ContractGraph
   status: pinned
@@ -736,7 +790,7 @@ data_types:
     onboarding_tier: OnboardingTier
     mutation_lock: MutationLock
     lane: str
-    status: ContractStatus
+    status: ContractStatus | None
   language: null
 - design_id: contracts.PublicInterface
   status: pinned
@@ -869,6 +923,7 @@ data_types:
     max_file_lines: int
     max_function_complexity: int
     strict_typing: bool
+    languages: list[ContractLanguage]
   language: null
 - design_id: contracts.GuardrailFinding
   status: pinned
@@ -1010,6 +1065,42 @@ data_types:
   module: storage
   name: StorageError
   qualified_name: adh.storage.state.StorageError
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.Completeness
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: contracts
+  name: Completeness
+  qualified_name: adh.contracts.vocabulary.Completeness
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.RelationModality
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: contracts
+  name: RelationModality
+  qualified_name: adh.contracts.vocabulary.RelationModality
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.Soundness
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: contracts
+  name: Soundness
+  qualified_name: adh.contracts.vocabulary.Soundness
   kind: alias
   fields: {}
   language: null

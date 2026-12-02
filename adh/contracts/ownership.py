@@ -15,6 +15,6 @@ def effective_status(graph: ContractGraph, item: Managed) -> ContractStatus:
     module_id = item.module if isinstance(item, (PublicInterface, DataType)) else None
     if module_id is not None:
         for m in graph.modules:
-            if m.design_id == module_id:
+            if m.design_id == module_id and m.status is not None:
                 return m.status
     return "pinned" if item.contract_origin == "human_pinned" else "draft"

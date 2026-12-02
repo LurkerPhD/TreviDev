@@ -9,7 +9,7 @@ from dataclasses import fields
 
 from adh.contracts.models import ObservationIR, ObservedEdge, ObservedSymbol, Provenance
 from adh.adapters import FactCache
-from .python_facts import FACTS_FORMAT, FileFacts, ImportSite, parse_file
+from .python_facts import Call, FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
@@ -48,30 +48,44 @@ def _read_facts(raw: bytes, digest: str, cache: FactCache | None) -> FileFacts:
     return facts
 
 
-def _metadata(provenance, mode, located):
-    return dict(analysis_method="static_semantic", relation_modality=mode,
-                soundness="sound" if located and mode == "must" else "unsound",
-                completeness="complete" if located and mode == "must" else "partial",
-                provenance=provenance)
+from collections.abc import Iterator
+from adh.contracts.vocabulary import Completeness, RelationModality, Soundness
 
 
-def _imports(index: SnapshotIndex, mod: str, site: ImportSite, prov: Provenance):
+def _soundness(mode: RelationModality, located: bool) -> Soundness:
+    return "sound" if located and mode == "must" else "unsound"
+
+
+def _completeness(mode: RelationModality, located: bool) -> Completeness:
+    return "complete" if located and mode == "must" else "partial"
+
+
+def _imports(index: SnapshotIndex, mod: str, site: ImportSite, prov: Provenance) -> Iterator[ObservedEdge]:
     base, full, file = index.import_target(mod, site)
     source = (mod + "." + site.scope) if site.scope else mod
-    details = dict(file=index.modules[mod], line=site.line, source_symbol=source, kind="import")
-    mode = "must" if site.direct and base and site.name != "*" else "may"
-    yield ObservedEdge(**details, target_symbol=full or None, target_file=file, **_metadata(prov, mode, bool(file)))
+    mode: RelationModality = "must" if site.direct and base and site.name != "*" else "may"
+    yield ObservedEdge(
+        file=index.modules[mod], line=site.line, source_symbol=source, kind="import",
+        target_symbol=full or None, target_file=file, analysis_method="static_semantic",
+        relation_modality=mode, soundness=_soundness(mode, bool(file)),
+        completeness=_completeness(mode, bool(file)), provenance=prov,
+    )
     # A facade contributes the physical import edge AND the resolved dependency
     # on its implementing symbol when these reach different files.
     binding = index.follow(full)
     owner = index.owners.get(binding.name)
-    resolved_file = index.modules.get(owner)
+    resolved_file = index.modules.get(owner) if owner is not None else None
     if resolved_file and resolved_file != file:
-        yield ObservedEdge(**details, target_file=resolved_file, target_symbol=binding.name,
-                           is_reexport=True, **_metadata(prov, "may", True))
+        yield ObservedEdge(
+            file=index.modules[mod], line=site.line, source_symbol=source, kind="import",
+            target_file=resolved_file, target_symbol=binding.name, is_reexport=True,
+            analysis_method="static_semantic", relation_modality="may",
+            soundness="unsound", completeness="partial", provenance=prov,
+        )
 
 
-def _public_imports(index, mod, file, facts, names, report, prov):
+def _public_imports(index: SnapshotIndex, mod: str, file: str, facts: FileFacts,
+                    names: list[str], report: ObservationIR, prov: Provenance) -> None:
     for site in facts.imports:
         report.edges.extend(_imports(index, mod, site, prov))
         alias = site.alias or site.name
@@ -80,23 +94,33 @@ def _public_imports(index, mod, file, facts, names, report, prov):
         bound = index.lookup(mod, "", alias)
         definition = index.definitions.get(bound.name)
         if definition and site.direct:
-            report.symbols.append(ObservedSymbol(file=file, line=site.line,
-                symbol_identity=mod + "." + alias, signature=definition.signature,
-                fields=definition.fields, **_metadata(prov, "must" if bound.certain else "may", True)))
+            mode: RelationModality = "must" if bound.certain else "may"
+            report.symbols.append(ObservedSymbol(
+                file=file, line=site.line, symbol_identity=mod + "." + alias,
+                signature=definition.signature, fields=definition.fields,
+                analysis_method="static_semantic", relation_modality=mode,
+                soundness=_soundness(mode, True), completeness=_completeness(mode, True), provenance=prov,
+            ))
 
-def _call(index, mod, file, call, prov):
+
+def _call(index: SnapshotIndex, mod: str, file: str, call: Call, prov: Provenance) -> ObservedEdge | None:
     binding = index.call_target(mod, call)
     if not binding.name and index.is_noise_call(mod, call):
         return None
     owner = index.owners.get(binding.name)
-    mode = ("must" if binding.certain else "may") if binding.name else "unknown"
+    mode: RelationModality = ("must" if binding.certain else "may") if binding.name else "unknown"
     source = mod + "." + call.scope if call.scope else mod
-    return ObservedEdge(file=file, line=call.line, source_symbol=source,
-        target_file=index.modules.get(owner), target_symbol=binding.name or None, kind="call",
-        **_metadata(prov, mode, bool(owner)))
+    located = bool(owner)
+    return ObservedEdge(
+        file=file, line=call.line, source_symbol=source,
+        target_file=index.modules.get(owner) if owner is not None else None,
+        target_symbol=binding.name or None, kind="call", analysis_method="static_semantic",
+        relation_modality=mode, soundness=_soundness(mode, located),
+        completeness=_completeness(mode, located), provenance=prov,
+    )
 
 
-def _project(index: SnapshotIndex, mod: str, facts: FileFacts, report: ObservationIR, prov: Provenance):
+def _project(index: SnapshotIndex, mod: str, facts: FileFacts, report: ObservationIR, prov: Provenance) -> None:
     file = index.modules[mod]
     names = index.public_names(mod, facts)
     report.exports[file] = names
@@ -104,10 +128,13 @@ def _project(index: SnapshotIndex, mod: str, facts: FileFacts, report: Observati
         report.explicit_exports.append(file)
     for definition in facts.definitions:
         symbol = mod + "." + definition.name
-        mode = "may" if symbol in index.ambiguous else "must"
-        report.symbols.append(ObservedSymbol(file=file, line=definition.line, symbol_identity=symbol,
+        mode: RelationModality = "may" if symbol in index.ambiguous else "must"
+        report.symbols.append(ObservedSymbol(
+            file=file, line=definition.line, symbol_identity=symbol,
             signature=definition.signature, fields=definition.fields, design_id=definition.anchor,
-            **_metadata(prov, mode, True)))
+            analysis_method="static_semantic", relation_modality=mode,
+            soundness=_soundness(mode, True), completeness=_completeness(mode, True), provenance=prov,
+        ))
     _public_imports(index, mod, file, facts, names, report, prov)
     report.edges.extend(edge for site in facts.calls if (edge := _call(index, mod, file, site, prov)) is not None)
 
@@ -138,4 +165,4 @@ def observe(snapshot_identity: str, files: dict[str, bytes], cache: FactCache | 
             report.errors[path] = "\n".join(facts.errors)
         _project(index, mod, facts, report, prov)
     report.errors.update(index.anchor_errors())
-    return report.check_snapshot_identity()
+    return ObservationIR.model_validate(report.model_dump())

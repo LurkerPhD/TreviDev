@@ -10,7 +10,8 @@ from adh.adapters import git
 from adh.interfaces import graph, hooks
 from adh.interfaces.output import emit, protected, repo
 from adh.interfaces.workflow import (
-    approve_oracle as approve_oracle_file, cached_projection, export_html, inspect_readonly,
+    approve_manifest as approve_manifest_file, approve_oracle as approve_oracle_file,
+    cached_projection, export_html, inspect_readonly,
     inspect_snapshot, observe_baseline, path_lock, sync_policy_digest,
 )
 from adh.storage import config
@@ -153,6 +154,13 @@ def review_triage(oracle_id: str, approve: str | None = None, json: bool = False
 def approve_oracle(path: str, json: bool = False) -> None:
     """Approve the current contents of a protected oracle file for commit gating."""
     emit(approve_oracle_file(repo(), path), json)
+
+
+@app.command("approve-manifest")
+@protected
+def approve_manifest(path: str, json: bool = False) -> None:
+    """Approve the current contents of a locked dependency manifest for commit gating."""
+    emit(approve_manifest_file(repo(), path), json)
 
 
 @app.command()

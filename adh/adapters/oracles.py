@@ -25,13 +25,13 @@ def oracle_environment(path: str) -> dict:
     return context
 
 
-def _outcome(result, classification, detail):
+def _outcome(result: str, classification: str, detail: str) -> dict[str, str]:
     text = re.sub(r"(/[^ \n]*adh-oracle-[^ /]+)|(\b\d+\.\d+s\b)", "<run>", detail)[-4000:]
     return {"result": result, "classification": classification, "diagnostic": text,
             "signature": hashlib.sha256(text.encode()).hexdigest()}
 
 
-def _run(args, root):
+def _run(args: list[str], root: Path) -> subprocess.CompletedProcess[bytes]:
     names = ("PATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP", "LANG")
     env = {key: os.environ[key] for key in names if key in os.environ}
     env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONDONTWRITEBYTECODE="1", LC_ALL="C")
@@ -65,7 +65,7 @@ sys.exit(status)
 """
 
 
-def _python(root, path, receipt):
+def _python(root: Path, path: str, receipt: Path) -> dict[str, str]:
     proc = _run([sys.executable, "-I", "-c", _DRIVER, str(root), path, str(receipt)], root)
     detail = (proc.stdout + proc.stderr).decode(errors="replace")
     if not receipt.is_file():
@@ -78,7 +78,7 @@ def _python(root, path, receipt):
     return _outcome("passed", "unknown", detail)
 
 
-def _include_dirs(paths):
+def _include_dirs(paths: list[str]) -> list[str]:
     includes = {str(Path(p).parent) for p in paths if p.endswith((".h", ".hpp", ".hh", ".hxx"))}
     includes.update(str(parent) for p in paths for parent in Path(p).parents if parent.name == "include")
     return ["-I"+p for p in sorted(includes)]
@@ -102,7 +102,8 @@ def _compile_objects(compiler: str, root: Path, sources: list[str], includes: li
     return objects, None
 
 
-def _cpp(root, paths, exe, database, *, link_only=False, oracle_path=None):
+def _cpp(root: Path, paths: list[str], exe: Path, database: bytes | None, *,
+         link_only: bool = False, oracle_path: str | None = None) -> dict[str, str]:
     compiler = shutil.which("clang++")
     if not compiler:
         return _outcome("inconclusive", "environment_failure", "clang++ is unavailable")

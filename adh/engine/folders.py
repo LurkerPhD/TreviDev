@@ -2,23 +2,23 @@
 import ast
 from pathlib import PurePosixPath
 
-from adh.contracts.models import ContractGraph
+from adh.contracts.models import ContractGraph, Module
 
 
-def module_name(path, strip_src: bool = True):
+def module_name(path: str, strip_src: bool = True) -> str:
     stripped = path.removeprefix("src/") if strip_src else path
     value = stripped.removesuffix(".py").replace("/", ".")
     return value.removesuffix(".__init__")
 
 
-def _target(mod, path):
-    dest = PurePosixPath(mod.target_path)
+def _target(mod: Module, path: str) -> str:
+    dest = PurePosixPath(mod.target_path or "")
     if dest.suffix and len(mod.members) != 1:
         raise ValueError(f"file target for multi-file module {mod.design_id}")
     return str(dest if dest.suffix else dest / PurePosixPath(path).name)
 
 
-def moves_for(graph: ContractGraph, files):
+def moves_for(graph: ContractGraph, files: dict[str, bytes]) -> dict[str, str]:
     moves, destinations = {}, set()
     for item in graph.modules:
         if not item.target_path:
@@ -38,7 +38,7 @@ def moves_for(graph: ContractGraph, files):
     return moves
 
 
-def _absolute(node, source, strip_src: bool = True):
+def _absolute(node: ast.ImportFrom, source: str, strip_src: bool = True) -> str:
     if not node.level:
         return node.module or ""
     package = module_name(source, strip_src).split(".")
@@ -49,7 +49,7 @@ def _absolute(node, source, strip_src: bool = True):
     return ".".join([*package[:len(package)-node.level+1], *([node.module] if node.module else [])])
 
 
-def _plain(node, mapping, bindings):
+def _plain(node: ast.Import, mapping: dict[str, str], bindings: dict[str, str]) -> str:
     parts = []
     for alias in node.names:
         target = mapping.get(alias.name, alias.name)
@@ -60,9 +60,9 @@ def _plain(node, mapping, bindings):
     return "import " + ", ".join(parts)
 
 
-def _from(node, source, mapping, strip_src: bool = True):
+def _from(node: ast.ImportFrom, source: str, mapping: dict[str, str], strip_src: bool = True) -> str:
     base = _absolute(node, source, strip_src)
-    groups = {}
+    groups: dict[str, list[str]] = {}
     for alias in node.names:
         full = ".".join(filter(None, [base, alias.name]))
         dest = mapping.get(full)
@@ -76,7 +76,8 @@ def _from(node, source, mapping, strip_src: bool = True):
                      for parent, names in groups.items())
 
 
-def _replacement(node, source, destination, mapping, bindings, strip_src: bool = True):
+def _replacement(node: ast.AST, source: str, destination: str, mapping: dict[str, str],
+                 bindings: dict[str, str], strip_src: bool = True) -> str | None:
     if isinstance(node, ast.Import) and any(a.name in mapping for a in node.names):
         return _plain(node, mapping, bindings)
     if bindings and isinstance(node, ast.Attribute):
@@ -89,14 +90,14 @@ def _replacement(node, source, destination, mapping, bindings, strip_src: bool =
     return None
 
 
-def _source_names(tree):
+def _source_names(tree: ast.AST) -> tuple[set[str], set[str]]:
     bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
     bound.update(n.arg for n in ast.walk(tree) if isinstance(n, ast.arg))
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | bound
     return bound, used
 
 
-def _check_root_uses(tree, dotted, aliases):
+def _check_root_uses(tree: ast.AST, dotted: set[str], aliases: list[ast.alias]) -> None:
     preserved = {a.name.partition(".")[0] for a in aliases if not a.asname and a.name not in dotted}
     roots = {n.partition(".")[0] for n in dotted} - preserved
     covered = {id(child) for n in ast.walk(tree) if isinstance(n, ast.Attribute) and ast.unparse(n) in dotted
@@ -106,12 +107,12 @@ def _check_root_uses(tree, dotted, aliases):
             raise ValueError(f"package {node.id} is also used independently; bind that package explicitly")
 
 
-def _dotted_bindings(tree, mapping):
+def _dotted_bindings(tree: ast.AST, mapping: dict[str, str]) -> dict[str, str]:
     aliases = [a for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
     dotted = {a.name for a in aliases if not a.asname and "." in a.name and a.name in mapping}
     _check_root_uses(tree, dotted, aliases)
     bound, used = _source_names(tree)
-    bindings = {}
+    bindings: dict[str, str] = {}
     for name in sorted(dotted):
         if name.partition(".")[0] in bound:
             raise ValueError(f"shadowed package in qualified import: {name}")
@@ -123,9 +124,13 @@ def _dotted_bindings(tree, mapping):
     return bindings
 
 
-def _text_edits(tree, offsets, source, destination, mapping, bindings, strip_src: bool = True):
-    edits = []
+def _text_edits(tree: ast.AST, offsets: list[int], source: str, destination: str,
+                mapping: dict[str, str], bindings: dict[str, str],
+                strip_src: bool = True) -> list[tuple[int, int, bytes]]:
+    edits: list[tuple[int, int, bytes]] = []
     for node in ast.walk(tree):
+        if not isinstance(node, ast.expr | ast.stmt) or node.end_lineno is None or node.end_col_offset is None:
+            continue
         replacement = _replacement(node, source, destination, mapping, bindings, strip_src)
         if replacement is None:
             continue
@@ -134,7 +139,7 @@ def _text_edits(tree, offsets, source, destination, mapping, bindings, strip_src
     return edits
 
 
-def _encoding(blob):
+def _encoding(blob: bytes) -> str:
     if blob.startswith(b"\xef\xbb\xbf"):
         return "utf-8-sig"
     for line in blob.splitlines()[:2]:
@@ -150,7 +155,7 @@ def _encoding(blob):
     return "utf8"
 
 
-def rewrite(source, destination, blob, mapping, strip_src: bool = True):
+def rewrite(source: str, destination: str, blob: bytes, mapping: dict[str, str], strip_src: bool = True) -> bytes:
     encoding = _encoding(blob)
     normalized = blob.decode(encoding).encode("utf8")
     tree = ast.parse(blob)
@@ -173,14 +178,14 @@ def rewrite(source, destination, blob, mapping, strip_src: bool = True):
     return result
 
 
-def relocated(name, names):
+def relocated(name: str, names: dict[str, str]) -> str:
     for old in sorted(names, key=len, reverse=True):
         if name == old or name.startswith(old + "."):
             return names[old] + name[len(old):]
     return name
 
 
-def membership_delta(graph, moves, names):
+def membership_delta(graph: ContractGraph, moves: dict[str, str], names: dict[str, str]) -> list[dict]:
     operations = []
     for mod in graph.modules:
         members = []
@@ -205,7 +210,7 @@ _BEGIN = "# ADH container exports\n"
 _END = "# End ADH container exports\n"
 
 
-def _strip_generated(old):
+def _strip_generated(old: str) -> str:
     start = old.find(_BEGIN)
     if start >= 0:
         stop = old.find(_END, start)
@@ -215,7 +220,7 @@ def _strip_generated(old):
     return old
 
 
-def _facade(blob, export_names):
+def _facade(blob: bytes, export_names: dict[str, str]) -> bytes:
     old = _strip_generated(blob.decode("utf-8"))
     tree = ast.parse(old)
     stripped = old.splitlines(keepends=True)
@@ -230,7 +235,7 @@ def _facade(blob, export_names):
     return ((prefix + "\n\n" if prefix else "") + section).encode("utf-8")
 
 
-def _export_symbols(graph, strip_src: bool) -> dict[str, str]:
+def _export_symbols(graph: ContractGraph, strip_src: bool) -> dict[str, str]:
     modules = {m.design_id: m for m in graph.modules}
     symbols = {x.design_id: x.qualified_name for x in graph.interfaces}
     for dt in graph.data_types:
@@ -244,7 +249,8 @@ def _export_symbols(graph, strip_src: bool) -> dict[str, str]:
     return symbols
 
 
-def _facades(graph, files, names, strip_src: bool = True):
+def _facades(graph: ContractGraph, files: dict[str, bytes], names: dict[str, str],
+             strip_src: bool = True) -> dict[str, bytes]:
     symbols = _export_symbols(graph, strip_src)
     parents = {m.parent for m in graph.modules}
     result = {}

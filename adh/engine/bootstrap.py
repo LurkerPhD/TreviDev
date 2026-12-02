@@ -151,7 +151,7 @@ def _observed_relations(modules: list[Module], ir: ObservationIR) -> list[Relati
         if dst_sib.module_role == "infrastructure" or (src_sib.design_id, dst_sib.design_id) in seen:
             continue
         seen.add((src_sib.design_id, dst_sib.design_id))
-        relations.append(Relation(**{"from": src_sib.design_id, "to": dst_sib.design_id, "kind": "depends_on"}))
+        relations.append(Relation.model_validate({"from": src_sib.design_id, "to": dst_sib.design_id, "kind": "depends_on"}))
     return relations
 
 

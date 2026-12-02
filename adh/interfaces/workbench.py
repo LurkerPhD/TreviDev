@@ -28,11 +28,15 @@ class Edit(BaseModel):
     graph_version: str
 
 
-def create_app(repo, origin, secret):
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
+from pathlib import Path
+
+
+def create_app(repo: Path, origin: str, secret: str) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
-    async def local_request(request: Request, call_next):
+    async def local_request(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         if request.headers.get("host") != urlsplit(origin).netloc:
             return Response("Local host required", status_code=403)
         if request.method == "POST":
@@ -46,21 +50,21 @@ def create_app(repo, origin, secret):
         return response
 
     @app.get("/", response_class=HTMLResponse)
-    def workspace():
+    def workspace() -> str:
         html = render_html(cached_projection(repo))
         return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
 
     @app.get("/workbench.js")
-    def javascript():
+    def javascript() -> Response:
         return Response(SCRIPT, media_type="application/javascript")
 
     @app.get("/api/graph")
-    def graph():
+    def graph() -> dict[str, object]:
         raw = (repo / config.CONTRACT).read_bytes()
         data = config.graph_from(raw, git.branch(repo)).model_dump(mode="json", by_alias=True)
         return {"graph": data, "version": sha256(raw).hexdigest()}
 
-    def change(edit, preview):
+    def change(edit: Edit, preview: bool) -> dict[str, object]:
         try:
             return mutate(repo, edit.operations, human=True, preview=preview, confirmation=edit.review_id,
                           expected_graph=edit.graph_version)
@@ -68,22 +72,22 @@ def create_app(repo, origin, secret):
             raise HTTPException(409, str(error)) from error
 
     @app.post("/api/preview")
-    def preview(edit: Edit):
+    def preview(edit: Edit) -> dict[str, object]:
         return change(edit, True)
 
     @app.post("/api/apply")
-    def apply(edit: Edit):
+    def apply(edit: Edit) -> dict[str, object]:
         return change(edit, False)
 
     @app.get("/api/events")
-    async def events(once: bool = False):
+    async def events(once: bool = False) -> StreamingResponse:
         return StreamingResponse(_events(repo, once), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no"})
 
     return app
 
 
-async def _events(repo, once):
+async def _events(repo: Path, once: bool) -> AsyncIterator[str]:
     last = None
     while True:
         branch, tree = await asyncio.to_thread(lambda: (git.branch(repo), git.capture(repo)))
@@ -97,9 +101,13 @@ async def _events(repo, once):
         await asyncio.sleep(1)
 
 
+class _AppServer(ThreadingHTTPServer):
+    app: FastAPI
+
+
 class LocalHTTP(BaseHTTPRequestHandler):
     """Serve a single local ASGI HTTP app, including streamed response body chunks."""
-    def handle_request(self):
+    def handle_request(self) -> None:
         parts = urlsplit(self.path)
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -114,25 +122,31 @@ class LocalHTTP(BaseHTTPRequestHandler):
                  "client": self.client_address, "headers": [(k.lower().encode(), v.encode("latin1")) for k, v in self.headers.items()]}
 
         received = False
-        async def receive():
+        async def receive() -> dict[str, object]:
             nonlocal received
             if not received:
                 received = True
                 return {"type": "http.request", "body": body, "more_body": False}
             await asyncio.Event().wait()
+            return {"type": "http.disconnect"}
 
-        async def send(event):
+        async def send(event: MutableMapping[str, object]) -> None:
             if event["type"] == "http.response.start":
-                self.send_response(event["status"])
-                for key, val in event.get("headers", []):
-                    self.send_header(key.decode(), val.decode("latin1"))
+                self.send_response(int(str(event["status"])))
+                headers = event.get("headers", [])
+                if isinstance(headers, list):
+                    for key, val in headers:
+                        self.send_header(key.decode(), val.decode("latin1"))
                 self.end_headers()
             elif event["type"] == "http.response.body":
-                self.wfile.write(event.get("body", b""))
-                self.wfile.flush()
+                chunk = event.get("body", b"")
+                if isinstance(chunk, (bytes, bytearray)):
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
 
         try:
-            asyncio.run(self.server.app(scope, receive, send))
+            if isinstance(self.server, _AppServer):
+                asyncio.run(self.server.app(scope, receive, send))
         except (ConnectionError, OSError):
             self.close_connection = True
 
@@ -140,8 +154,8 @@ class LocalHTTP(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
-def serve(repo, port):
-    with ThreadingHTTPServer(("127.0.0.1", port), LocalHTTP) as server:
+def serve(repo: Path, port: int) -> None:
+    with _AppServer(("127.0.0.1", port), LocalHTTP) as server:
         origin = f"http://127.0.0.1:{server.server_port}"
         secret = secrets.token_urlsafe(32)
         server.app = create_app(repo, origin, secret)

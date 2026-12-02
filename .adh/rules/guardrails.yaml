@@ -15,3 +15,4 @@ max_changed_modules: 12
 max_deleted_lines: 400
 max_file_lines: 350
 max_function_complexity: 12
+strict_typing: true

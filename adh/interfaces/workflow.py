@@ -10,14 +10,14 @@ from pathlib import Path
 
 from adh.adapters import LanguageAdapter, git
 from adh.adapters.python import observe
-from adh.adapters.cpp import observe_cpp
+from adh.adapters.registry import observe_languages
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
-from adh.interfaces.verification import evidence
+from adh.interfaces.verification import evidence, strict_type_findings
 from adh.rules import evaluate
 from adh.storage import config
 from adh.storage.state import Store
@@ -39,18 +39,17 @@ def database(repo: Path) -> Store:
 
 def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: GuardrailConfig,
                 adapter: LanguageAdapter = observe) -> ObservationIR:
-    scoped = {p: data for p, data in files.items() if p.endswith(".py") and
-              any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
-    if "pyproject.toml" in files:
-        scoped["pyproject.toml"] = files["pyproject.toml"]
-    result = adapter(oid, scoped, store)
-    cpp = {p: data for p, data in files.items() if p.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".c"))
-           and any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
-    if cpp and adapter is observe:
-        observe_cpp(result, cpp, files.get("compile_commands.json"), store)
+    if adapter is observe:
+        result = observe_languages(oid, files, rules, store)
+    else:
+        scoped = {p: data for p, data in files.items() if p.endswith(".py") and
+                  any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
+        if "pyproject.toml" in files:
+            scoped["pyproject.toml"] = files["pyproject.toml"]
+        result = adapter(oid, scoped, store)
     if result.snapshot_identity != oid:
         raise ValueError("language adapter returned an observation for another snapshot")
-    return result.check_snapshot_identity()
+    return ObservationIR.model_validate(result.model_dump())
 
 
 @dataclass
@@ -167,10 +166,25 @@ def _approved_oracles(store: Store | None, ref: str, baseline: SnapshotInput, ca
     return approved
 
 
-def _keep_finding(finding: GuardrailFinding, approved_contract: bool, approved_oracles: set[str], historical: bool) -> bool:
+def _approved_manifests(store: Store | None, ref: str, candidate: SnapshotInput) -> set[str]:
+    if store is None:
+        return set()
+    approved: set[str] = set()
+    for path, blob in candidate.files.items():
+        if any(fnmatchcase(path, pat) for pat in candidate.rules.manifest_paths):
+            digest = hashlib.sha256(blob).hexdigest()
+            if store.cache_get(f"approved_manifest/{ref}/{path}") == digest:
+                approved.add(path)
+    return approved
+
+
+def _keep_finding(finding: GuardrailFinding, approved_contract: bool, approved_oracles: set[str],
+                  approved_manifests: set[str], historical: bool) -> bool:
     if approved_contract and finding.rule_id == "mutation_lock.contract_pinned":
         return False
     if finding.rule_id == "mutation_lock.frozen" and finding.file in approved_oracles:
+        return False
+    if finding.rule_id == "dependency.manifest_lock" and finding.file in approved_manifests:
         return False
     if historical and finding.rule_id.startswith(("blast_radius.", "mutation_lock.", "dependency.manifest_lock")):
         return False
@@ -180,24 +194,28 @@ def _keep_finding(finding: GuardrailFinding, approved_contract: bool, approved_o
 def _collect_diagnostics(repo: Path, store: Store | None, ref: str, candidate: SnapshotInput,
                          baseline: SnapshotInput, current: ObservationIR, earlier: ObservationIR,
                          layout: dict, adapter: LanguageAdapter, approved_oracles: set[str],
-                         historical: bool, initial: list[dict]) -> list[dict]:
+                         approved_manifests: set[str], historical: bool, initial: list[dict]) -> list[dict]:
     diagnostics = list(initial)
     approved_contract = (candidate.graph != baseline.graph and store is not None
                          and store.policy_digest(ref) == policy_digest(
                              candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
     for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
-        if _keep_finding(finding, approved_contract, approved_oracles, historical):
+        if _keep_finding(finding, approved_contract, approved_oracles, approved_manifests, historical):
             diagnostics.append(finding.model_dump())
     if not historical:
         for finding in _baseline_diagnostics(store, ref, candidate, baseline, current, earlier, layout, adapter):
-            if not (finding["rule_id"] == "mutation_lock.frozen" and finding["file"] in approved_oracles):
-                diagnostics.append(finding)
+            if finding["rule_id"] == "mutation_lock.frozen" and finding["file"] in approved_oracles:
+                continue
+            if finding["rule_id"] == "dependency.manifest_lock" and finding["file"] in approved_manifests:
+                continue
+            diagnostics.append(finding)
     return diagnostics
 
 
 def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
                 adapter: LanguageAdapter = observe, cached: bool = True,
-                settle: bool = False, publish=None, scope=None,
+                settle: bool = False, publish: tuple[str, int] | None = None,
+                scope: set[str] | None = None,
                 override_graph: ContractGraph | None = None,
                 historical: bool = False) -> dict:
     candidate, baseline = _candidate_inputs(repo, oid, base, ref, override_graph)
@@ -207,8 +225,12 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
     approved_oracles = _approved_oracles(store, ref, baseline, candidate)
+    approved_manifests = _approved_manifests(store, ref, candidate)
     diagnostics = _collect_diagnostics(repo, store, ref, candidate, baseline, current, earlier,
-                                       layout, adapter, approved_oracles, historical, report["findings"])
+                                       layout, adapter, approved_oracles, approved_manifests,
+                                       historical, report["findings"])
+    if settle and not historical:
+        diagnostics.extend(strict_type_findings(candidate.graph, candidate.rules, candidate.files))
     unique = {json.dumps(f, sort_keys=True): f for f in diagnostics}
     report.update(snapshot_identity=oid, base_snapshot=base, baseline_ref=ref,
                   spec_revision=candidate.graph.spec_revision, findings=list(unique.values()),
@@ -220,7 +242,7 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     return report
 
 
-def _ratchet(report, store, baseline, candidate):
+def _ratchet(report: dict, store: Store | None, baseline: SnapshotInput, candidate: SnapshotInput) -> None:
     prefix = ".adh/rules/constraints/"
     paths = sorted(p for p in baseline.files.keys() | candidate.files.keys() if p.startswith(prefix))
     relations = {(r.source, r.target) for r in candidate.graph.relations if r.kind == "forbidden_dependency"}
@@ -232,7 +254,8 @@ def _ratchet(report, store, baseline, candidate):
                 message=error, suggested_fix="Restore the approved constraint and its graph relation.").model_dump())
 
 
-def _receipt_error(path, store, report, baseline, candidate, relations):
+def _receipt_error(path: str, store: Store | None, report: dict, baseline: SnapshotInput,
+                   candidate: SnapshotInput, relations: set[tuple[str, str]]) -> str | None:
     original, current = baseline.files.get(path), candidate.files.get(path)
     if original is not None and current != original:
         return "An approved constraint was removed or replaced."
@@ -241,7 +264,7 @@ def _receipt_error(path, store, report, baseline, candidate, relations):
     if original is None and (store is None or store.cache_get(key) != digest):
         return "New constraint has no matching local approval receipt."
     try:
-        rule = json.loads(current)["rule"]
+        rule = json.loads(current or b"")["rule"]
         pair = rule["source"], rule["target"]
         if rule["op"] != "forbid_edge" or pair not in relations:
             return "An approved forbidden relation is absent from the graph."
@@ -250,7 +273,7 @@ def _receipt_error(path, store, report, baseline, candidate, relations):
     return None
 
 
-def gate_candidate(repo, ref, oid, base, scope=None):
+def gate_candidate(repo: Path, ref: str, oid: str, base: str, scope: set[str] | None = None) -> dict:
     with closing(database(repo)) as store:
         return _assessment(repo, store, ref, oid, base, cached=False, settle=True, scope=scope)
 
@@ -359,16 +382,24 @@ def path_lock(repo: Path, pattern: str, lock: str) -> dict:
         return {"path": pattern, "mutation_lock": lock}
 
 
-def approve_oracle(repo: Path, path: str) -> dict:
+def _approve_file(repo: Path, prefix: str, label: str, path: str) -> dict[str, object]:
     rel = relative_path(path)
     target = repo / rel
     if not target.is_file():
-        raise ValueError(f"missing oracle file: {rel}")
+        raise ValueError(f"missing {label} file: {rel}")
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     ref = git.branch(repo)
     with closing(database(repo)) as store, store.writer():
-        store.cache_put(f"approved_oracle/{ref}/{rel}", digest)
+        store.cache_put(f"{prefix}/{ref}/{rel}", digest)
     return {"branch": ref, "path": rel, "digest": digest, "approved": True}
+
+
+def approve_oracle(repo: Path, path: str) -> dict[str, object]:
+    return _approve_file(repo, "approved_oracle", "oracle", path)
+
+
+def approve_manifest(repo: Path, path: str) -> dict[str, object]:
+    return _approve_file(repo, "approved_manifest", "manifest", path)
 
 
 def export_html(repo: Path, report: dict, name: str, out: Path | None = None) -> None:

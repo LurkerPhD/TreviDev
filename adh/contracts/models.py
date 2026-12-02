@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ast
-from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from adh.contracts.vocabulary import (
@@ -39,7 +38,7 @@ def _python_signature(signature: str) -> str:
     return result + (" -> " + ast.unparse(fn.returns) if fn.returns else "")
 
 
-def _sync_status_fields(data: dict[str, Any], default_status: ContractStatus | None) -> dict[str, Any]:
+def _sync_status_fields(data: dict[str, object], default_status: ContractStatus | None) -> dict[str, object]:
     out = dict(data)
     status, origin = out.get("status"), out.get("contract_origin")
     if status is None and origin == "human_pinned":
@@ -65,10 +64,10 @@ class Managed(Record):
 
     @model_validator(mode="before")
     @classmethod
-    def sync_status(cls, data: Any) -> Any:
+    def sync_status(cls, data: object) -> object:
         if isinstance(data, dict):
-            default = "draft" if cls is Module else None
-            return _sync_status_fields(data, default)
+            default: ContractStatus | None = "draft" if cls is Module else None
+            return _sync_status_fields({str(k): v for k, v in data.items()}, default)
         return data
 
 
@@ -84,7 +83,7 @@ class Module(Managed):
     onboarding_tier: OnboardingTier = "glass_box_strict"
     mutation_lock: MutationLock = "unlocked"
     lane: str = "Domain"
-    status: ContractStatus = "draft"
+    status: ContractStatus | None = "draft"
 
     @field_validator("members")
     @classmethod
@@ -315,6 +314,7 @@ class GuardrailConfig(Record):
     core_paths: list[str] = ["*.py"]
     entry_points: list[str] = Field(default_factory=list)
     scan_paths: list[str] = ["*"]
+    languages: list[ContractLanguage] = Field(default_factory=list)
     max_changed_modules: int = Field(default=12, ge=1)
     max_deleted_lines: int = Field(default=400, ge=0)
     max_file_lines: int = Field(default=350, ge=1)

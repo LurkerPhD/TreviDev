@@ -299,6 +299,16 @@ relations:
 | **3. `pure` vs `effectful` 副作用物理隔离** | Agent 在纯计算核中偷摸读写文件、读环境变量、拉网络或修改外部时间/随机状态，导致不可预测副作用与测试困难 | 基于静态 `import` 与符号调用传播检查：所有标注 **`effect_purity: pure`** 的模块，**严禁导入或间接依赖任何 I/O 与环境副作用模块**（Python 如 `os.environ`、`pathlib.Path.write_*`、`subprocess`、`socket`、`sqlite3`、`urllib`/`httpx`、`time.time`/`random` 全局源；C++ 如 `<fstream>`、`<filesystem>` 写接口、POSIX socket/exec）。副作用必须收敛到薄薄的 **`effectful`** 外壳层，通过参数向纯核心传入不可变输入数据。 | 仅显式声明为 `effectful` 的适配器、CLI/API 入口与存储外壳允许执行外部副作用 |
 | **4. 复杂度硬配额与反糊弄检查** | Agent 倾向写出上千行单文件巨石（God File）、高扇出上帝类，以及靠 `TODO`/空分支/死代码糊弄交差 | ① **结构物理配额**（阈值可配置）：单文件可执行行数上限（默认 $\le 350$ 行）、单函数圈复杂度上限（默认 $\le 12$）、单模块公开接口数上限与领域扇出依赖数上限（默认 $\le 5$）——触顶直接打回倒逼 Agent 在内环合理拆分子模块；<br/>② **反糊弄扫描（Anti-Slop）**：拦截未绑定明确追踪 ID 的 `TODO` / `FIXME` / `pass` 空实现体 / `raise NotImplementedError`、空 `except ...: pass` / `catch (...) {}` 吞异常块、未使用的函数参数及零入度无出口死函数。 | 框架级骨架生成期若处于占位状态须明确标记，不可通过提交终检门禁 |
 
+### Python 严格静态类型子集与双轨边界（`strict_typing`）
+
+当仓库启用 `GuardrailConfig.strict_typing: true` 时，所有已 `pinned` 的 `glass_box_strict` Python 生产模块（排除 `tests/` 与 `observed_legacy` 模块）必须遵守以下零豁免静态子集硬门禁：
+
+1. **全量静态签名注解（`glass.untyped`）**：所有函数与方法（含私有辅助函数与嵌套函数，除类方法首参 `self`/`cls` 外）必须显式标注全部参数类型与返回类型。
+2. **禁止不透明类型（`glass.opaque_type`）**：严禁在函数签名或变量注解中使用 `Any` / `typing.Any`；开放值载体须使用显式领域类型、`Union`、`Protocol`、`object` 或受约束泛型。
+3. **禁止动态逃逸（`glass.dynamic_escape`）**：严禁使用通配符导入（`from ... import *`）以及 `getattr`、`setattr`、`delattr`、`exec`、`eval`、`__import__`、`globals`、`locals`、`importlib.import_module` 等动态反射/逃逸调用。
+4. **Pyright 零错误硬门禁（`glass.typecheck`）与反抑制（`anti_suppression`）**：收口与提交门禁在不可变快照上对受管 `glass_box_strict` Python 文件运行 `Pyright`，要求零错误（若 `pyright` 运行时不可用，直接报 `glass.typecheck_unavailable` 硬阻断），同时由 `anti_suppression` 拦截新增 `# type: ignore` / `# pyright: ignore` 绕过注释。
+5. **双轨边界与第三方适配封装**：`observed_legacy` 模块保持按需观测与棘轮治理，不强行触发 `strict_typing` 阻塞；需要对接无类型第三方库的逻辑必须收敛至 `adapters/` 边界模块内部封装，向域内暴露强类型接口与数据结构。
+
 ## 5.3 开箱即用的标准宿主静态护栏包（`Host Guardrail Pack`）与两级裁决
 
 为了让任意宿主工程在执行 `adh init` 后**无需先写完完整 `Contract Graph` 即可立即获得防失控收益**，ADH 将专门克制 Coding Agent 高频失败模式的通用检查打包为 **`Host Guardrail Pack`**（配置于 `.adh/rules/guardrails.yaml`），并把检查结果直接投影到回合/PR 架构可视化图上。
@@ -344,6 +354,13 @@ S11 在 Rich 与受控样例上验证了 Phase 1 Python 路线 A。Python 适配
 | **第一语言** | **Python（Strictly-Typed Profile）** | 标准库 `ast` 树精确遍历 + `Pyright`（严苛类型校验与调用/类型解析）+ 可选 `scip-python` | 针对 `glass_box_strict` 强制公开接口 100% 类型注解、`@dataclass(frozen=True)`/`Pydantic` 数据结构与 `__all__` 显式导出；让 **ADH 自身（Python 实现）实现 Day-1 Dogfooding** |
 | **第二语言** | **C++（C++20 Profile）** | 复用 Stage 0 `S04` 验证的 `libclang` + `compile_commands.json`（及 `clangd`/SCIP 扩展） | 由 Build Adapter 统一自动提取 `-isystem` 系统头路径、锁定 `LC_ALL=C` 解析诊断、过滤系统头私有 AST 节点避开绑定枚举缺口 |
 | **扩展接口** | **Rust / TypeScript / Fortran 等** | 实现极薄的 `LanguageAdapter` 协议（`extract_observation_ir(snapshot)` + `run_glass_box_lint(snapshot, rules)`），可直连 SCIP 索引器或 LSP | 只要输出统一的 `(Module, Symbol, NormalizedSignature, CallEdge, TypeFlowEdge)` 与五维属性，即可无缝复用全部上层图差分与可视化能力 |
+
+### 语言工具链惰性加载（Lazy-Loaded `LanguageToolchain`）
+
+核心包仅依赖轻量基础运行库，各语言工具链按需声明为可选扩展依赖（如 `[python]`、`[cpp]`、`[ui]`、`[all]`），并通过统一的语言注册表在运行期惰性加载：
+
+- 依据快照内命中 `scan_paths` 的文件扩展名与 `GuardrailConfig.languages` 过滤列表自动识别活跃语言集合；
+- 仅对活跃语言执行延迟导入与观测（例如纯 Python 仓库或 `languages: ["python"]` 时绝不导入 C++ 适配器或 `libclang`），并由 `probe_tools` 统一探测当前环境可用工具（Python 的 `pyright`/`pytest`，C++ 的 `libclang`/`clang++`/`nm`）。
 
 ## 6.2 快照一致性与双层观测围栏（吸收 `S08` 实测）
 

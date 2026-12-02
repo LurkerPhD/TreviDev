@@ -170,7 +170,7 @@ def evaluate(graph: ContractGraph, config: GuardrailConfig, before: dict[str, by
     result.extend(duplicates(graph, old.parsed, new.parsed))
     return sorted(result, key=lambda f: (f.file, f.line, f.rule_id, f.message))
 
-def _cpp_facts(graph, ir):
+def _cpp_facts(graph: ContractGraph, ir: ObservationIR) -> list[GuardrailFinding]:
     result = []
     for fact in ir.policy_facts:
         module = owner(graph, fact["file"])

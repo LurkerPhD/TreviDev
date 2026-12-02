@@ -2,20 +2,21 @@
 from contextlib import closing
 import hashlib
 import json
+from pathlib import Path
 import sys
 
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
 from adh.adapters import git
-from adh.contracts.models import ObservationIR, ObservedEdge, Provenance, relative_path
+from adh.contracts.models import ContractGraph, ObservationIR, ObservedEdge, Provenance, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.mutations import apply_delta, diff
 from adh.interfaces.workflow import cached_projection, database, policy_digest
 from adh.rules.boundaries import preflight
 from adh.storage import config
-from adh.storage.state import StorageError
+from adh.storage.state import StorageError, Store
 
 
 class Arguments(BaseModel):
@@ -58,12 +59,12 @@ TOOLS = {
 }
 
 
-def _identity(ref, fingerprint, operations):
+def _identity(ref: str, fingerprint: str, operations: list[dict]) -> str:
     data = json.dumps([ref, fingerprint, operations], sort_keys=True, ensure_ascii=False).encode()
     return hashlib.sha256(data).hexdigest()
 
 
-def _pinned(graph):
+def _pinned(graph: ContractGraph) -> dict[str, dict]:
     records = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
     return {i.design_id: i.model_dump() for i in records if effective_status(graph, i) == "pinned"}
 
@@ -80,7 +81,7 @@ def _reaches(adj: dict[str, set[str]], start: str, target: str) -> bool:
     return False
 
 
-def _check_new_cycles(graph, candidate) -> None:
+def _check_new_cycles(graph: ContractGraph, candidate: ContractGraph) -> None:
     orig_edges = {(r.source, r.target) for r in graph.relations if r.kind != "forbidden_dependency"}
     cand_edges = [(r.source, r.target) for r in candidate.relations if r.kind != "forbidden_dependency"]
     added = set(cand_edges) - orig_edges
@@ -94,7 +95,7 @@ def _check_new_cycles(graph, candidate) -> None:
             raise ValueError("proposal introduces a dependency cycle")
 
 
-def _proposal(graph, operations):
+def _proposal(graph: ContractGraph, operations: list[dict]) -> ContractGraph:
     if not operations or any(not isinstance(o, dict) for o in operations):
         raise ValueError("expected a nonempty list of graph operations")
     reserved = {"approved", "approve", "confirmed_by", "actor", "contract_origin", "change_authority"}
@@ -107,7 +108,7 @@ def _proposal(graph, operations):
     return candidate
 
 
-def _trusted(repo, ref, store, contract, rules):
+def _trusted(repo: Path, ref: str, store: Store, contract: bytes, rules: bytes) -> str:
     fingerprint = policy_digest(contract, rules)
     if store.policy_digest(ref) == fingerprint:
         return fingerprint
@@ -117,7 +118,8 @@ def _trusted(repo, ref, store, contract, rules):
     return fingerprint
 
 
-def mutate(repo, operations, *, human=False, preview=False, confirmation=None, expected_graph=None):
+def mutate(repo: Path, operations: list[dict], *, human: bool = False, preview: bool = False,
+           confirmation: str | None = None, expected_graph: str | None = None) -> dict[str, object]:
     """Compare-and-apply using the same locked graph state for validation and persistence."""
     ref = git.branch(repo)
     with closing(database(repo)) as store, store.writer():
@@ -144,7 +146,7 @@ def mutate(repo, operations, *, human=False, preview=False, confirmation=None, e
         return {**response, "applied": True}
 
 
-def _import_file(names, symbol):
+def _import_file(names: dict[str, str], symbol: str) -> str | None:
     while symbol:
         if symbol in names:
             return names[symbol]
@@ -152,7 +154,7 @@ def _import_file(names, symbol):
     return None
 
 
-def constraint(repo, rule_spec, approval=None):
+def constraint(repo: Path, rule_spec: dict, approval: str | None = None) -> dict[str, object]:
     spec = RuleSpec.model_validate(rule_spec).model_dump()
     operation = {"op": "forbid_edge", **spec}
     ref = git.branch(repo)
@@ -180,7 +182,7 @@ def constraint(repo, rule_spec, approval=None):
         return {**result, "applied": True, "receipt": name}
 
 
-def _planned(graph, path, imports, names):
+def _planned(graph: ContractGraph, path: str, imports: list[str], names: dict[str, str]) -> list[dict]:
     prov = Provenance(analyzer="preflight", version="1", snapshot_identity="preflight", config_hash="")
     edges = []
     for symbol in imports:
@@ -196,11 +198,11 @@ def _planned(graph, path, imports, names):
 
 
 class Cooperation:
-    def __init__(self, repo):
+    def __init__(self, repo: Path) -> None:
         self.repo = repo
-        self.stamp = None
+        self.stamp: list[tuple[int, int, int]] | None = None
 
-    def refresh(self):
+    def refresh(self) -> None:
         paths = [self.repo / n for n in (config.CONTRACT, config.RULES)]
         stamp = [(s.st_ino, s.st_mtime_ns, s.st_size) for s in (p.stat() for p in paths)]
         if stamp != self.stamp:
@@ -213,7 +215,7 @@ class Cooperation:
                 for mod in self.graph.modules for p in mod.members if p.endswith(".py")}
             self.stamp = stamp
 
-    def get_pinned_contracts(self, scope=None):
+    def get_pinned_contracts(self, scope: str | None = None) -> dict[str, object]:
         self.refresh()
         scopes = {m.design_id for m in self.graph.modules if scope is None or scope == m.design_id or scope in m.members}
         pinned = _pinned(self.graph)
@@ -222,17 +224,17 @@ class Cooperation:
                 "relations": [r.model_dump(by_alias=True) for r in self.graph.relations if r.source in scopes],
                 "rules": self.rules.model_dump()}
 
-    def preflight_check(self, target_file, planned_imports):
+    def preflight_check(self, target_file: str, planned_imports: list[str]) -> dict[str, object]:
         self.refresh()
         path = relative_path(target_file)
         hits = [r.model_dump() for r in preflight(self.graph, self.rules, path, planned_imports=planned_imports)]
         hits.extend(_planned(self.graph, path, planned_imports, self.names))
         return {"ok": not any(f["severity"] == "hard_block" for f in hits), "findings": hits}
 
-    def propose_contract_graph(self, operations):
+    def propose_contract_graph(self, operations: list[dict]) -> dict[str, object]:
         return mutate(self.repo, operations)
 
-    def explain_drift(self, base_snapshot=None):
+    def explain_drift(self, base_snapshot: str | None = None) -> dict[str, object]:
         report = cached_projection(self.repo, base_snapshot)
         return {
             "snapshot_identity": report["snapshot_identity"],
@@ -253,10 +255,10 @@ class Cooperation:
             "analysis_errors": report.get("analysis_errors"),
         }
 
-    def propose_constraint_rule(self, rule_spec):
+    def propose_constraint_rule(self, rule_spec: dict) -> dict[str, object]:
         return constraint(self.repo, rule_spec)
 
-    def call(self, name, arguments):
+    def call(self, name: str, arguments: dict) -> dict[str, object]:
         params = TOOLS[name][0].model_validate(arguments)
         handlers = {
             "get_pinned_contracts": self.get_pinned_contracts,
@@ -268,17 +270,17 @@ class Cooperation:
         return handlers[name](**params.model_dump())
 
 
-def error(key, code, message):
+def error(key: object, code: int, message: str) -> dict[str, object]:
     return {"jsonrpc": "2.0", "id": key, "error": {"code": code, "message": message}}
 
 
 class Session:
-    def __init__(self, repo):
+    def __init__(self, repo: Path) -> None:
         self.tools = Cooperation(repo)
         self.ready = False
         self.initialized = False
 
-    def request(self, message):
+    def request(self, message: object) -> dict[str, object] | None:
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
             return error(None, -32600, "Invalid JSON-RPC request")
         method = message["method"]
@@ -291,13 +293,13 @@ class Session:
             return error(key, -32602, "Expected object parameters")
         return self.dispatch(key, method, params)
 
-    def dispatch(self, key, method, params):
+    def dispatch(self, key: object, method: str, params: dict) -> dict[str, object]:
         if method == "initialize":
             if not isinstance(params.get("protocolVersion"), str) or self.initialized:
                 return error(key, -32602, "Invalid initialization")
             self.initialized = True
-            result = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
-                      "serverInfo": {"name": "adh", "version": "0.1.0"}}
+            result: dict[str, object] = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
+                                        "serverInfo": {"name": "adh", "version": "0.1.0"}}
         elif method == "ping":
             result = {}
         elif not self.ready:
@@ -309,12 +311,13 @@ class Session:
             name = params.get("name")
             if not isinstance(name, str) or name not in TOOLS:
                 return error(key, -32602, "Unknown tool")
-            result = self.call(name, params.get("arguments", {}))
+            args = params.get("arguments", {})
+            result = self.call(name, args if isinstance(args, dict) else {})
         else:
             return error(key, -32601, "Method not found")
         return {"jsonrpc": "2.0", "id": key, "result": result}
 
-    def call(self, name, args):
+    def call(self, name: str, args: dict) -> dict[str, object]:
         try:
             value = self.tools.call(name, args)
         except (ValueError, TypeError, KeyError, OSError, StorageError, yaml.YAMLError) as exc:
@@ -323,7 +326,7 @@ class Session:
                 "structuredContent": value, "isError": False}
 
 
-def serve(repo):
+def serve(repo: Path) -> None:
     session = Session(repo)
     for raw in sys.stdin.buffer:
         try:

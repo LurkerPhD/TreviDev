@@ -1,8 +1,6 @@
 """Atomic Graph Mutation API. A batch either yields a valid new graph or raises."""
 from __future__ import annotations
 
-from typing import Any
-
 from adh.contracts.models import ContractGraph, DataType, PublicInterface
 from adh.engine import mutation_ops as ops
 
@@ -29,11 +27,11 @@ def _boundary(graph: ContractGraph, pinned: set[str]) -> tuple:
     return items_in_scope, [r for r in graph.relations if r.source in pinned], graph.layers
 
 
-def _check_layer_order(graph: ContractGraph, args: dict[str, Any], approved: bool) -> None:
+def _check_layer_order(graph: ContractGraph, args: dict[str, object], approved: bool) -> None:
     if approved or not graph.layers:
         return
-    src = module(graph, args["source"])
-    dst = module(graph, args["target"])
+    src = module(graph, str(args["source"]))
+    dst = module(graph, str(args["target"]))
     if dst.module_role == "infrastructure":
         return
     if src.lane in graph.layers and dst.lane in graph.layers:
@@ -61,7 +59,7 @@ def _apply_one(draft: ContractGraph, operation: dict, approved: bool) -> bool:
     return changed or (action == "pin" and draft != before)
 
 
-def apply_delta(graph: ContractGraph, operations: list[dict[str, Any]], approved: bool = False) -> ContractGraph:
+def apply_delta(graph: ContractGraph, operations: list[dict[str, object]], approved: bool = False) -> ContractGraph:
     draft = graph.model_copy(deep=True)
     approved_change = False
     for operation in operations:
@@ -79,7 +77,7 @@ def _one(graph: ContractGraph, op: str, approved: bool = False, **fields: object
 
 
 def create_module(graph: ContractGraph, design_id: str, **fields: object) -> ContractGraph:
-    return _one(graph, "create_module", design_id=design_id, **fields)
+    return _one(graph, "create_module", False, design_id=design_id, **fields)
 
 
 def remove_module(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:

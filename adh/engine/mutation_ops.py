@@ -1,7 +1,7 @@
 """Pure graph mutation primitive handlers for Contract Graph Protocol v2.1."""
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import cast
 
 from adh.contracts.models import (
     ContractGraph, DataType, Managed, Module, OracleContract, PublicInterface, Relation,
@@ -51,8 +51,8 @@ def _sink_if_leaf(graph: ContractGraph, parent_id: str | None) -> None:
     graph.modules.append(core)
 
 
-def op_create_module(graph: ContractGraph, design_id: str, **fields: Any) -> None:
-    item = Module(design_id=design_id, **fields)
+def op_create_module(graph: ContractGraph, design_id: str, **fields: object) -> None:
+    item = Module.model_validate({"design_id": design_id, **fields})
     if item.contract_origin == "human_pinned" or item.status == "pinned":
         raise ValueError("create a draft, then pin it")
     _sink_if_leaf(graph, item.parent)
@@ -171,7 +171,7 @@ def op_remove_datatype(graph: ContractGraph, design_id: str) -> None:
 
 def op_edge(graph: ContractGraph, source: str, target: str, kind: str = "depends_on",
             rationale: str = "") -> None:
-    relation = Relation(source=source, target=target, kind=kind, rationale=rationale)
+    relation = Relation.model_validate({"from": source, "to": target, "kind": kind, "rationale": rationale})
     if relation not in graph.relations:
         graph.relations.append(relation)
 

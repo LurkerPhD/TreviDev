@@ -146,25 +146,25 @@ def _oracles(graph: ContractGraph, ir: ObservationIR, base: ObservationIR | None
     return items
 
 
-def _slice_leaves(graph):
+def _slice_leaves(graph: ContractGraph) -> tuple[dict[str, Module], dict[str, set[str]]]:
     parents = {m.parent for m in graph.modules}
     modules = {m.design_id: m for m in graph.modules}
-    leaves = {}
+    leaves: dict[str, set[str]] = {}
     for mod in graph.modules:
         if mod.design_id in parents or effective_status(graph, mod) != "pinned":
             continue
-        ancestor = mod
+        ancestor: Module | None = mod
         while ancestor is not None:
             leaves.setdefault(ancestor.design_id, set()).add(mod.design_id)
-            ancestor = modules.get(ancestor.parent)
+            ancestor = modules.get(ancestor.parent) if ancestor.parent is not None else None
     return modules, leaves
 
 
-def _slice_dependencies(graph, leaves):
+def _slice_dependencies(graph: ContractGraph, leaves: dict[str, set[str]]) -> dict[tuple[str, str], str]:
     oracles = {leaf for oracle in graph.oracles if effective_status(graph, oracle) == "pinned"
                for target in oracle.targets for leaf in leaves.get(target, ())}
     modules = {m.design_id: m for m in graph.modules}
-    edges = {}
+    edges: dict[tuple[str, str], str] = {}
     for rel in graph.relations:
         if rel.kind == "forbidden_dependency":
             continue
@@ -175,7 +175,7 @@ def _slice_dependencies(graph, leaves):
     return edges
 
 
-def _milestone(module, protected):
+def _milestone(module: Module, protected: bool) -> str:
     if protected:
         return "BEHAVIOR_VERIFIED"
     if module.language == "cpp":
@@ -185,7 +185,8 @@ def _milestone(module, protected):
     return "INTERFACE_AVAILABLE"
 
 
-def _slice_details(graph, modules, group, needs, protected):
+def _slice_details(graph: ContractGraph, modules: dict[str, Module], group: list[str],
+                   needs: dict[str, str], protected: set[str]) -> dict[str, object]:
     scope = {p for key in group if modules[key].mutation_lock != "frozen" for p in modules[key].members}
     visible = set(group) | needs.keys()
     context = [item.model_dump() for item in [*graph.interfaces, *graph.data_types]
@@ -194,10 +195,10 @@ def _slice_details(graph, modules, group, needs, protected):
             "write_scope": sorted(p for p in scope - protected if not p.startswith("tests/protected/"))}
 
 
-def _work_slices(graph, mappings):
+def _work_slices(graph: ContractGraph, mappings: list[dict]) -> list[dict[str, object]]:
     modules, leaves = _slice_leaves(graph)
     edges = _slice_dependencies(graph, leaves)
-    ids = set().union(*leaves.values())
+    ids: set[str] = set().union(*leaves.values())
     groups = topology(ids, edges, set())["components"]
     keys = {m: f"v{graph.spec_revision}/" + ",".join(f"{len(k)}-{k}" for k in group)
             for group in groups for m in group}
