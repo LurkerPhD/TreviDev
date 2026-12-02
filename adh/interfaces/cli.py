@@ -9,7 +9,10 @@ import typer
 from adh.adapters import git
 from adh.interfaces import graph, hooks
 from adh.interfaces.output import emit, protected, repo
-from adh.interfaces.workflow import cached_projection, export_html, inspect_readonly, inspect_snapshot, path_lock, sync_policy_digest
+from adh.interfaces.workflow import (
+    cached_projection, export_html, inspect_readonly, inspect_snapshot,
+    observe_baseline, path_lock, sync_policy_digest,
+)
 from adh.storage import config
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -42,14 +45,15 @@ def init(install_hooks: bool = False, json: bool = False) -> None:
 
 def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
              gate: bool = False, staged: bool = False,
-             target_repo: Path | None = None, out: Path | None = None) -> None:
+             target_repo: Path | None = None, out: Path | None = None,
+             contract: Path | None = None) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
     if gate:
         result = inspect_snapshot(project, base, staged)
-    elif (project / ".adh").is_dir():
-        result = cached_projection(project, base)
+    elif contract is not None or not (project / ".adh").is_dir():
+        result = inspect_readonly(project, base, contract)
     else:
-        result = inspect_readonly(project, base)
+        result = cached_projection(project, base)
     if html or out is not None:
         export_html(project, result, filename, out=out)
     emit(result, json)
@@ -61,16 +65,30 @@ def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
 @protected
 def xray(html: bool = False, json: bool = False,
          target_repo: Path | None = typer.Option(None, "--repo"),
-         out: Path | None = typer.Option(None, "--out")) -> None:
-    _inspect(json, html, "architecture.html", target_repo=target_repo, out=out)
+         out: Path | None = typer.Option(None, "--out"),
+         contract: Path | None = typer.Option(None, "--contract")) -> None:
+    _inspect(json, html, "architecture.html", target_repo=target_repo, out=out, contract=contract)
 
 
 @app.command()
 @protected
 def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, json: bool = False,
          target_repo: Path | None = typer.Option(None, "--repo"),
-         out: Path | None = typer.Option(None, "--out")) -> None:
-    _inspect(json, html, "diff.html", base_snapshot, target_repo=target_repo, out=out)
+         out: Path | None = typer.Option(None, "--out"),
+         contract: Path | None = typer.Option(None, "--contract")) -> None:
+    _inspect(json, html, "diff.html", base_snapshot, target_repo=target_repo, out=out, contract=contract)
+
+
+@app.command()
+@protected
+def observe(target_repo: Path | None = typer.Option(None, "--repo"),
+            scope: list[str] | None = typer.Option(None, "--scope"),
+            out_contract: Path | None = typer.Option(None, "--out-contract"),
+            out: Path | None = typer.Option(None, "--out"),
+            html: bool = False, json: bool = False) -> None:
+    project = git.root(target_repo.resolve()) if target_repo is not None else repo()
+    html_out = out if out is not None else (project / ".adh/out/architecture.html" if html else None)
+    emit(observe_baseline(project, scope, out_contract, html_out), json)
 
 
 @app.command()

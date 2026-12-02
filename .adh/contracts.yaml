@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 7
+spec_revision: 8
 layers:
 - Host
 - Analysis
@@ -40,6 +40,7 @@ modules:
   members:
   - adh/engine/__init__.py
   - adh/engine/analysis.py
+  - adh/engine/bootstrap.py
   - adh/engine/dependencies.py
   - adh/engine/mutation_ops.py
   - adh/engine/mutations.py
@@ -657,6 +658,17 @@ interfaces:
   qualified_name: adh.engine.evidence.oracle_inputs
   signature: '(graph: ContractGraph, oracle: OracleContract, files: dict[str, bytes],
     edges: list[ObservedEdge], environment: dict) -> tuple[str, list[str]]'
+  language: null
+- design_id: engine.bootstrap_graph
+  status: draft
+  contract_origin: agent_assumed
+  governance_coverage: required_upfront
+  change_authority: planner_approval
+  confirmed_by: null
+  module: engine
+  qualified_name: adh.engine.bootstrap.bootstrap_graph
+  signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str]
+    | None=None) -> ContractGraph'
   language: null
 data_types:
 - design_id: contracts.ContractGraph

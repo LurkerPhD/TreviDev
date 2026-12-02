@@ -14,6 +14,7 @@ from adh.adapters.cpp import observe_cpp
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
+from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
 from adh.interfaces.verification import evidence
@@ -142,10 +143,21 @@ def _baseline_diagnostics(store: Store | None, ref: str, candidate: SnapshotInpu
     return results
 
 
-def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
-                adapter: LanguageAdapter = observe, cached: bool = True, settle: bool = False, publish=None, scope=None) -> dict:
+def _candidate_inputs(repo: Path, oid: str, base: str, ref: str,
+                      override_graph: ContractGraph | None) -> tuple[SnapshotInput, SnapshotInput]:
     candidate = SnapshotInput.read(repo, oid, ref)
     baseline = candidate if oid == base else SnapshotInput.read(repo, base, ref)
+    if override_graph is not None:
+        candidate.graph = override_graph
+        baseline.graph = override_graph
+    return candidate, baseline
+
+
+def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
+                adapter: LanguageAdapter = observe, cached: bool = True,
+                settle: bool = False, publish=None, scope=None,
+                override_graph: ContractGraph | None = None) -> dict:
+    candidate, baseline = _candidate_inputs(repo, oid, base, ref, override_graph)
     cache_store = store if cached else None
     current = observation(cache_store, oid, candidate.files, candidate.rules, adapter)
     earlier = current if oid == base else observation(cache_store, base, baseline.files, candidate.rules, adapter)
@@ -156,9 +168,8 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
                          and store.policy_digest(ref) == policy_digest(
                              candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
     for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
-        if approved_contract and finding.rule_id == "mutation_lock.contract_pinned":
-            continue
-        diagnostics.append(finding.model_dump())
+        if not (approved_contract and finding.rule_id == "mutation_lock.contract_pinned"):
+            diagnostics.append(finding.model_dump())
     diagnostics.extend(_baseline_diagnostics(store, ref, candidate, baseline, current, earlier, layout, adapter))
     unique = {json.dumps(f, sort_keys=True): f for f in diagnostics}
     report.update(snapshot_identity=oid, base_snapshot=base, baseline_ref=ref,
@@ -210,11 +221,36 @@ def inspect_snapshot(repo: Path, base: str | None = None, staged: bool = False) 
     return _run(repo, base, staged, cached=False)
 
 
-def inspect_readonly(repo: Path, base: str | None = None) -> dict:
+def inspect_readonly(repo: Path, base: str | None = None, contract_path: Path | None = None) -> dict:
     ref = git.branch(repo)
     baseline = git.tree(repo, base)
     oid = git.capture_from_tree(repo, baseline if base is None else None, staged=False)
-    return _assessment(repo, None, ref, oid, baseline, cached=False)
+    override = config.graph_from(contract_path.read_bytes(), ref) if contract_path is not None else None
+    return _assessment(repo, None, ref, oid, baseline, cached=False, override_graph=override)
+
+
+def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
+                     out_contract: Path | None = None, out_html: Path | None = None) -> dict:
+    ref = git.branch(repo)
+    head_tree = git.tree(repo)
+    oid = git.capture_from_tree(repo, head_tree, staged=False)
+    files = git.blobs(repo, oid)
+    rules = config.rules_from(files.get(config.RULES))
+    ir = observation(None, oid, files, rules, observe)
+    graph = bootstrap_graph(ir, ref, scope_paths or None)
+    if out_contract is not None:
+        config.atomic_write(out_contract, config.dump(graph))
+    elif (repo / ".adh").is_dir():
+        config.atomic_write(repo / config.CONTRACT, config.dump(graph))
+        sync_policy_digest(repo)
+    report = analyze(graph, ir)
+    report.update(snapshot_identity=oid, base_snapshot=head_tree, baseline_ref=ref,
+                  spec_revision=graph.spec_revision, graph_delta={}, ok=True)
+    if out_contract is not None:
+        report["contract_file"] = str(out_contract)
+    if out_html is not None:
+        export_html(repo, report, "architecture.html", out=out_html)
+    return report
 
 
 def assess_pair(repo: Path, candidate: str, baseline: str, adapter: LanguageAdapter = observe) -> dict:
