@@ -1,5 +1,5 @@
 """Logical ownership is independent of expected physical layout."""
-from adh.contracts.models import ContractGraph, Managed, Module
+from adh.contracts.models import ContractGraph, DataType, Managed, Module, PublicInterface
 from adh.contracts.vocabulary import ContractStatus
 
 
@@ -12,7 +12,7 @@ def owner(graph: ContractGraph, file: str, symbol: str | None = None) -> Module 
 def effective_status(graph: ContractGraph, item: Managed) -> ContractStatus:
     if item.status is not None:
         return item.status
-    module_id = getattr(item, "module", None)
+    module_id = item.module if isinstance(item, (PublicInterface, DataType)) else None
     if module_id is not None:
         for m in graph.modules:
             if m.design_id == module_id:

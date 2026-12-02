@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from adh.contracts.models import ContractGraph, PublicInterface
+from adh.contracts.models import ContractGraph, DataType, PublicInterface
 from adh.engine import mutation_ops as ops
 
 node = ops.node
@@ -25,7 +25,7 @@ _OPERATIONS = {
 def _boundary(graph: ContractGraph, pinned: set[str]) -> tuple:
     items = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
     items_in_scope = [i for i in items if i.design_id in pinned or
-                      (isinstance(i, PublicInterface) and i.module in pinned)]
+                      (isinstance(i, (PublicInterface, DataType)) and i.module in pinned)]
     return items_in_scope, [r for r in graph.relations if r.source in pinned], graph.layers
 
 

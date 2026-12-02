@@ -13,7 +13,7 @@ from .python_facts import FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
-VERSION = f"4.cpython-{sys.version_info.major}.{sys.version_info.minor}"
+VERSION = f"5.cpython-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 def _checksum(key: str, payload: str) -> str:
@@ -86,6 +86,8 @@ def _public_imports(index, mod, file, facts, names, report, prov):
 
 def _call(index, mod, file, call, prov):
     binding = index.call_target(mod, call)
+    if not binding.name and index.is_noise_call(mod, call):
+        return None
     owner = index.owners.get(binding.name)
     mode = ("must" if binding.certain else "may") if binding.name else "unknown"
     source = mod + "." + call.scope if call.scope else mod
@@ -107,7 +109,7 @@ def _project(index: SnapshotIndex, mod: str, facts: FileFacts, report: Observati
             signature=definition.signature, fields=definition.fields, design_id=definition.anchor,
             **_metadata(prov, mode, True)))
     _public_imports(index, mod, file, facts, names, report, prov)
-    report.edges.extend(_call(index, mod, file, site, prov) for site in facts.calls)
+    report.edges.extend(edge for site in facts.calls if (edge := _call(index, mod, file, site, prov)) is not None)
 
 
 def observe(snapshot_identity: str, files: dict[str, bytes], cache: FactCache | None = None) -> ObservationIR:

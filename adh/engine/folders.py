@@ -5,8 +5,9 @@ from pathlib import PurePosixPath
 from adh.contracts.models import ContractGraph
 
 
-def module_name(path):
-    value = path.removeprefix("src/").removesuffix(".py").replace("/", ".")
+def module_name(path, strip_src: bool = True):
+    stripped = path.removeprefix("src/") if strip_src else path
+    value = stripped.removesuffix(".py").replace("/", ".")
     return value.removesuffix(".__init__")
 
 
@@ -31,15 +32,16 @@ def moves_for(graph: ContractGraph, files):
             moves[path] = target
             destinations.add(target.casefold())
     occupied = {p.casefold() for p in files if p not in moves}
-    if occupied & destinations:
-        raise ValueError(f"occupied destination: {sorted(occupied & destinations)}")
+    if collisions := occupied & destinations:
+        pairs = sorted(f"{src} -> {dst}" for src, dst in moves.items() if dst.casefold() in collisions)
+        raise ValueError(f"occupied destination: {pairs}")
     return moves
 
 
-def _absolute(node, source):
+def _absolute(node, source, strip_src: bool = True):
     if not node.level:
         return node.module or ""
-    package = module_name(source).split(".")
+    package = module_name(source, strip_src).split(".")
     if not source.endswith("/__init__.py"):
         package.pop()
     if node.level > len(package):
@@ -58,8 +60,8 @@ def _plain(node, mapping, bindings):
     return "import " + ", ".join(parts)
 
 
-def _from(node, source, mapping):
-    base = _absolute(node, source)
+def _from(node, source, mapping, strip_src: bool = True):
+    base = _absolute(node, source, strip_src)
     groups = {}
     for alias in node.names:
         full = ".".join(filter(None, [base, alias.name]))
@@ -74,16 +76,16 @@ def _from(node, source, mapping):
                      for parent, names in groups.items())
 
 
-def _replacement(node, source, destination, mapping, bindings):
+def _replacement(node, source, destination, mapping, bindings, strip_src: bool = True):
     if isinstance(node, ast.Import) and any(a.name in mapping for a in node.names):
         return _plain(node, mapping, bindings)
     if bindings and isinstance(node, ast.Attribute):
         return bindings.get(ast.unparse(node))
     if isinstance(node, ast.ImportFrom):
-        base = _absolute(node, source)
+        base = _absolute(node, source, strip_src)
         children = {".".join(filter(None, [base, a.name])) for a in node.names}
         if base in mapping or children & mapping.keys() or node.level and source != destination:
-            return _from(node, source, mapping)
+            return _from(node, source, mapping, strip_src)
     return None
 
 
@@ -121,10 +123,10 @@ def _dotted_bindings(tree, mapping):
     return bindings
 
 
-def _text_edits(tree, offsets, source, destination, mapping, bindings):
+def _text_edits(tree, offsets, source, destination, mapping, bindings, strip_src: bool = True):
     edits = []
     for node in ast.walk(tree):
-        replacement = _replacement(node, source, destination, mapping, bindings)
+        replacement = _replacement(node, source, destination, mapping, bindings, strip_src)
         if replacement is None:
             continue
         edits.append((offsets[node.lineno-1] + node.col_offset, offsets[node.end_lineno-1] + node.end_col_offset,
@@ -148,7 +150,7 @@ def _encoding(blob):
     return "utf8"
 
 
-def rewrite(source, destination, blob, mapping):
+def rewrite(source, destination, blob, mapping, strip_src: bool = True):
     encoding = _encoding(blob)
     normalized = blob.decode(encoding).encode("utf8")
     tree = ast.parse(blob)
@@ -157,7 +159,7 @@ def rewrite(source, destination, blob, mapping):
     for line in lines:
         offsets.append(offsets[-1] + len(line))
     bindings = _dotted_bindings(tree, mapping)
-    edits = _text_edits(tree, offsets, source, destination, mapping, bindings)
+    edits = _text_edits(tree, offsets, source, destination, mapping, bindings, strip_src)
     # A qualified reference can include another moved module. Replace the longest
     # expression and skip the enclosed edit to keep byte offsets stable.
     outer = []
@@ -228,8 +230,22 @@ def _facade(blob, export_names):
     return ((prefix + "\n\n" if prefix else "") + section).encode("utf-8")
 
 
-def _facades(graph, files, names):
-    symbols = {x.design_id: x.qualified_name for x in [*graph.interfaces, *graph.data_types]}
+def _export_symbols(graph, strip_src: bool) -> dict[str, str]:
+    modules = {m.design_id: m for m in graph.modules}
+    symbols = {x.design_id: x.qualified_name for x in graph.interfaces}
+    for dt in graph.data_types:
+        if dt.qualified_name:
+            symbols[dt.design_id] = dt.qualified_name
+            continue
+        mod = modules.get(dt.module)
+        py_members = [p for p in (mod.members if mod else []) if p.endswith(".py")]
+        if len(py_members) == 1:
+            symbols[dt.design_id] = f"{module_name(py_members[0], strip_src)}.{dt.name}"
+    return symbols
+
+
+def _facades(graph, files, names, strip_src: bool = True):
+    symbols = _export_symbols(graph, strip_src)
     parents = {m.parent for m in graph.modules}
     result = {}
     for m in graph.modules:
@@ -248,14 +264,15 @@ def _facades(graph, files, names):
 
 
 def plan_folders(graph: ContractGraph, files: dict[str, bytes]) -> tuple[dict[str, str], dict[str, bytes], list[dict]]:
+    strip_src = "src/__init__.py" not in files
     moves = moves_for(graph, files)
-    names = {module_name(src): module_name(dst) for src, dst in moves.items() if src.endswith(".py")}
+    names = {module_name(src, strip_src): module_name(dst, strip_src) for src, dst in moves.items() if src.endswith(".py")}
     writes = {}
     for path, data in files.items():
         dest = moves.get(path, path)
-        edited = rewrite(path, dest, data, names) if names and path.endswith(".py") else data
+        edited = rewrite(path, dest, data, names, strip_src) if names and path.endswith(".py") else data
         if edited != data or path != dest:
             writes[dest] = edited
-    facades = _facades(graph, {**files, **writes}, names)
+    facades = _facades(graph, {**files, **writes}, names, strip_src)
     writes.update({p: data for p, data in facades.items() if files.get(p) != data or p in writes})
     return moves, writes, membership_delta(graph, moves, names)

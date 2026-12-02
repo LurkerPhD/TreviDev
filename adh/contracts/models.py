@@ -42,8 +42,8 @@ def _python_signature(signature: str) -> str:
 def _sync_status_fields(data: dict[str, Any], default_status: ContractStatus | None) -> dict[str, Any]:
     out = dict(data)
     status, origin = out.get("status"), out.get("contract_origin")
-    if status is None and origin is not None:
-        out["status"] = "pinned" if origin == "human_pinned" else "draft"
+    if status is None and origin == "human_pinned":
+        out["status"] = "pinned"
     elif status is None and default_status is not None:
         out["status"] = default_status
     eff_status = out.get("status")
@@ -319,3 +319,4 @@ class GuardrailConfig(Record):
     max_deleted_lines: int = Field(default=400, ge=0)
     max_file_lines: int = Field(default=350, ge=1)
     max_function_complexity: int = Field(default=12, ge=1)
+    strict_typing: bool = False

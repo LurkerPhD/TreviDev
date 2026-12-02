@@ -190,6 +190,7 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     progress = _progress(mappings, markers, unowned)
     return {
         "snapshot_identity": ir.snapshot_identity, "baseline_snapshot": base_ir.snapshot_identity if base_ir else None,
+        "graph_layers": list(graph.layers),
         "nodes": nodes, "edges": _channels(graph, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),

@@ -153,24 +153,62 @@ def _candidate_inputs(repo: Path, oid: str, base: str, ref: str,
     return candidate, baseline
 
 
+def _approved_oracles(store: Store | None, ref: str, baseline: SnapshotInput, candidate: SnapshotInput) -> set[str]:
+    if store is None:
+        return set()
+    paths = {p for p in candidate.files if p.startswith("tests/protected/")}
+    paths.update(o.path for o in [*baseline.graph.oracles, *candidate.graph.oracles])
+    approved: set[str] = set()
+    for path in paths:
+        if path in candidate.files:
+            digest = hashlib.sha256(candidate.files[path]).hexdigest()
+            if store.cache_get(f"approved_oracle/{ref}/{path}") == digest:
+                approved.add(path)
+    return approved
+
+
+def _keep_finding(finding: GuardrailFinding, approved_contract: bool, approved_oracles: set[str], historical: bool) -> bool:
+    if approved_contract and finding.rule_id == "mutation_lock.contract_pinned":
+        return False
+    if finding.rule_id == "mutation_lock.frozen" and finding.file in approved_oracles:
+        return False
+    if historical and finding.rule_id.startswith(("blast_radius.", "mutation_lock.", "dependency.manifest_lock")):
+        return False
+    return True
+
+
+def _collect_diagnostics(repo: Path, store: Store | None, ref: str, candidate: SnapshotInput,
+                         baseline: SnapshotInput, current: ObservationIR, earlier: ObservationIR,
+                         layout: dict, adapter: LanguageAdapter, approved_oracles: set[str],
+                         historical: bool, initial: list[dict]) -> list[dict]:
+    diagnostics = list(initial)
+    approved_contract = (candidate.graph != baseline.graph and store is not None
+                         and store.policy_digest(ref) == policy_digest(
+                             candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
+        if _keep_finding(finding, approved_contract, approved_oracles, historical):
+            diagnostics.append(finding.model_dump())
+    if not historical:
+        for finding in _baseline_diagnostics(store, ref, candidate, baseline, current, earlier, layout, adapter):
+            if not (finding["rule_id"] == "mutation_lock.frozen" and finding["file"] in approved_oracles):
+                diagnostics.append(finding)
+    return diagnostics
+
+
 def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
                 adapter: LanguageAdapter = observe, cached: bool = True,
                 settle: bool = False, publish=None, scope=None,
-                override_graph: ContractGraph | None = None) -> dict:
+                override_graph: ContractGraph | None = None,
+                historical: bool = False) -> dict:
     candidate, baseline = _candidate_inputs(repo, oid, base, ref, override_graph)
     cache_store = store if cached else None
     current = observation(cache_store, oid, candidate.files, candidate.rules, adapter)
     earlier = current if oid == base else observation(cache_store, base, baseline.files, candidate.rules, adapter)
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
-    diagnostics = list(report["findings"])
-    approved_contract = (candidate.graph != baseline.graph and store is not None
-                         and store.policy_digest(ref) == policy_digest(
-                             candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
-    for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
-        if not (approved_contract and finding.rule_id == "mutation_lock.contract_pinned"):
-            diagnostics.append(finding.model_dump())
-    diagnostics.extend(_baseline_diagnostics(store, ref, candidate, baseline, current, earlier, layout, adapter))
+    approved_oracles = _approved_oracles(store, ref, baseline, candidate)
+    diagnostics = _collect_diagnostics(repo, store, ref, candidate, baseline, current, earlier,
+                                       layout, adapter, approved_oracles, historical, report["findings"])
     unique = {json.dumps(f, sort_keys=True): f for f in diagnostics}
     report.update(snapshot_identity=oid, base_snapshot=base, baseline_ref=ref,
                   spec_revision=candidate.graph.spec_revision, findings=list(unique.values()),
@@ -178,7 +216,7 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     report["ok"] = not any(f["severity"] == "hard_block" for f in report["findings"])
     _ratchet(report, store, baseline, candidate)
     if store is not None:
-        evidence(store, report, baseline, candidate, current, settle, publish, scope)
+        evidence(store, report, baseline, candidate, current, settle, publish, scope, approved_oracles)
     return report
 
 
@@ -226,7 +264,7 @@ def inspect_readonly(repo: Path, base: str | None = None, contract_path: Path | 
     baseline = git.tree(repo, base)
     oid = git.capture_from_tree(repo, baseline if base is None else None, staged=False)
     override = config.graph_from(contract_path.read_bytes(), ref) if contract_path is not None else None
-    return _assessment(repo, None, ref, oid, baseline, cached=False, override_graph=override)
+    return _assessment(repo, None, ref, oid, baseline, cached=False, override_graph=override, historical=base is not None)
 
 
 def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
@@ -268,7 +306,9 @@ def _run(repo: Path, base: str | None, staged: bool, cached: bool) -> dict:
         generation = store.begin(ref)
         baseline = git.tree(repo, base)
         oid = git.capture_from_tree(repo, baseline if base is None else None, staged=staged)
-        report = _assessment(repo, store, ref, oid, baseline, cached=cached, settle=not cached, publish=(ref, generation))
+        historical = cached and base is not None
+        report = _assessment(repo, store, ref, oid, baseline, cached=cached, settle=not cached,
+                             publish=(ref, generation), historical=historical)
         if git.branch(repo) != ref or not store.publish(ref, generation, oid, report["spec_revision"]):
             raise ValueError("analysis superseded by a newer request; retry")
         report["state"] = store.state(ref)
@@ -317,6 +357,18 @@ def path_lock(repo: Path, pattern: str, lock: str) -> dict:
             c_bytes = (repo / config.CONTRACT).read_bytes() if (repo / config.CONTRACT).is_file() else None
             store.set_policy_digest(ref, policy_digest(c_bytes, text.encode("utf-8")))
         return {"path": pattern, "mutation_lock": lock}
+
+
+def approve_oracle(repo: Path, path: str) -> dict:
+    rel = relative_path(path)
+    target = repo / rel
+    if not target.is_file():
+        raise ValueError(f"missing oracle file: {rel}")
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    ref = git.branch(repo)
+    with closing(database(repo)) as store, store.writer():
+        store.cache_put(f"approved_oracle/{ref}/{rel}", digest)
+    return {"branch": ref, "path": rel, "digest": digest, "approved": True}
 
 
 def export_html(repo: Path, report: dict, name: str, out: Path | None = None) -> None:

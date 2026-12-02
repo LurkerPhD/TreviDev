@@ -1,12 +1,31 @@
 """Bind per-file facts against exactly one snapshot's module table."""
 from __future__ import annotations
 
+import builtins
 from collections import defaultdict
 from dataclasses import dataclass
 from importlib.util import resolve_name
 from pathlib import PurePosixPath
 
 from .python_facts import Call, Definition, FileFacts, ImportSite
+
+
+_DYNAMIC_BUILTINS = frozenset(("getattr", "setattr", "delattr", "exec", "eval", "__import__", "globals", "locals"))
+_SAFE_BUILTINS = frozenset(dir(builtins)) - _DYNAMIC_BUILTINS
+_COMMON_METHODS = frozenset((
+    "strip", "lstrip", "rstrip", "split", "rsplit", "splitlines", "join", "replace",
+    "removeprefix", "removesuffix", "startswith", "endswith", "lower", "upper", "format",
+    "encode", "decode", "partition", "rpartition", "count", "find", "index",
+    "append", "extend", "insert", "pop", "remove", "clear", "copy", "sort", "reverse",
+    "get", "setdefault", "update", "keys", "values", "items", "add", "discard",
+    "union", "intersection", "difference", "read_bytes", "read_text", "write_bytes",
+    "write_text", "exists", "is_file", "is_dir", "mkdir", "unlink", "resolve",
+    "as_posix", "relative_to", "is_relative_to", "glob", "rglob", "stat",
+    "with_name", "with_suffix", "iterdir", "chmod", "symlink_to",
+    "model_dump", "model_dump_json", "model_validate", "model_copy",
+    "close", "flush", "write", "read", "readline", "execute", "executescript",
+    "fetchone", "fetchall", "commit", "rollback",
+))
 
 
 def module_name(file: str, strip_src: bool = True) -> str:
@@ -153,6 +172,27 @@ class SnapshotIndex:
         if definition is None:
             return Binding("", False)
         return Binding(binding.name, binding.certain and not definition.decorated)
+
+    def _is_external_alias(self, alias: object) -> bool:
+        name = getattr(alias, "name", "")
+        root = name.partition(".")[0]
+        local = name in self.owners or name in self.definitions or name in self.modules or root in self.modules
+        return not local and name != "importlib" and not name.startswith("importlib.")
+
+    def is_noise_call(self, mod: str, site: Call) -> bool:
+        if not site.chain:
+            return False
+        head = site.chain[0]
+        if head == "@literal":
+            return True
+        if head in _DYNAMIC_BUILTINS:
+            return False
+        if len(site.chain) == 1 and head in _SAFE_BUILTINS:
+            return True
+        alias = self.aliases.get((mod, site.scope, head)) or self.aliases.get((mod, "", head))
+        if alias is not None:
+            return self._is_external_alias(alias)
+        return len(site.chain) >= 2 and site.chain[-1] in _COMMON_METHODS and (mod + "." + head) not in self.definitions
 
     def public_names(self, mod: str, facts: FileFacts) -> list[str]:
         if facts.exports is not None:

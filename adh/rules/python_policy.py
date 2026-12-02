@@ -27,6 +27,8 @@ _EFFECT_SYMBOLS = frozenset(("os.getenv", "os.environ", "os.environb", "os.puten
                              "time.perf_counter", "datetime.datetime.now", "time.sleep"))
 _PATH_IO = frozenset(("write_text", "write_bytes", "read_text", "read_bytes", "open", "mkdir", "touch",
                       "unlink", "rename", "replace", "rmdir", "exists", "is_file", "glob", "iterdir", "stat"))
+_DYNAMIC_CALLS = frozenset(("getattr", "setattr", "delattr", "exec", "eval", "__import__",
+                            "globals", "locals", "importlib.import_module"))
 
 
 def within(name: str, prefix: str) -> bool:
@@ -187,3 +189,72 @@ def quota_violations(path: str, source: Source, config: GuardrailConfig) -> list
                                     f"{node.name} complexity {score} exceeds {config.max_function_complexity}.",
                                     "Extract an independently testable decision or simplify the branching logic."))
     return result
+
+
+def _missing_arg_annotation(node: ast.FunctionDef | ast.AsyncFunctionDef, in_class: bool) -> bool:
+    pos = [*node.args.posonlyargs, *node.args.args]
+    if in_class and pos and pos[0].arg in {"self", "cls"}:
+        pos = pos[1:]
+    params = [*pos, *node.args.kwonlyargs]
+    extras = [a for a in (node.args.vararg, node.args.kwarg) if a is not None]
+    return any(a.annotation is None for a in [*params, *extras])
+
+
+def _walk_typed_functions(body: list[ast.stmt], in_class: bool, path: str, hits: list[GuardrailFinding]) -> None:
+    for stmt in body:
+        if isinstance(stmt, ast.ClassDef):
+            _walk_typed_functions(stmt.body, True, path, hits)
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if stmt.returns is None or _missing_arg_annotation(stmt, in_class):
+                hits.append(block("glass.untyped", path, stmt.lineno,
+                                  f"Function {stmt.name} lacks complete static type annotations.",
+                                  "Annotate every parameter and the return type."))
+            _walk_typed_functions(stmt.body, False, path, hits)
+
+
+def _has_any_type(annotation: ast.AST | None, aliases: dict[str, str]) -> bool:
+    if annotation is None:
+        return False
+    for node in ast.walk(annotation):
+        if isinstance(node, (ast.Name, ast.Attribute)) and qualified(node, aliases) in {"Any", "typing.Any"}:
+            return True
+    return False
+
+
+def _opaque_findings(path: str, source: Source) -> list[GuardrailFinding]:
+    hits: list[GuardrailFinding] = []
+    for node in ast.walk(source.tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args = [a for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs,
+                                node.args.vararg, node.args.kwarg) if a is not None]
+            if any(_has_any_type(expr, source.aliases) for expr in (node.returns, *(a.annotation for a in args))):
+                hits.append(block("glass.opaque_type", path, node.lineno,
+                                  f"Function {node.name} uses opaque typing.Any.",
+                                  "Replace Any with an explicit domain type, Union, Protocol, or generic."))
+        elif isinstance(node, ast.AnnAssign) and _has_any_type(node.annotation, source.aliases):
+            hits.append(block("glass.opaque_type", path, node.lineno,
+                              "Annotation uses opaque typing.Any.",
+                              "Replace Any with an explicit static type."))
+    return hits
+
+
+def _dynamic_escape_findings(path: str, source: Source) -> list[GuardrailFinding]:
+    hits: list[GuardrailFinding] = []
+    for node in ast.walk(source.tree):
+        if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+            hits.append(block("glass.dynamic_escape", path, node.lineno,
+                              "Wildcard import hides static symbol bindings.",
+                              "Import explicit named symbols instead."))
+        elif isinstance(node, ast.Call):
+            name = qualified(node.func, source.aliases)
+            if name in _DYNAMIC_CALLS:
+                hits.append(block("glass.dynamic_escape", path, node.lineno,
+                                  f"Dynamic escape {name}() bypasses static type and call analysis.",
+                                  "Use direct attribute access, typed dispatch, or isinstance()."))
+    return hits
+
+
+def strict_typing_violations(path: str, source: Source) -> list[GuardrailFinding]:
+    untyped: list[GuardrailFinding] = []
+    _walk_typed_functions(source.tree.body, False, path, untyped)
+    return untyped + _opaque_findings(path, source) + _dynamic_escape_findings(path, source)

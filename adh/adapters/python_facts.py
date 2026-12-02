@@ -59,6 +59,8 @@ ANCHOR = re.compile(r"^\s*#\s*@adh\s+design_id=([\w.:-]+)\s*$")
 
 
 def expression(node: ast.AST | None) -> list[str]:
+    if isinstance(node, (ast.Constant, ast.JoinedStr, ast.List, ast.Dict, ast.Set, ast.Tuple)):
+        return ["@literal"]
     if isinstance(node, ast.Name):
         return [node.id]
     if isinstance(node, (ast.Attribute, ast.Call)):

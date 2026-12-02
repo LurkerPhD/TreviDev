@@ -1,6 +1,5 @@
 """MCP query and draft tools over a newline-delimited stdio session."""
 from contextlib import closing
-from graphlib import TopologicalSorter
 import hashlib
 import json
 import sys
@@ -69,6 +68,32 @@ def _pinned(graph):
     return {i.design_id: i.model_dump() for i in records if effective_status(graph, i) == "pinned"}
 
 
+def _reaches(adj: dict[str, set[str]], start: str, target: str) -> bool:
+    seen, stack = set(), [start]
+    while stack:
+        cur = stack.pop()
+        if cur == target:
+            return True
+        if cur not in seen:
+            seen.add(cur)
+            stack.extend(adj.get(cur, ()))
+    return False
+
+
+def _check_new_cycles(graph, candidate) -> None:
+    orig_edges = {(r.source, r.target) for r in graph.relations if r.kind != "forbidden_dependency"}
+    cand_edges = [(r.source, r.target) for r in candidate.relations if r.kind != "forbidden_dependency"]
+    added = set(cand_edges) - orig_edges
+    if not added:
+        return
+    adj: dict[str, set[str]] = {}
+    for src, dst in cand_edges:
+        adj.setdefault(src, set()).add(dst)
+    for src, dst in added:
+        if src == dst or _reaches(adj, dst, src):
+            raise ValueError("proposal introduces a dependency cycle")
+
+
 def _proposal(graph, operations):
     if not operations or any(not isinstance(o, dict) for o in operations):
         raise ValueError("expected a nonempty list of graph operations")
@@ -78,11 +103,7 @@ def _proposal(graph, operations):
     candidate = apply_delta(graph, operations, approved=False)
     if _pinned(graph) != _pinned(candidate):
         raise ValueError("proposal touches a pinned boundary")
-    sorter = TopologicalSorter()
-    for rel in candidate.relations:
-        if rel.kind != "forbidden_dependency":
-            sorter.add(rel.source, rel.target)
-    sorter.prepare()
+    _check_new_cycles(graph, candidate)
     return candidate
 
 
@@ -185,8 +206,11 @@ class Cooperation:
         if stamp != self.stamp:
             self.graph = config.graph_from(paths[0].read_bytes(), "HEAD")
             self.rules = config.rules_from(paths[1].read_bytes())
-            self.names = {p.removeprefix("src/").removesuffix(".py").replace("/", ".").removesuffix(".__init__"): p
-                          for mod in self.graph.modules for p in mod.members if p.endswith(".py")}
+            has_src_pkg = (any(p == "src/__init__.py" for mod in self.graph.modules for p in mod.members)
+                           or (self.repo / "src/__init__.py").is_file())
+            self.names = {
+                (p if has_src_pkg else p.removeprefix("src/")).removesuffix(".py").replace("/", ".").removesuffix(".__init__"): p
+                for mod in self.graph.modules for p in mod.members if p.endswith(".py")}
             self.stamp = stamp
 
     def get_pinned_contracts(self, scope=None):
@@ -209,14 +233,39 @@ class Cooperation:
         return mutate(self.repo, operations)
 
     def explain_drift(self, base_snapshot=None):
-        return cached_projection(self.repo, base_snapshot)
+        report = cached_projection(self.repo, base_snapshot)
+        return {
+            "snapshot_identity": report["snapshot_identity"],
+            "base_snapshot": report.get("base_snapshot"),
+            "spec_revision": report.get("spec_revision"),
+            "ok": report["ok"],
+            "progress": report["progress"],
+            "burn_down": report.get("burn_down"),
+            "verification_debt": report.get("verification_debt"),
+            "findings": report["findings"][:50],
+            "findings_total": len(report["findings"]),
+            "graph_delta": report.get("graph_delta"),
+            "delta": report.get("delta"),
+            "cycles": report.get("cycles"),
+            "focus": report.get("focus", [])[:50],
+            "unowned_files": report.get("unowned_files", [])[:50],
+            "unowned_files_total": len(report.get("unowned_files", [])),
+            "analysis_errors": report.get("analysis_errors"),
+        }
 
     def propose_constraint_rule(self, rule_spec):
         return constraint(self.repo, rule_spec)
 
     def call(self, name, arguments):
         params = TOOLS[name][0].model_validate(arguments)
-        return getattr(self, name)(**params.model_dump())
+        handlers = {
+            "get_pinned_contracts": self.get_pinned_contracts,
+            "preflight_check": self.preflight_check,
+            "propose_contract_graph": self.propose_contract_graph,
+            "explain_drift": self.explain_drift,
+            "propose_constraint_rule": self.propose_constraint_rule,
+        }
+        return handlers[name](**params.model_dump())
 
 
 def error(key, code, message):

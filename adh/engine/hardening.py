@@ -16,17 +16,33 @@ def _type_block(node):
 
 
 class StripAnnotations(ast.NodeTransformer):
+    def __init__(self) -> None:
+        self._scope: list[str] = []
+
+    def visit_ClassDef(self, node):
+        self._scope.append("class")
+        try:
+            return self.generic_visit(node)
+        finally:
+            self._scope.pop()
+
     def visit_arg(self, node):
         node.annotation = None
         return node
 
     def visit_FunctionDef(self, node):
         node.returns = None
-        return self.generic_visit(node)
+        self._scope.append("func")
+        try:
+            return self.generic_visit(node)
+        finally:
+            self._scope.pop()
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_AnnAssign(self, node):
+        if self._scope and self._scope[-1] == "class":
+            return self.generic_visit(node)
         if not isinstance(node.target, ast.Name):
             return self.generic_visit(node)
         return ast.Assign([node.target], node.value) if node.value is not None else None

@@ -1,5 +1,7 @@
 from contextlib import closing
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
 from urllib.request import ProxyHandler, build_opener
@@ -25,7 +27,8 @@ def setup(repo):
 
 def test_real_workbench_process_serves_projection_and_events(tmp_path):
     setup(tmp_path)
-    proc = subprocess.Popen([sys.executable, "-m", "adh", "ui"], cwd=tmp_path, text=True, stdout=subprocess.PIPE)
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+    proc = subprocess.Popen([sys.executable, "-m", "adh", "ui"], cwd=tmp_path, env=env, text=True, stdout=subprocess.PIPE)
     try:
         url = proc.stdout.readline().strip().split("#")[0]
         assert url.startswith("http://127.0.0.1:")

@@ -8,8 +8,11 @@ from dataclasses import dataclass
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, Module, ObservationIR
 from adh.contracts.ownership import owner
 from adh.rules.boundaries import anchor_locks, changed_locks, declarations, dependencies, local_roots
-from adh.rules.python_policy import added_lines, capability_findings, effect_refs, fail_loud, quota_violations, references, suppressions
-from adh.rules.source import Source, block, matches, parse, warn
+from adh.rules.python_policy import (
+    added_lines, capability_findings, effect_refs, fail_loud, quota_violations,
+    references, strict_typing_violations, suppressions,
+)
+from adh.rules.source import Source, block, matches, parse, test_path, warn
 from adh.rules.warnings import duplicates, ghost_files, reachable, test_warnings
 
 
@@ -84,7 +87,10 @@ def module_rules(graph: ContractGraph, config: GuardrailConfig, path: str, old: 
     if module is None:
         return []
     if module.onboarding_tier == "glass_box_strict":
-        return enforced_by(module, quota_violations(path, new, config))
+        findings = quota_violations(path, new, config)
+        if config.strict_typing and not test_path(path):
+            findings.extend(strict_typing_violations(path, new))
+        return enforced_by(module, findings)
     if old and len(new.lines) > len(old.lines):
         return enforced_by(module, [block("ratchet.file_growth", path, 1, f"Legacy file grew from {len(old.lines)} to {len(new.lines)} lines.",
                                           "Extract a new module or reduce this file to its previous length.")])

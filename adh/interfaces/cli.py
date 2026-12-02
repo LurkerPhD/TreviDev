@@ -10,8 +10,8 @@ from adh.adapters import git
 from adh.interfaces import graph, hooks
 from adh.interfaces.output import emit, protected, repo
 from adh.interfaces.workflow import (
-    cached_projection, export_html, inspect_readonly, inspect_snapshot,
-    observe_baseline, path_lock, sync_policy_digest,
+    approve_oracle as approve_oracle_file, cached_projection, export_html, inspect_readonly,
+    inspect_snapshot, observe_baseline, path_lock, sync_policy_digest,
 )
 from adh.storage import config
 
@@ -146,6 +146,13 @@ def review_triage(oracle_id: str, approve: str | None = None, json: bool = False
     """Review a bounded verification halt and authorize a new attempt budget."""
     from adh.interfaces.verification import review_triage as review
     emit(review(repo(), oracle_id, approve), json)
+
+
+@app.command("approve-oracle")
+@protected
+def approve_oracle(path: str, json: bool = False) -> None:
+    """Approve the current contents of a protected oracle file for commit gating."""
+    emit(approve_oracle_file(repo(), path), json)
 
 
 @app.command()

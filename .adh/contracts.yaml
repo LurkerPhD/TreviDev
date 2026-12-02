@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 7
+spec_revision: 8
 layers:
 - Host
 - Analysis
@@ -152,7 +152,7 @@ modules:
   - adh/interfaces/workbench_page.py
   - adh/interfaces/verification.py
   exports: []
-  target_path: adh/interfaces
+  target_path: null
   language: python
   module_role: domain
   effect_purity: effectful
@@ -161,127 +161,127 @@ modules:
   lane: Host
 interfaces:
 - design_id: contracts.owner
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   qualified_name: adh.contracts.ownership.owner
   signature: '(graph: ContractGraph, file: str, symbol: str | None=None) -> Module
     | None'
   language: null
 - design_id: contracts.effective_status
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   qualified_name: adh.contracts.ownership.effective_status
   signature: '(graph: ContractGraph, item: Managed) -> ContractStatus'
   language: null
 - design_id: contracts.relative_path
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   qualified_name: adh.contracts.models.relative_path
   signature: '(value: str) -> str'
   language: null
 - design_id: engine.apply_delta
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.mutations.apply_delta
   signature: '(graph: ContractGraph, operations: list[dict[str, Any]], approved: bool=False)
     -> ContractGraph'
   language: null
 - design_id: engine.diff
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.mutations.diff
   signature: '(before: ContractGraph, after: ContractGraph) -> dict'
   language: null
 - design_id: engine.analyze
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.analysis.analyze
   signature: '(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None=None,
     layout: dict[str, int] | None=None) -> dict'
   language: null
 - design_id: engine.bootstrap_graph
-  status: null
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.bootstrap.bootstrap_graph
-  signature: '(ir: ObservationIR, baseline_ref: str = ''main'', scope_paths: list[str]
-    | None = None) -> ContractGraph'
+  signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str]
+    | None=None) -> ContractGraph'
   language: null
 - design_id: engine.render_html
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.projection.render_html
   signature: '(report: dict) -> str'
   language: null
 - design_id: rules.preflight
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.boundaries.preflight
   signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, operation:
     str=''write'', planned_imports: Iterable[str]=()) -> list[GuardrailFinding]'
   language: null
 - design_id: rules.evaluate
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.evaluate.evaluate
   signature: '(graph: ContractGraph, config: GuardrailConfig, before: dict[str, bytes],
     after: dict[str, bytes], base_ir: ObservationIR, ir: ObservationIR) -> list[GuardrailFinding]'
   language: null
 - design_id: rules.appended_only
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.boundaries.appended_only
   signature: '(path: str, old: bytes | None, new: bytes | None) -> bool'
   language: null
 - design_id: rules.changed_locks
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.boundaries.changed_locks
   signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, old: bytes
@@ -289,394 +289,404 @@ interfaces:
     -> list[GuardrailFinding]'
   language: null
 - design_id: rules.locks
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.boundaries.locks
   signature: '(graph: ContractGraph, config: GuardrailConfig, path: str) -> set[str]'
   language: null
 - design_id: rules.cpp_suppression
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.evaluate.cpp_suppression
   signature: '(path: str, before: bytes, after: bytes) -> list[GuardrailFinding]'
   language: null
 - design_id: rules.diff_rules
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.evaluate.diff_rules
   signature: '(path: str, old: Source | None, new: Source, config: GuardrailConfig)
     -> list[GuardrailFinding]'
   language: null
 - design_id: rules.module_rules
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.evaluate.module_rules
   signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, old: Source
     | None, new: Source) -> list[GuardrailFinding]'
   language: null
 - design_id: rules.sources
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.evaluate.sources
   signature: '(files: dict[str, bytes], config: GuardrailConfig, reuse: dict[bytes,
     Source]) -> Sources'
   language: null
 - design_id: rules.capability_findings
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.python_policy.capability_findings
   signature: '(config: GuardrailConfig, path: str, names: Iterable[tuple[int, str]])
     -> list[GuardrailFinding]'
   language: null
 - design_id: rules.references
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.python_policy.references
   signature: '(source: Source) -> list[tuple[int, str]]'
   language: null
 - design_id: rules.block
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.source.block
   signature: '(rule: str, path: str, line: int, message: str, fix: str) -> GuardrailFinding'
   language: null
 - design_id: rules.matches
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.source.matches
   signature: '(path: str, patterns: Iterable[str]) -> bool'
   language: null
 - design_id: rules.parse
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   qualified_name: adh.rules.source.parse
   signature: '(blob: bytes) -> Source'
   language: null
 - design_id: adapters.capture
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.capture
   signature: '(repo: Path, staged: bool=False) -> str'
   language: null
 - design_id: adapters.capture_from_tree
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.capture_from_tree
   signature: '(repo: Path, head_tree: str | None, staged: bool=False) -> str'
   language: null
 - design_id: adapters.git
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.git
   signature: '(repo: Path, *args: str, data: bytes | None=None, index: Path | None=None)
     -> bytes'
   language: null
 - design_id: adapters.root
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.root
   signature: '(cwd: Path) -> Path'
   language: null
 - design_id: adapters.branch
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.branch
   signature: '(repo: Path) -> str'
   language: null
 - design_id: adapters.tree
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.tree
   signature: '(repo: Path, ref: str | None=None) -> str'
   language: null
 - design_id: adapters.blobs
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.git.blobs
   signature: '(repo: Path, oid: str) -> dict[str, bytes]'
   language: null
 - design_id: adapters.observe
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.python.observe
   signature: '(snapshot_identity: str, files: dict[str, bytes], cache: FactCache |
     None=None) -> ObservationIR'
   language: null
 - design_id: storage.graph_from
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.graph_from
   signature: '(raw: bytes | None, ref: str) -> ContractGraph'
   language: null
 - design_id: storage.rules_from
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.rules_from
   signature: '(raw: bytes | None) -> GuardrailConfig'
   language: null
 - design_id: storage.dump
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.dump
   signature: '(model: ContractGraph | GuardrailConfig) -> str'
   language: null
 - design_id: storage.layout_from
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.layout_from
   signature: '(raw: bytes | None) -> dict[str, int]'
   language: null
 - design_id: storage.sync_layout
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.sync_layout
   signature: '(repo: Path, graph: ContractGraph) -> None'
   language: null
 - design_id: storage.initialize
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.initialize
   signature: '(repo: Path, ref: str) -> None'
   language: null
 - design_id: storage.atomic_write
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.atomic_write
   signature: '(path: Path, text: str) -> None'
   language: null
 - design_id: interfaces.inspect_snapshot
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: interfaces
   qualified_name: adh.interfaces.workflow.inspect_snapshot
   signature: '(repo: Path, base: str | None=None, staged: bool=False) -> dict'
   language: null
 - design_id: engine.plan_folders
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.folders.plan_folders
   signature: '(graph: ContractGraph, files: dict[str, bytes]) -> tuple[dict[str, str],
     dict[str, bytes], list[dict]]'
   language: null
 - design_id: storage.replace_files
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   qualified_name: adh.storage.config.replace_files
   signature: '(root: Path, before: dict[str, bytes | None], after: dict[str, bytes
     | None], modes: dict[str, int] | None=None) -> None'
   language: null
 - design_id: engine.annotate
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.hardening.annotate
   signature: '(source: str, samples: dict) -> str'
   language: null
 - design_id: engine.check_body_invariance
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.hardening.check_body_invariance
   signature: '(before: str, after: str) -> None'
   language: null
 - design_id: adapters.sample_types
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.type_sampling.sample_types
   signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
     dict'
   language: null
 - design_id: adapters.validate_annotations
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.type_sampling.validate_annotations
   signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
     None'
   language: null
 - design_id: adapters.observe_cpp
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.cpp.observe_cpp
   signature: '(report: ObservationIR, files: dict[str, bytes], database: bytes | None=None)
     -> None'
   language: null
 - design_id: adapters.oracle_environment
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.oracles.oracle_environment
   signature: '(path: str) -> dict'
   language: null
 - design_id: adapters.link_artifact
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.oracles.link_artifact
   signature: '(files: dict[str, bytes], paths: list[str], symbols: list[str]) -> dict'
   language: null
 - design_id: adapters.run_oracle
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   qualified_name: adh.adapters.oracles.run_oracle
   signature: '(path: str, files: dict[str, bytes], paths: list[str]) -> dict'
   language: null
 - design_id: engine.oracle_inputs
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: engine
   qualified_name: adh.engine.evidence.oracle_inputs
   signature: '(graph: ContractGraph, oracle: OracleContract, files: dict[str, bytes],
     edges: list[ObservedEdge], environment: dict) -> tuple[str, list[str]]'
   language: null
+- design_id: rules.strict_typing_violations
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
+  module: rules
+  qualified_name: adh.rules.python_policy.strict_typing_violations
+  signature: '(path: str, source: Source) -> list[GuardrailFinding]'
+  language: null
 data_types:
 - design_id: contracts.ContractGraph
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: ContractGraph
   qualified_name: adh.contracts.models.ContractGraph
@@ -693,11 +703,11 @@ data_types:
     oracles: list[OracleContract]
   language: null
 - design_id: contracts.Module
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: Module
   qualified_name: adh.contracts.models.Module
@@ -717,11 +727,11 @@ data_types:
     status: ContractStatus
   language: null
 - design_id: contracts.PublicInterface
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: PublicInterface
   qualified_name: adh.contracts.models.PublicInterface
@@ -733,11 +743,11 @@ data_types:
     language: ContractLanguage | None
   language: null
 - design_id: contracts.DataType
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: DataType
   qualified_name: adh.contracts.models.DataType
@@ -751,11 +761,11 @@ data_types:
     language: ContractLanguage | None
   language: null
 - design_id: contracts.Relation
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: Relation
   qualified_name: adh.contracts.models.Relation
@@ -768,11 +778,11 @@ data_types:
     rationale: str
   language: null
 - design_id: contracts.ObservationIR
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: ObservationIR
   qualified_name: adh.contracts.models.ObservationIR
@@ -790,11 +800,11 @@ data_types:
     native_symbols: dict[str, dict[str, str]]
   language: null
 - design_id: contracts.ObservedEdge
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: ObservedEdge
   qualified_name: adh.contracts.models.ObservedEdge
@@ -807,11 +817,11 @@ data_types:
     kind: ObservationKind
   language: null
 - design_id: contracts.ObservedSymbol
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: ObservedSymbol
   qualified_name: adh.contracts.models.ObservedSymbol
@@ -824,11 +834,11 @@ data_types:
     compiler_identity: str | None
   language: null
 - design_id: contracts.GuardrailConfig
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: GuardrailConfig
   qualified_name: adh.contracts.models.GuardrailConfig
@@ -846,13 +856,14 @@ data_types:
     max_deleted_lines: int
     max_file_lines: int
     max_function_complexity: int
+    strict_typing: bool
   language: null
 - design_id: contracts.GuardrailFinding
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: GuardrailFinding
   qualified_name: adh.contracts.models.GuardrailFinding
@@ -866,11 +877,11 @@ data_types:
     suggested_fix: str
   language: null
 - design_id: contracts.Managed
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: Managed
   qualified_name: adh.contracts.models.Managed
@@ -884,11 +895,11 @@ data_types:
     confirmed_by: str | None
   language: null
 - design_id: contracts.OracleContract
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: OracleContract
   qualified_name: adh.contracts.models.OracleContract
@@ -898,11 +909,11 @@ data_types:
     targets: list[str]
   language: null
 - design_id: contracts.ContractLanguage
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: ContractLanguage
   qualified_name: adh.contracts.vocabulary.ContractLanguage
@@ -910,11 +921,11 @@ data_types:
   fields: {}
   language: null
 - design_id: contracts.MutationLock
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: MutationLock
   qualified_name: adh.contracts.vocabulary.MutationLock
@@ -922,11 +933,11 @@ data_types:
   fields: {}
   language: null
 - design_id: contracts.Provenance
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: contracts
   name: Provenance
   qualified_name: adh.contracts.models.Provenance
@@ -938,11 +949,11 @@ data_types:
     config_hash: str
   language: null
 - design_id: rules.Source
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: rules
   name: Source
   qualified_name: adh.rules.source.Source
@@ -955,11 +966,11 @@ data_types:
     lines: list[str]
   language: null
 - design_id: adapters.LanguageAdapter
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: adapters
   name: LanguageAdapter
   qualified_name: adh.adapters.LanguageAdapter
@@ -967,11 +978,11 @@ data_types:
   fields: {}
   language: null
 - design_id: storage.Store
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   name: Store
   qualified_name: adh.storage.state.Store
@@ -979,11 +990,11 @@ data_types:
   fields: {}
   language: null
 - design_id: storage.StorageError
-  status: draft
-  contract_origin: agent_assumed
+  status: pinned
+  contract_origin: human_pinned
   governance_coverage: required_upfront
-  change_authority: planner_approval
-  confirmed_by: null
+  change_authority: human_approval
+  confirmed_by: ADH Wave 1 dogfooding
   module: storage
   name: StorageError
   qualified_name: adh.storage.state.StorageError

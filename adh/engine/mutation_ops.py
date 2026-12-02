@@ -240,7 +240,14 @@ def op_rename(graph: ContractGraph, design_id: str, new_id: str) -> None:
 def op_pin(graph: ContractGraph, design_id: str | None = None, actor: str = "human") -> None:
     if not actor.strip():
         raise ValueError("pin requires an actor")
-    items = [node(graph, design_id)] if design_id else [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
+    if design_id:
+        target = node(graph, design_id)
+        items: list[Managed] = [target]
+        if isinstance(target, Module):
+            items.extend(i for i in [*graph.interfaces, *graph.data_types]
+                         if i.module == target.design_id and i.status != "pending_delete")
+    else:
+        items = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
     for item in items:
         if item.status != "pinned" or item.contract_origin != "human_pinned":
             item.status = "pinned"

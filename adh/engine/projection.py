@@ -67,7 +67,11 @@ for(const f of report.findings){for(const k of owners.get(f.file)||[]){
 for(const e of report.edges){if(focus.has(e.source))expanded.add(e.target);if(focus.has(e.target))expanded.add(e.source);}
 if(!expanded.size){for(const k of report.cycles.flat().slice(0,8))expanded.add(k);
  for(const n of report.nodes){if(expanded.size>=10)break;if(!infra(id(n)))expanded.add(id(n));}}
-const lanes=[...new Set(report.nodes.filter(n=>!infra(id(n))).map(n=>n.lane))].sort();
+const layerOrder=Array.isArray(report.graph_layers)?report.graph_layers:[];
+const lanes=[...new Set(report.nodes.filter(n=>!infra(id(n))).map(n=>n.lane))].sort((a,b)=>{
+ const ia=layerOrder.indexOf(a),ib=layerOrder.indexOf(b);
+ return (ia===-1?1e9:ia)-(ib===-1?1e9:ib)||a.localeCompare(b);
+});
 for(const lane of lanes){const used=new Set(), list=report.nodes.filter(n=>n.lane===lane&&!infra(id(n)));
  for(const n of list){if(Number.isSafeInteger(n.slot)&&n.slot>=0&&!used.has(n.slot)){slots.set(id(n),n.slot);used.add(n.slot);}}
  let next=0;for(const n of list){if(!slots.has(id(n))){while(used.has(next))next++;slots.set(id(n),next);used.add(next);}}}

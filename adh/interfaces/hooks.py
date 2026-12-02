@@ -77,7 +77,11 @@ def _install_git(hook: Path, original: Path | None) -> None:
             wrapper.append(f'if test -x {source}; then {source} "$@"; fi')
         elif existing and os.access(hook, os.X_OK):
             wrapper.append('"$(dirname "$0")/pre-commit.before-adh" "$@"')
-        wrapper.append("exec adh check --staged")
+        already_checks = b"adh check --staged" in existing or (
+            original is not None and original.is_file() and b"adh check --staged" in original.read_bytes())
+        if not already_checks:
+            wrapper.append('if command -v adh >/dev/null 2>&1; then exec adh check --staged; '
+                           'else exec python3 -m adh check --staged; fi')
         config.atomic_write(hook, "\n".join(wrapper) + "\n")
         hook.chmod(0o755)
 
@@ -264,8 +268,9 @@ def _feedback(repo: Path, payload: dict) -> list[GuardrailFinding]:
     policies = _policies(base, after)
     if any(m.contract_origin == "human_pinned" for graph, _ in policies for m in graph.modules):
         assessment = assess_pair(repo, candidate, baseline)
-        return [GuardrailFinding.model_validate(f) for f in assessment["findings"] if f["file"] == rel]
-    return _local_feedback(rel, old, new, policies)
+        return [GuardrailFinding.model_validate(f) for f in assessment["findings"]
+                if f["file"] == rel and f["severity"] == "hard_block"]
+    return [f for f in _local_feedback(rel, old, new, policies) if f.severity == "hard_block"]
 
 
 def _local_feedback(rel: str, old: bytes | None, new: bytes | None,
