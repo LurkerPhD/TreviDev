@@ -270,6 +270,7 @@ class ObservedEdge(Observation):
 
 
 class ObservedSymbol(Observation):
+    compiler_identity: str | None = None
     symbol_identity: str
     signature: str | None = None
     design_id: str | None = None
@@ -285,6 +286,8 @@ class ObservationIR(Record):
     errors: dict[str, str] = Field(default_factory=dict)
     exports: dict[str, list[str]] = Field(default_factory=dict)
     explicit_exports: list[str] = Field(default_factory=list)
+    policy_facts: list[dict] = Field(default_factory=list)
+    native_symbols: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def check_snapshot_identity(self) -> ObservationIR:

@@ -159,6 +159,20 @@ def evaluate(graph: ContractGraph, config: GuardrailConfig, before: dict[str, by
     for path, error in new.errors.items():
         result.append(block("source.parse", path, 1, error, "Repair the Python syntax or source encoding and rerun the gate."))
     result.extend(purity(graph, ir, new.parsed))
+    result.extend(_cpp_facts(graph, ir))
     result.extend(ghost_files(graph, config, ir, set(ir.files) - set(base_ir.files)))
     result.extend(duplicates(graph, old.parsed, new.parsed))
     return sorted(result, key=lambda f: (f.file, f.line, f.rule_id, f.message))
+
+def _cpp_facts(graph, ir):
+    result = []
+    for fact in ir.policy_facts:
+        module = owner(graph, fact["file"])
+        if module is None or module.onboarding_tier != "glass_box_strict":
+            continue
+        if fact["rule"] == "purity.effect" and module.effect_purity != "pure":
+            continue
+        finding = block(fact["rule"], fact["file"], fact["line"], "C++20 restricted construct: " + fact["name"],
+                        "Use explicit value types and keep side effects in an adapter.")
+        result.extend(enforced_by(module, [finding]))
+    return result

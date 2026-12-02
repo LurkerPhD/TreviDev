@@ -1,0 +1,183 @@
+"""libclang observation of snapshot bytes, using canonical signatures and compiler USRs."""
+import hashlib
+import importlib.metadata
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+from adh.adapters.type_sampling import _materialize
+from adh.adapters.cpp_build import compile_flags
+from adh.contracts.models import ObservationIR, ObservedEdge, ObservedSymbol, Provenance
+
+
+EXTENSIONS = (".cpp", ".cc", ".cxx", ".c", ".hpp", ".hh", ".h", ".hxx")
+HEADERS = (".hpp", ".hh", ".h", ".hxx")
+FUNCTIONS = {"FUNCTION_DECL", "FUNCTION_TEMPLATE", "CXX_METHOD", "CONSTRUCTOR", "DESTRUCTOR"}
+TYPES = {"CLASS_DECL", "STRUCT_DECL", "ENUM_DECL", "CLASS_TEMPLATE"}
+
+
+@lru_cache(maxsize=1)
+def system_includes():
+    driver = shutil.which("clang++")
+    if not driver:
+        return []
+    proc = subprocess.run([driver, "-E", "-x", "c++", "-", "-v"], input=b"", capture_output=True, timeout=20, env={**os.environ, "LC_ALL": "C"})
+    lines = proc.stderr.decode(errors="replace").splitlines()
+    active, flags = False, []
+    for line in lines:
+        if "#include <...> search starts here:" in line:
+            active = True
+        elif "End of search list." in line:
+            break
+        elif active and Path(line.strip()).is_dir():
+            flags.extend(["-isystem", line.strip()])
+    return flags
+
+
+def qualified(cursor):
+    names = []
+    while cursor and cursor.kind.name != "TRANSLATION_UNIT":
+        if cursor.spelling:
+            names.append(cursor.spelling)
+        cursor = cursor.semantic_parent
+    return "::".join(reversed(names))
+
+
+def local(location, root):
+    file = location.file
+    if file is None:
+        return None
+    path = Path(file.name)
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else None
+
+
+def cursors(parent, root):
+    for cursor in parent.get_children():
+        path = local(cursor.location, root)
+        if path:
+            yield path, cursor
+            yield from cursors(cursor, root)
+
+
+def map_symbol(cursor, path, lines, meta):
+    kind = cursor.kind.name
+    signature = cursor.type.get_canonical().spelling if kind in FUNCTIONS else None
+    fields = {c.spelling: c.type.get_canonical().spelling for c in cursor.get_children()
+              if c.kind.name == "FIELD_DECL"} if kind in TYPES else {}
+    line = cursor.location.line
+    anchor = re.search(r"//\s*@adh\s+design_id=([\w.:-]+)", lines[line-2]) if 2 <= line <= len(lines) + 1 else None
+    return ObservedSymbol(file=path, line=line, symbol_identity=qualified(cursor), signature=signature,
+                          fields=fields, compiler_identity=cursor.get_usr(), design_id=anchor[1] if anchor else None,
+                          **meta)
+
+
+def _mutable_global(cursor):
+    return (cursor.semantic_parent.kind.name in ("NAMESPACE", "TRANSLATION_UNIT")
+            and not cursor.type.is_const_qualified() and "constexpr" not in (t.spelling for t in cursor.get_tokens()))
+
+
+def _opaque(spelling):
+    return spelling == "void *" or any(s in spelling for s in ("std::any", "std::function<", "(*)"))
+
+
+def policy_facts(cursor, path):
+    kind, rule = cursor.kind.name, None
+    spelling = cursor.type.get_canonical().spelling
+    if kind == "CXX_METHOD" and cursor.is_virtual_method():
+        rule = "glass.virtual"
+    elif kind == "VAR_DECL" and _mutable_global(cursor):
+        rule = "glass.mutable_global"
+    elif kind == "PARM_DECL" and _opaque(spelling):
+        rule = "glass.opaque_parameter"
+    elif kind == "CALL_EXPR" and cursor.spelling in {"socket", "execve", "fopen", "system", "remove", "rename"}:
+        rule = "purity.effect"
+    if rule:
+        return {"rule": rule, "file": path, "line": cursor.location.line, "name": cursor.spelling}
+    return None
+
+
+def _remember(symbols, symbol):
+    usr = symbol.compiler_identity
+    old = symbols.get(usr)
+    if usr and (old is None or (symbol.file.endswith(HEADERS) and not old.file.endswith(HEADERS)) or symbol.design_id):
+        symbols[usr] = symbol
+
+
+def inspect_cursor(state, path, cursor, meta):
+    kind = cursor.kind.name
+    report, root, lines, symbols = state
+    if kind in FUNCTIONS | TYPES and cursor.spelling:
+        _remember(symbols, map_symbol(cursor, path, lines[path], meta))
+    if kind in FUNCTIONS and cursor.mangled_name:
+        report.native_symbols.setdefault(qualified(cursor), {})[cursor.type.get_canonical().spelling] = cursor.mangled_name
+    if kind == "CALL_EXPR" and cursor.referenced:
+        ref = cursor.referenced
+        dest = local(ref.location, root)
+        if dest:
+            edge_meta = dict(meta)
+            if ref.kind.name == "CXX_METHOD" and ref.is_virtual_method():
+                edge_meta.update(relation_modality="may", soundness="unsound", completeness="partial")
+            report.edges.append(ObservedEdge(file=path, line=cursor.location.line, target_file=dest,
+                                target_symbol=qualified(ref), kind="call", **edge_meta))
+    if meta["completeness"] == "complete" and (fact := policy_facts(cursor, path)):
+        report.policy_facts.append(fact)
+
+
+def inspect_unit(tu, state, source, prov):
+    report, root, lines, _ = state
+    errors = [d.spelling for d in tu.diagnostics if d.severity >= d.Error]
+    meta = {"analysis_method": "static_semantic", "relation_modality": "must" if not errors else "unknown",
+            "soundness": "sound" if not errors else "unsound", "completeness": "complete" if not errors else "partial",
+            "provenance": prov}
+    if errors:
+        report.errors[source] = "\n".join(errors)
+    for inc in tu.get_includes():
+        src = local(inc.location, root)
+        target = Path(inc.include.name)
+        if src in lines and target.is_relative_to(root):
+            report.edges.append(ObservedEdge(file=src, line=inc.location.line, target_file=target.relative_to(root).as_posix(),
+                                             kind="import", **meta))
+    for path, cursor in cursors(tu.cursor, root):
+        inspect_cursor(state, path, cursor, meta)
+
+
+def analyze(report, files, ci, root, database):
+    index = ci.Index.create()
+    lines = {p: blob.decode("utf8", errors="replace").splitlines() for p, blob in files.items()}
+    includes = sorted({parent.as_posix() for p in files for parent in Path(p).parents if parent.name == "include"})
+    args = ["-std=c++20", "-x", "c++", "-I"+str(root), *["-I"+str(root / p) for p in includes], *system_includes()]
+    prov = Provenance(analyzer="libclang", version=importlib.metadata.version("libclang"),
+                      snapshot_identity=report.snapshot_identity, config_hash=hashlib.sha256(repr([includes, database]).encode()).hexdigest())
+    flags = compile_flags(database, files, root)
+    symbols = {}
+    sources = [p for p in files if not p.endswith(HEADERS)]
+    state = report, root, lines, symbols
+    for path in sources or list(files):
+        try:
+            unit = index.parse(str(root / path), args=[*args, *flags.get(path, [])])
+            inspect_unit(unit, state, path, prov)
+        except ci.TranslationUnitLoadError as exc:
+            report.errors[path] = str(exc)
+    report.symbols.extend(symbols.values())
+    report.edges = list({e.model_dump_json(): e for e in report.edges}.values())
+
+
+def observe_cpp(report: ObservationIR, files: dict[str, bytes], database: bytes | None = None) -> None:
+    report.files = sorted(set(report.files) | files.keys())
+    report.file_hashes.update({p: hashlib.sha256(blob).hexdigest() for p, blob in files.items()})
+    try:
+        from clang import cindex
+    except ImportError:
+        report.errors.update(dict.fromkeys(files, "Install the libclang bindings to observe C++"))
+        return
+    with tempfile.TemporaryDirectory(prefix="adh-cpp-") as temp:
+        root = Path(temp) / "source"
+        _materialize(root, files)
+        try:
+            analyze(report, files, cindex, root, database)
+        except (cindex.LibclangError, OSError, ValueError, KeyError, TypeError) as exc:
+            report.errors.update(dict.fromkeys(files, str(exc)))

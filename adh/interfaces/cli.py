@@ -140,6 +140,14 @@ def constraint_rule(source: str, target: str, rationale: str, approve: str | Non
     emit(constraint(repo(), {"source": source, "target": target, "rationale": rationale}, approve), json)
 
 
+@app.command("review-triage")
+@protected
+def review_triage(oracle_id: str, approve: str | None = None, json: bool = False) -> None:
+    """Review a bounded verification halt and authorize a new attempt budget."""
+    from adh.interfaces.verification import review_triage as review
+    emit(review(repo(), oracle_id, approve), json)
+
+
 @app.command()
 @protected
 def harden(paths: list[str], test_command: str | None = None, dry_run: bool = False, json: bool = False) -> None:

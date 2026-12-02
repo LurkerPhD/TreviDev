@@ -197,13 +197,12 @@ def _milestone_ready(need, report):
         return False
     if level == "INTERFACE_AVAILABLE":
         return any(r["design_id"] != module for r in rows)
+    if level == "LINKABLE_AVAILABLE":
+        return report.get("link_artifacts", {}).get(module, {}).get("result") == "passed"
     return _passed_proofs(report.get("evidence", []), module)
 
 
-def _check_slice(original, report, slice_id, baseline, changed):
-    plan = next((p for p in original["slices"] if p["slice_id"] == slice_id), None)
-    if plan is None:
-        raise ValueError("unknown slice in the trusted baseline")
+def _check_slice(plan, report, baseline, changed):
     scope = set(_slice_scope(plan, baseline.rules)["write_scope"])
     for path in sorted(changed - scope):
         _reject(report, "slice.scope", path, "Candidate changes a path outside the selected slice.")
@@ -212,25 +211,23 @@ def _check_slice(original, report, slice_id, baseline, changed):
             _reject(report, "slice.milestone", config.CONTRACT, f"{need['design_id']} requires {need['required']}")
 
 
-def _require_oracle_evidence(report, graph):
-    proven = {r["design_id"] for r in report.get("evidence", []) if (r["validity"], r["result"]) == ("VALID", "passed")}
-    for oracle in graph.oracles:
-        if effective_status(graph, oracle) == "pinned" and oracle.design_id not in proven:
-            _reject(report, "oracle.unverified", oracle.path, f"Missing verified evidence for {oracle.design_id}.")
-
-
 def verify_snapshot(repo, snapshot, slice_id):
     if len(snapshot) not in (40, 64) or any(c not in "0123456789abcdef" for c in snapshot):
         raise ValueError("supply a full immutable Git commit or tree object ID")
     ref, base, oid = git.branch(repo), git.tree(repo), git.tree(repo, snapshot)
     baseline = SnapshotInput.read(repo, base, ref)
-    report = gate_candidate(repo, ref, oid, base)
-    _require_oracle_evidence(report, baseline.graph)
+    plan, scope = None, None
     if slice_id is not None:
-        original = report if base == oid else assess_pair(repo, base, base)
+        original = assess_pair(repo, base, base)
+        plan = next((p for p in original["slices"] if p["slice_id"] == slice_id), None)
+        if plan is None:
+            raise ValueError("unknown slice in the trusted baseline")
+        scope = set(plan["design_ids"]) | {n["design_id"] for n in plan["depends_on_milestones"]}
+    report = gate_candidate(repo, ref, oid, base, scope)
+    if plan:
         changed = git.git(repo, "diff", "--no-renames", "--name-only", "-z", base, oid, "--")
         paths = {p.decode("utf8", "surrogateescape") for p in changed.split(b"\0") if p}
-        _check_slice(original, report, slice_id, baseline, paths)
+        _check_slice(plan, report, baseline, paths)
     if git.tree(repo) != base or git.branch(repo) != ref:
         raise ValueError("baseline changed during verification; retry")
     return report

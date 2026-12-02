@@ -33,6 +33,7 @@ details{margin:14px 0}pre{font:12px/1.5 ui-monospace,monospace}#capsules button{
 <header><div><h1>Architecture X-Ray</h1><small id="snapshot"></small></div>
 <button id="toggle">Expand all modules</button></header>
 <main><section id="metrics" aria-label="Snapshot measurements"></section>
+<section id="debt" aria-live="polite"></section>
 <div class="workspace"><section id="scene" aria-label="Architecture projection"><div id="drawing">
 <canvas id="lines"></canvas><div id="lanes"></div><div id="capsules"></div><div id="dock"></div></div>
 <details><summary>Dependency channels</summary><div id="channels"></div></details></section>
@@ -116,4 +117,9 @@ get('toggle').onclick=()=>{showAll=!showAll;get('toggle').textContent=showAll?'S
 for(const f of report.findings)get('diagnostics').append(node('p',f.severity+' · '+f.file+':'+f.line+' · '+f.message+' '+f.suggested_fix));
 get('detail').textContent='Select a module or dependency channel to inspect its evidence.';
 window.addEventListener('resize',draw);render();
+
+const debt=JSON.parse(document.getElementById('model').textContent).verification_debt;
+if(debt && (debt.blocked || debt.stale || debt.backlog)){
+ document.getElementById('debt').textContent='Verification debt · '+debt.stale+' stale · '+debt.blocked+' blocking · '+debt.backlog+' awaiting revalidation';
+}
 </script></html>"""

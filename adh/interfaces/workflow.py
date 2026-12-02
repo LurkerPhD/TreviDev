@@ -10,12 +10,14 @@ from pathlib import Path
 
 from adh.adapters import LanguageAdapter, git
 from adh.adapters.python import observe
+from adh.adapters.cpp import observe_cpp
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
+from adh.interfaces.verification import evidence
 from adh.rules import evaluate
 from adh.storage import config
 from adh.storage.state import Store
@@ -42,6 +44,10 @@ def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: G
     if "pyproject.toml" in files:
         scoped["pyproject.toml"] = files["pyproject.toml"]
     result = adapter(oid, scoped, store)
+    cpp = {p: data for p, data in files.items() if p.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".c"))
+           and any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
+    if cpp and adapter is observe:
+        observe_cpp(result, cpp, files.get("compile_commands.json"))
     if result.snapshot_identity != oid:
         raise ValueError("language adapter returned an observation for another snapshot")
     return result.check_snapshot_identity()
@@ -149,6 +155,7 @@ def _candidate_inputs(repo: Path, oid: str, base: str, ref: str,
 
 def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
                 adapter: LanguageAdapter = observe, cached: bool = True,
+                settle: bool = False, publish=None, scope=None,
                 override_graph: ContractGraph | None = None) -> dict:
     candidate, baseline = _candidate_inputs(repo, oid, base, ref, override_graph)
     cache_store = store if cached else None
@@ -170,6 +177,8 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
                   graph_delta=diff(baseline.graph, candidate.graph))
     report["ok"] = not any(f["severity"] == "hard_block" for f in report["findings"])
     _ratchet(report, store, baseline, candidate)
+    if store is not None:
+        evidence(store, report, baseline, candidate, current, settle, publish, scope)
     return report
 
 
@@ -203,9 +212,9 @@ def _receipt_error(path, store, report, baseline, candidate, relations):
     return None
 
 
-def gate_candidate(repo, ref, oid, base):
+def gate_candidate(repo, ref, oid, base, scope=None):
     with closing(database(repo)) as store:
-        return _assessment(repo, store, ref, oid, base, cached=False)
+        return _assessment(repo, store, ref, oid, base, cached=False, settle=True, scope=scope)
 
 
 def inspect_snapshot(repo: Path, base: str | None = None, staged: bool = False) -> dict:
@@ -259,7 +268,7 @@ def _run(repo: Path, base: str | None, staged: bool, cached: bool) -> dict:
         generation = store.begin(ref)
         baseline = git.tree(repo, base)
         oid = git.capture_from_tree(repo, baseline if base is None else None, staged=staged)
-        report = _assessment(repo, store, ref, oid, baseline, cached=cached)
+        report = _assessment(repo, store, ref, oid, baseline, cached=cached, settle=not cached, publish=(ref, generation))
         if git.branch(repo) != ref or not store.publish(ref, generation, oid, report["spec_revision"]):
             raise ValueError("analysis superseded by a newer request; retry")
         report["state"] = store.state(ref)
