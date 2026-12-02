@@ -44,6 +44,10 @@ ADH 局部样本保留 65 条指向 `adh/contracts/models.py`、`ownership.py`�
 
 ## 复查入口
 
+在同一 ADH 基线的另一个副本中，向 `adh/engine/topology.py` 追加一行注释并暂存，再追加另一行注释。Git 状态为 `MM`。`observe --scope "adh/engine/*"` 得到工作区树 `3abdd5763eebe3ba64c192e1340589ecdad2baa7`，其中两行均可用 `git show` 查到。随后 `check --staged` 通过，得到与 `git write-tree` 相同的树 `3fd96f89978158bb7fe0c2a14749bd867b3c48ee`，里面只有第一行。
+
+在 Windows 的修订 8 干净克隆上，额外执行了一次实际采用。整图预览显示 10 项新增、3 项修改、96 项删除，删除清单中包括原有的 49 个接口和 19 个类型。预览前后契约哈希相同。传入已核对的完整 `plan_id` 后，契约修订变为 9，SHA-256 为 `378f5b8e87be941b24df9fa60c3081d52a7de6dfd42bb80ae366c919e64bbae0`。`adh check --staged` 在树 `f7120f538411637756f8f9ee553a069d4f5eee59` 上退出 0，诊断为空。该替换仅发生在隔离样例中。
+
 在隔离克隆中用修复后的可执行文件重复以下命令即可生成三组样本。`OUTSIDE` 指向仓库外的目录。Windows 实测完整 JSON 与浏览器展开记录保存在 `%TEMP%/codemap-m0-scope/win/`，WSL 的对应 CLI 输出保存在 `/tmp/codemap-m0-scope-final-20261202/`。
 
 ```sh

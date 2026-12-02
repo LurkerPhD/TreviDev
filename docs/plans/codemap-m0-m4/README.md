@@ -1,6 +1,6 @@
 # CodeMap 产品开发总计划 · M0–M5
 
-2026-12-02 修订，开发基线为 `origin/main@0c93a8d`。本版纳入自测、同行审查和已确认的恢复原则。M0–M5 是产品交付顺序；Phase 1–3 是已有工程能力的集成记录。当前处于计划评审，表内验收项均为未来交付条件。
+2026-12-02 修订，开发基线为 `origin/main@0c93a8d`，执行从规划提交 `d4c649c` 开始。M0 已完成开发和真实入口验收。68 项历史数据的处置、Windows 与 WSL 的范围清单和重放命令见[契约审计](../../spikes/codemap-m0-contract-history.md)及[观察验收](../../spikes/codemap-m0-observation-scope.md)。M1–M5 继续按下表的交付条件推进。
 
 ## 产品要回答的两个问题
 

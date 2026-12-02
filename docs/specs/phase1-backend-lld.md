@@ -74,8 +74,8 @@ adh diff HEAD --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/dif
 
 `observe` 在内存中从工作区快照生成观察分组。已有契约的项目如需获取观察 YAML，使用 `--out-contract` 显式导出副本。`--html` 将报告写到用户缓存目录的 `CodeMap/observations/<仓库路径摘要>/architecture.html` 并显示绝对路径。需要自选位置时用 `--out`。显式输出不得覆盖正式契约、Git 元数据或已有源码。范围按目标仓库根目录解释；Windows 和 Linux 均可使用带引号的 `--scope "src/*"`，重复传入可取并集。输出记录本次范围、文件数与跨范围依赖。无路径匹配的显式范围返回 2，并保留上次输出。
 
-`adopt` 将导出图与当前项目的完整设计比较。先检查新增、修改和删除项中的模块成员、接口签名、类型字段以及关系，再将本次预览的 `plan_id` 传给 `--approve`。局部观察图用于替换整图时，范围外的旧设计也会列为删除项。停在预览即取消。分支、工作区快照、现有策略或导出图发生变化后，重新预览并确认新的 ID。首次采用还会列出初始化项目所需的配套文件。
+`adopt` 将导出图与当前项目的完整设计比较。先检查新增、修改和删除项中的模块成员、接口签名、类型字段以及关系，再将本次预览的 `plan_id` 传给 `--approve`。局部观察图用于替换整图时，范围外的旧设计也会列为删除项。停在预览即取消。分支、工作区快照、现有策略或导出图发生变化后，重新预览并确认新的 ID。首次采用还会列出初始化项目所需的配套文件。未接入的仓库和挂载 `--contract` 的只读 `xray` / `diff` 也在仓库外生成默认 HTML，终端显示完整路径。
 
-运行 `adh init --install-hooks` 会合并 Claude Code 的 Edit/Write/NotebookEdit 与 Stop 配置，并接续既有 Git pre-commit。宿主事件通过 stdin 传入 JSON；PreToolUse 可拒绝写入，PostToolUse 在写入后返回诊断，Stop 和 Git 执行终审。见 [Claude Code Hooks 协议](https://code.claude.com/docs/en/hooks)。终审从 Git blob 重新解析，离线投影可复用带校验的每文件 SHA256 缓存。锁定文件与策略同批改动时仍校验原基线策略。`adh check`/`lint` 遇到 hard_block 返回 1，参数或运行错误返回 2；xray/diff 保留违规供检查。单文件 HTML 分别写入 `.adh/out/architecture.html` 和 `.adh/out/diff.html`。
+运行 `adh init --install-hooks` 会合并 Claude Code 的 Edit/Write/NotebookEdit 与 Stop 配置，并接续既有 Git pre-commit。宿主事件通过 stdin 传入 JSON；PreToolUse 可拒绝写入，PostToolUse 在写入后返回诊断，Stop 和 Git 执行终审。见 [Claude Code Hooks 协议](https://code.claude.com/docs/en/hooks)。终审从 Git blob 重新解析，离线投影可复用带校验的每文件 SHA256 缓存。锁定文件与策略同批改动时仍校验原基线策略。`adh check`/`lint` 遇到 hard_block 返回 1，参数或运行错误返回 2；xray/diff 保留违规供检查。在已接入的项目中使用本地契约时，两个命令仍分别向 `.adh/out/architecture.html` 和 `.adh/out/diff.html` 导出 HTML。
 
 SQLite 的 `state(baseline_ref PRIMARY KEY, spec_revision, state_version, analysis_generation, snapshot_identity)` 记录分支状态，`syntax_cache(key PRIMARY KEY, value)` 保存解析事实。图命令在 `BEGIN IMMEDIATE` 内重新读取 YAML。设计变更作废在途分析代数，下一次新快照发布才推进 state_version。批量修改可用 `adh graph apply-delta changes.yaml --approve --expected-revision N` 拒绝过时的期望态修订。
