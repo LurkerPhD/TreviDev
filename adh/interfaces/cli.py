@@ -213,4 +213,6 @@ def hook(event: str, json: bool = False) -> None:
 
 
 def main() -> None:
-    app(windows_expand_args=False)
+    # Observe resolves globs against the target snapshot. Other commands keep
+    # Typer's normal Windows shell argument expansion for local file operands.
+    app(windows_expand_args=sys.argv[1:2] != ["observe"])

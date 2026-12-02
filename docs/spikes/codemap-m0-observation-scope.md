@@ -24,6 +24,8 @@
 
 清单以 UTF-8、相对路径排序、每行一个路径及末尾 LF 计算 SHA-256。两端得到相同的 pytest 局部清单 `d2c61dfe37d2cfed3b75abbad0099724af16c1c493c7f959ba5d5cf93363b9fe` 和 ADH 局部清单 `55fee470c5c335f843de0fa34328b3cb37c1190012338831c421dcf62a28052e`。Windows 入口亦验证了反斜杠通配符，以及重复 `--scope` 选取 `adh/engine/*` 与 `adh/contracts/*` 共 16 个文件。
 
+在两个文件的隔离样例中，用 Windows 实际入口复查 `harden *.py --dry-run` 时，发现全局关闭参数展开会让它把通配符当作文件名并返回 2。现仅由 `observe` 自行解析范围。Windows 与 WSL 的[命令行回归](../../tests/test_observe_scope.py)均确认 `observe --scope "*.py"` 和 `harden *.py --dry-run` 得到同样的两个样例文件。
+
 ADH 局部样本保留 65 条指向 `adh/contracts/models.py`、`ownership.py`、`vocabulary.py` 的边界观测。例如 `adh/engine/analysis.py:5` 导入 `adh.contracts.models.ContractGraph`。进一步在 pytest 独立克隆观察 `src/_pytest/assertion/*`，得到 4 个选中文件和 13 个范围外目标。用 Chrome 无头模式在生成的离线 HTML 中点开范围和首个目标，页面显示 `src/_pytest/assertion/util.py:20` 导入 `src/_pytest/_code/__init__.py` 的证据、关系种类及同一快照标识。
 
 ## 写入与空范围

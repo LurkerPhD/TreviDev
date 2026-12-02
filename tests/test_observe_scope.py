@@ -1,10 +1,32 @@
 """The observed inventory, measurements and context use the same repository-root scope."""
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
+from adh.adapters import git
 from adh.adapters.python import observe
 from adh.engine.bootstrap import bootstrap_graph, build_observation_report
+
+
+def test_scope_glob_and_existing_file_operands_through_cli(tmp_path, monkeypatch):
+    git.git(tmp_path, "init", "-q", "-b", "main")
+    names = ["one.py", "two.py"]
+    for name in names:
+        (tmp_path / name).write_text("n = 1\n")
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    cli = [sys.executable, "-m", "adh"]
+    observed = subprocess.check_output([*cli, "observe", "--scope", "*.py", "--json"], cwd=tmp_path)
+    assert json.loads(observed)["scope"]["files"] == names
+    if os.name == "nt":
+        args = [*cli, "harden", "*.py", "--dry-run", "--json"]
+    else:
+        args = ["sh", "-c", 'exec "$@" *.py --dry-run --json', "sh", *cli, "harden"]
+    hardened = subprocess.check_output(args, cwd=tmp_path)
+    assert json.loads(hardened)["unsampled"] == names
 
 
 def test_report_counts_only_selected_sources_and_keeps_boundary_locations():
