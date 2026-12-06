@@ -16,6 +16,14 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 
 fail() { printf '\n\033[31m[pre-commit] %s\033[0m\n' "$1" >&2; exit 1; }
 
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+merge_head=$(git rev-parse --git-path MERGE_HEAD 2>/dev/null || true)
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+    if [ -z "$merge_head" ] || [ ! -f "$merge_head" ]; then
+        fail "direct non-merge commits on '$branch' are forbidden; develop on a feature branch and merge via 'python3 tools/git_merge.py --merge'"
+    fi
+fi
+
 command -v python3 >/dev/null 2>&1 || fail "python3 not found; refusing to commit unchecked"
 
 printf '[pre-commit] glossary alignment ...\n'

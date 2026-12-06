@@ -119,3 +119,20 @@ Agent 可通过以下**两条标准路径**补齐描述：
 | `adh check --staged` | 提交前强制门禁校验（图码对齐、严类型、纯度隔离、防篡改） |
 | `adh ui` | 启动本地工作台（`/?renderer=simple` 接入新版交互视图） |
 | `adh mcp` | 启动本地 MCP 协作服务 |
+
+---
+
+## 5. Git 分支开发与合并规范（强约束）
+
+仓库通过 `tools/pre-commit` 与 `tools/git_merge.py` 对以下规则实行机械强校验，所有 Agent 必须遵守：
+
+1. **禁止直接在 `main` 提交**：所有新功能、修复与文档改动必须从最新 `origin/main` 拉出新分支开发（`git checkout -b <type>/<topic> origin/main`），`tools/pre-commit` 会直接拦截 `main` 上的非合并提交。
+2. **合并前必须先 `rebase` 到远端最新**：执行 `git fetch origin && git rebase origin/main`。
+3. **按提交数量自动选择合并策略（保证主分支时间严格递增且按功能原子回滚）**：
+   - **单提交（`N == 1`）**：先刷新该提交的作者与提交时间为当前合并时间（`git commit --amend --no-edit --reset-author`），再 `git merge --ff-only <branch>` 合入 `main`（1 个提交 = 1 个功能）。
+   - **多提交（`N >= 2`）**：必须使用 `git merge --no-ff <branch>` 合入 `main`，生成包含整批提交的合并节点，便于一条 `git revert -m 1 <merge-sha>` 整体回滚。
+4. **推荐直接执行标准合并脚本**：
+   ```bash
+   python3 tools/git_merge.py --check   # 预检分支、基线与合并策略
+   python3 tools/git_merge.py --merge   # 自动执行 fetch → rebase → 刷新时间/--no-ff 合并 → 时间单调校验 → 清理分支
+   ```

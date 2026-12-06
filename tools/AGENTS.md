@@ -3,7 +3,8 @@
 ## Responsibilities
 - `glossary_sync.py`: Declarative generator (`--generate`) and 7-gate alignment checker (`--check`: G1 self-integrity, G2 hash-sync on `docs/glossary.md` and `schemas/vocabulary.json`, G3 deprecated alias scan across `AGENTS.md`/`docs`/`adh`/`spikes`/`tools`, G4 Python AST enum alignment, G5 HLD coverage, G6 judgment equivalence, G7 judgment literal scoping).
 - `judgments.py`: Lazy, root-isolated (`_ensure_spike_path(root)`) Gate 6 adapters so cloned-tree tests never resolve cached modules from the wrong checkout.
-- `pre-commit`: Repository pre-commit hook enforcing alignment gates.
+- `git_merge.py`: Enforces the repository's Git branching & merge contract (`rebase` onto `origin/main`, `--ff-only` with timestamp refresh for `N == 1`, `--no-ff` for `N >= 2`, and monotonic first-parent timestamps on `main`).
+- `pre-commit`: Repository pre-commit hook blocking direct non-merge commits on `main`/`master` and enforcing alignment/test/ADH gates.
 
 ## Invariants
 - Keep `tools/` free of banned `deprecated_aliases` (Gate 3 scans `tools/*.py` excluding `test_glossary_sync.py`).

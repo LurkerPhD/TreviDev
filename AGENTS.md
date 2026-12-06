@@ -60,6 +60,16 @@ python3 -m adh check --staged
 - **Interface-Level Lossless Projection**: Machine-readable architecture outputs (`report` / Graph Projection) MUST preserve interface-level architecture without lossy truncation: node `exports`, full `interfaces` signatures/judgments, full `data_types` fields/judgments, and untruncated deduplicated edge `target_symbols`, `payload_types`, and per-edge `modalities` counts (`must`/`may`/`unknown`).
 - **Anti-Cheat Blind Benchmarking & Persistent Regression**: Real-world measurement benchmarks MUST include blind-mode evaluation (e.g., `dir_affinity = 0` on flat packages) and typed negative/blind-spot audits. Passing corpus projects MUST persist as commit-pinned regression manifests under `tests/benchmarks/corpus.yaml`, with cloned corpora cached locally in gitignored `.adh_tmp/corpus/`.
 
+## Development & Git Branching Contract (Mandatory)
+1. **New Branch Required**: Every new feature, bug fix, or doc change MUST be developed on a dedicated feature branch created from the latest `origin/main` (`git checkout -b <type>/<topic> origin/main`). Direct non-merge commits on `main` are forbidden and mechanically blocked by `tools/pre-commit`.
+2. **Mandatory Rebase Before Merge**: Before merging a feature branch into `main`, MUST fetch and rebase onto the latest remote base (`git fetch origin && git rebase origin/main`).
+3. **Commit-Count-Based Merge Rule (Monotonic Main Timestamps & Atomic Rollback)**:
+   - Let `N = $(git rev-list --count origin/main..HEAD)`:
+   - **`N == 1` (single-commit feature)**: Refresh the commit's author & committer timestamps to the merge time (`git commit --amend --no-edit --reset-author`), then switch to `main` and merge fast-forward (`git merge --ff-only <branch>`). Result: 1 commit = 1 feature, and its timestamp on `main` is the merge time.
+   - **`N >= 2` (multi-commit feature)**: After rebasing onto `origin/main`, switch to `main` and MUST merge with `--no-ff` (`git merge --no-ff <branch>`). Result: the merge commit carries the merge timestamp (keeping `main` first-parent timestamps strictly monotonic) and encapsulates all commits of the feature so `git revert -m 1 <merge-sha>` atomically rolls back the entire feature.
+4. **Standard Merge Command**: Run `python3 tools/git_merge.py --merge` (automates fetch, rebase, timestamp refresh / `--no-ff` selection, monotonic timestamp verification, and branch cleanup).
+5. **Mandatory Development Discipline**: Never weaken tests or Pass Gates; keep pure vs effectful module boundaries & strict typing intact; update local `AGENTS.md`, `docs/glossary.yaml`, and `.adh/contracts.yaml` in the same commit when boundaries or contracts change.
+
 ## Engineering & Git Hygiene
 - **Never run `git add -A` blindly**: stage explicit paths so untracked or gitignored files in `docs/research/` and `docs/plan/` are never accidentally committed or altered.
 - **No build debris**: compile C++/Fortran tests only in `/tmp` or pytest `tmp_path`; keep `.o`, `.mod`, and binaries out of the repo.
