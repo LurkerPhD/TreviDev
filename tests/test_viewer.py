@@ -313,3 +313,67 @@ def test_module_summary_and_set_description_seam(tmp_path: Path, monkeypatch: py
     mod = next(m for m in data["graph"]["modules"] if m["design_id"] == "app")
     assert mod["name"] == "应用入口"
     assert mod["summary"] == "负责请求路由与流程编排"
+
+
+def test_simple_tree_sidebar_contains_architecture_modules_only(tmp_path: Path) -> None:
+    files = {
+        "pkg/core.py": b"def core_fn() -> int:\n    return 1\n",
+        "pkg/sub/a.py": b"def a() -> int:\n    return 1\n",
+        "pkg/sub/b.py": b"def b() -> int:\n    return 2\n",
+        "pkg/sub/c.py": b"def c() -> int:\n    return 3\n",
+        "tests/test_x.py": b"def test_x() -> None:\n    pass\n",
+    }
+    graph = ContractGraph(
+        layers=["Domain"],
+        modules=[
+            Module(design_id="pkg", name="核心包", lane="Domain", members=[]),
+            Module(
+                design_id="pkg.core",
+                name="核心实现",
+                lane="Domain",
+                parent="pkg",
+                members=["pkg/core.py"],
+            ),
+            Module(
+                design_id="pkg.sub",
+                name="子模块",
+                lane="Domain",
+                parent="pkg",
+                members=["pkg/sub/a.py", "pkg/sub/b.py", "pkg/sub/c.py"],
+            ),
+        ],
+    )
+    ir = observe("snap-tree", files)
+    report = analyze(graph, ir)
+    html = render_viewer_html(report, renderer="simple")
+
+    assert "架构模块树" in html
+    assert "archRootModules" in html
+    assert "archChildren" in html
+    assert "isFileLeaf" not in html
+    assert "📄" not in html
+
+    toolbar_m = re.search(r'<div class="toolbar">(.*?)</div>\s*</header>', html, re.S)
+    assert toolbar_m is not None
+    assert "auto-layout-btn" not in toolbar_m.group(1)
+    assert "zoom-group" not in toolbar_m.group(1)
+
+    stage_m = re.search(r'<div class="scene-stage">(.*?)</div>\s*</section>', html, re.S)
+    assert stage_m is not None
+    assert 'class="canvas-controls"' in stage_m.group(1)
+    assert 'id="auto-layout-btn"' in stage_m.group(1)
+    assert 'id="zoom-reset"' in stage_m.group(1)
+
+    tree_fn_m = re.search(r"function renderModuleTree\(\) \{(.*?)function currentViewKey\(\)", html, re.S)
+    assert tree_fn_m is not None
+    assert "for (const fid of state.focusStack)" not in tree_fn_m.group(1)
+
+    node_bin = shutil.which("node")
+    if node_bin is not None:
+        scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+        assert len(scripts) == 1
+        js_file = tmp_path / "viewer_tree.js"
+        js_file.write_text(scripts[0], encoding="utf-8")
+        check = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True)
+        assert check.returncode == 0, check.stderr
+

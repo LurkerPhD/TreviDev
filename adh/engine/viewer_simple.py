@@ -70,13 +70,19 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 #tree-sidebar{background:var(--surface);border:1px solid var(--border);border-radius:9px;display:flex;flex-direction:column;height:calc(74vh + 42px);position:sticky;top:12px;overflow:hidden}
 .workspace.left-collapsed #tree-sidebar{display:none}
 .sidebar-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;background:var(--surface-alt);border-bottom:1px solid var(--border);font-size:12.5px;font-weight:700;color:var(--text)}
+.sidebar-actions{display:inline-flex;align-items:center;gap:4px}
 .sidebar-head button{padding:2px 7px;font-size:11.5px}
 .tree-body{padding:6px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:2px}
+.tree-branch{display:flex;flex-direction:column}
+.tree-children{margin-left:12px;padding-left:8px;border-left:1px solid var(--border);display:flex;flex-direction:column;gap:1px}
+.tree-children>.tree-branch{position:relative}
+.tree-children>.tree-branch::before{content:'';position:absolute;left:-8px;top:13px;width:7px;height:1px;background:var(--border)}
 .tree-row{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--text);user-select:none}
 .tree-row:hover{background:#eef5f1}
 .tree-row.active{background:var(--accent-soft);color:var(--accent);font-weight:650}
 .tree-chev{width:18px;height:18px;padding:0;border:none;background:transparent;color:var(--muted);font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .tree-chev:hover{background:#dfece5;border-radius:4px}
+.tree-bullet{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;color:var(--border-strong);font-size:10px;flex-shrink:0}
 .tree-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree-count{font-size:10.5px;color:var(--muted);background:#edf3ef;padding:0 5px;border-radius:999px;flex-shrink:0}
 .tree-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
@@ -87,6 +93,10 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .crumb{border:none;background:transparent;padding:2px 6px;font-size:12.5px;font-weight:600;color:var(--info)}
 .crumb:hover{background:#e6f0f8}
 .crumb.current{color:var(--text);cursor:default;background:transparent}
+.scene-stage{position:relative}
+.canvas-controls{position:absolute;right:14px;bottom:14px;z-index:20;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.94);border:1px solid var(--border);box-shadow:0 6px 18px rgba(22,38,33,.12);backdrop-filter:blur(6px)}
+.canvas-controls button{padding:4px 9px;font-size:12px}
+.canvas-controls .zoom-group button{padding:4px 8px}
 #scene{position:relative;overflow:auto;height:74vh;min-height:500px;cursor:grab;background:radial-gradient(circle at 1px 1px,#dde7e1 1px,transparent 0);background-size:20px 20px}
 #scene.panning{cursor:grabbing}
 #drawing{position:relative;transform-origin:0 0}
@@ -155,15 +165,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     <div class="subline" id="snapshot-meta"></div>
   </div>
   <div class="toolbar">
-    <button id="toggle-tree-btn" type="button" title="展开或收起左侧模块树">模块树</button>
+    <button id="toggle-tree-btn" type="button" title="展开或收起左侧架构模块树">架构模块树</button>
     <input id="search" type="search" placeholder="筛选模块、文件或符号...">
-    <button id="auto-layout-btn" class="primary" type="button" title="按最小连线交叉重新排布当前视图节点">自动排布</button>
-    <div class="zoom-group">
-      <button id="zoom-out" type="button" title="缩小">−</button>
-      <button id="zoom-reset" type="button" title="重置缩放">100%</button>
-      <button id="zoom-in" type="button" title="放大">+</button>
-      <button id="zoom-fit" type="button" title="自适应宽度">自适应</button>
-    </div>
     <label class="chk"><input id="show-infra" type="checkbox" checked> 显示基础设施依赖</label>
     <label class="chk"><input id="show-labels" type="checkbox"> 显示依赖标注</label>
     <button id="toggle-inspector-btn" type="button" title="展开或收起右侧详情面板">详情面板</button>
@@ -173,10 +176,13 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 <main>
   <section id="metrics" aria-label="客观架构度量指标"></section>
   <div class="workspace" id="workspace">
-    <nav id="tree-sidebar" aria-label="模块结构树">
+    <nav id="tree-sidebar" aria-label="架构模块树">
       <div class="sidebar-head">
-        <span>模块结构树</span>
-        <button id="collapse-tree-btn" type="button" title="收起侧边栏">«</button>
+        <span>架构模块树</span>
+        <div class="sidebar-actions">
+          <button id="toggle-expand-all-btn" type="button" title="展开或收起全部子模块">全部收起</button>
+          <button id="collapse-tree-btn" type="button" title="收起侧边栏">«</button>
+        </div>
       </div>
       <div class="tree-body" id="tree-body"></div>
     </nav>
@@ -186,10 +192,21 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         <span id="canvas-status"></span>
         <span id="legend">拖拽调整位置 · 点击模块进入模块视图</span>
       </div>
-      <div id="scene">
-        <div id="drawing">
-          <div id="board">
-            <svg id="edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="scene-stage">
+        <div id="scene">
+          <div id="drawing">
+            <div id="board">
+              <svg id="edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-controls" aria-label="画布排布与缩放控制">
+          <button id="auto-layout-btn" class="primary" type="button" title="按最小连线交叉重新排布当前视图节点">自动排布</button>
+          <div class="zoom-group">
+            <button id="zoom-out" type="button" title="缩小">−</button>
+            <button id="zoom-reset" type="button" title="重置缩放">100%</button>
+            <button id="zoom-in" type="button" title="放大">+</button>
+            <button id="zoom-fit" type="button" title="自适应宽度">自适应</button>
           </div>
         </div>
       </div>
@@ -332,12 +349,15 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       childrenMap.get(n.parent).push(n);
     }
   }
+  function isLooseFileNode(n) {
+    return Boolean(n) && n.status === 'observed' && (n.members || []).length === 1 && n.members[0] === n.design_id && !childrenMap.has(n.design_id);
+  }
   const looseBuckets = new Map();
   const topNodes = [];
   const topOwnerOfRaw = new Map();
   for (const n of rawNodes) {
     if (n.parent) continue;
-    const isLooseFile = n.status === 'observed' && (n.members || []).length === 1 && n.members[0] === n.design_id && !childrenMap.has(n.design_id);
+    const isLooseFile = isLooseFileNode(n);
     const slash = n.design_id.indexOf('/');
     if (isLooseFile && slash > 0) {
       const dir = n.design_id.slice(0, slash);
@@ -389,6 +409,17 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
   const allNodesMap = new Map(rawNodes.map(n => [n.design_id, n]));
   for (const [gid, g] of syntheticGroups) allNodesMap.set(gid, g);
+
+  const archRootModules = topNodes.filter(n => !n.isSyntheticGroup && !isLooseFileNode(n));
+  const archModuleIds = new Set(rawNodes.filter(n => !isLooseFileNode(n)).map(n => n.design_id));
+  function archChildren(mod) {
+    const k = mod.design_id;
+    const kids = childrenMap.get(k) || [];
+    return kids.filter(c => !isLooseFileNode(c)).slice().sort((a, b) => (a.name || a.design_id).localeCompare(b.name || b.design_id));
+  }
+  const archContainerIds = rawNodes
+    .filter(n => !isLooseFileNode(n) && archChildren(n).length > 0)
+    .map(n => n.design_id);
 
   const problems = new Map();
   const fileOwners = new Map();
@@ -444,7 +475,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     tab: 'inspect',
     leftOpen: true,
     rightOpen: false,
-    treeExpanded: new Set(),
+    treeExpanded: new Set(archContainerIds),
     focusStack: [],
     selectedNode: null,
     selectedEdge: null,
@@ -498,48 +529,42 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const body = get('tree-body');
     if (!body) return;
     body.replaceChildren();
-    for (const fid of state.focusStack) state.treeExpanded.add(fid);
+
+    const expandAllBtn = get('toggle-expand-all-btn');
+    if (expandAllBtn) {
+      expandAllBtn.style.display = archContainerIds.length > 0 ? '' : 'none';
+      const allExpanded = archContainerIds.length > 0 && archContainerIds.every(id => state.treeExpanded.has(id));
+      expandAllBtn.textContent = allExpanded ? '全部收起' : '全部展开';
+    }
 
     const activeFocus = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
     const rootRow = el('div', null, 'tree-row' + (!activeFocus && !state.selectedNode ? ' active' : ''));
-    rootRow.append(el('span', '🌐', 'tree-chev'), el('span', '全局顶层', 'tree-label'), el('span', String(topNodes.length), 'tree-count'));
+    rootRow.append(el('span', '🏛️', 'tree-chev'), el('span', '全部架构模块', 'tree-label'), el('span', String(archModuleIds.size), 'tree-count'));
     rootRow.onclick = () => exitToLevel(0);
     body.append(rootRow);
 
-    function treeChildren(mod) {
-      const k = mod.design_id;
-      if (childrenMap.has(k)) return childrenMap.get(k).slice().sort((a, b) => a.design_id.localeCompare(b.design_id));
-      if (mod.isSyntheticGroup) return (mod.syntheticChildren || []).slice().sort((a, b) => a.design_id.localeCompare(b.design_id));
-      const members = (mod.members || []).slice().sort();
-      if (members.length > 1) {
-        return members.map(p => ({
-          design_id: p,
-          name: p.split('/').pop() || p,
-          members: [p],
-          isFileLeaf: true,
-          parentModuleId: k
-        }));
-      }
-      return [];
+    if (archRootModules.length === 0) {
+      body.append(el('div', '暂无已解析的架构模块', 'empty'));
+      return;
     }
 
     function matchesTree(mod) {
       if (!state.query) return true;
       if (matchesQuery(mod)) return true;
-      return treeChildren(mod).some(matchesTree);
+      return archChildren(mod).some(matchesTree);
     }
 
-    function addBranch(mod, depth) {
+    function addBranch(mod, container) {
       if (!matchesTree(mod)) return;
       const k = mod.design_id;
-      const kids = treeChildren(mod);
+      const kids = archChildren(mod);
       const hasKids = kids.length > 0;
       const isExp = Boolean(state.query) || state.treeExpanded.has(k);
       const isActive = state.selectedNode === k || activeFocus === k;
 
+      const branch = el('div', null, 'tree-branch');
       const row = el('div', null, 'tree-row' + (isActive ? ' active' : ''));
-      row.style.paddingLeft = (6 + depth * 14) + 'px';
-      row.title = k;
+      row.title = mod.summary ? `${k}\n${mod.summary}` : k;
 
       if (hasKids) {
         const chev = el('button', isExp ? '▾' : '▸', 'tree-chev');
@@ -552,10 +577,10 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         };
         row.append(chev);
       } else {
-        row.append(el('span', '', 'tree-chev'));
+        row.append(el('span', '•', 'tree-bullet'));
       }
 
-      const icon = mod.isFileLeaf ? '📄' : mod.isSyntheticGroup ? '📁' : mod.mutation_lock === 'frozen' ? '❄️' : (mod.status === 'pinned' ? '🔒' : '✨');
+      const icon = mod.mutation_lock === 'frozen' ? '❄️' : (mod.status === 'pinned' ? '🔒' : (hasKids ? '📦' : '🧩'));
       row.append(el('span', `${icon} ${mod.name || k}`, 'tree-label'));
 
       const hits = problems.get(k) || [];
@@ -564,30 +589,27 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       if (hasKids) row.append(el('span', String(kids.length), 'tree-count'));
 
       row.onclick = () => {
-        if (mod.isFileLeaf) {
-          state.focusStack = focusPathFor(mod.parentModuleId);
-          state.selectedNode = k;
-          state.selectedEdge = null;
-          renderAll();
-        } else {
-          state.focusStack = focusPathFor(k);
-          state.selectedNode = k;
-          state.selectedEdge = null;
-          renderAll();
+        state.focusStack = focusPathFor(k);
+        for (const fid of state.focusStack.slice(0, -1)) {
+          if (archChildren(rawById.get(fid) || {}).length > 0) state.treeExpanded.add(fid);
         }
+        state.selectedNode = k;
+        state.selectedEdge = null;
+        if (hasKids) state.treeExpanded.add(k);
+        renderAll();
       };
-      body.append(row);
+      branch.append(row);
 
       if (hasKids && isExp) {
-        for (const kid of kids) addBranch(kid, depth + 1);
+        const kidsWrap = el('div', null, 'tree-children');
+        for (const kid of kids) addBranch(kid, kidsWrap);
+        branch.append(kidsWrap);
       }
+      container.append(branch);
     }
 
-    const sortedTop = topNodes.slice().sort((a, b) => {
-      if (Boolean(a.isSyntheticGroup) !== Boolean(b.isSyntheticGroup)) return a.isSyntheticGroup ? 1 : -1;
-      return (a.name || a.design_id).localeCompare(b.name || b.design_id);
-    });
-    for (const n of sortedTop) addBranch(n, 0);
+    const sortedRoots = archRootModules.slice().sort((a, b) => (a.name || a.design_id).localeCompare(b.name || b.design_id));
+    for (const n of sortedRoots) addBranch(n, body);
   }
 
   function currentViewKey() {
@@ -1029,6 +1051,9 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
   function enterFocus(modId) {
     if (state.focusStack[state.focusStack.length - 1] !== modId) state.focusStack.push(modId);
+    for (const fid of state.focusStack) {
+      if (archChildren(rawById.get(fid) || {}).length > 0) state.treeExpanded.add(fid);
+    }
     state.selectedNode = modId;
     state.selectedEdge = null;
     state.tab = 'inspect';
@@ -1924,6 +1949,15 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     state.leftOpen = false;
     applyWorkspaceLayout();
   };
+  const expandAllBtn = get('toggle-expand-all-btn');
+  if (expandAllBtn) {
+    expandAllBtn.onclick = () => {
+      const allExpanded = archContainerIds.length > 0 && archContainerIds.every(id => state.treeExpanded.has(id));
+      if (allExpanded) state.treeExpanded.clear();
+      else for (const id of archContainerIds) state.treeExpanded.add(id);
+      renderModuleTree();
+    };
+  }
   get('toggle-inspector-btn').onclick = () => {
     state.rightOpen = !state.rightOpen;
     applyWorkspaceLayout();
