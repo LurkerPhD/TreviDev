@@ -1,4 +1,4 @@
-"""Run corpus architecture examples, generate portal index.html, and serve locally."""
+"""Run zero-cache corpus architecture examples from scratch, generate portal index.html, and serve locally."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -27,9 +28,9 @@ ADH_ROOT = Path(__file__).resolve().parents[1]
 
 _TITLES: dict[str, tuple[str, str]] = {
     "adh": ("ADH Repository (Dogfooding)", "当前 ADH 仓库自身的受控架构视图"),
-    "httpx": ("encode/httpx", "开源异步 HTTP 客户端库 httpx 的模块聚类与架构视图"),
-    "rich": ("Textualize/rich", "开源终端富文本库 rich 的多层级模块树与架构视图"),
-    "pdm": ("pdm-project/pdm", "开源 Python 包管理器 pdm 的模块聚类与架构视图"),
+    "httpx": ("encode/httpx", "开源异步 HTTP 客户端库 httpx 的零先验零缓存架构测量视图"),
+    "rich": ("Textualize/rich", "开源终端富文本库 rich 的零先验零缓存架构测量视图"),
+    "pdm": ("pdm-project/pdm", "开源 Python 包管理器 pdm 的零先验零缓存架构测量视图"),
 }
 
 
@@ -58,6 +59,16 @@ def load_entries(
     return [by_id[eid] for eid in wanted]
 
 
+def clean_out_dir(out_dir: Path) -> None:
+    """Purge stale HTML, contract, and payload outputs while preserving .server.log."""
+    if not out_dir.exists():
+        return
+    for pattern in ("*.html", "*.contract.yaml", "*.payload.json"):
+        for path in out_dir.glob(pattern):
+            if path.is_file():
+                path.unlink()
+
+
 def _run_git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
 
@@ -67,6 +78,7 @@ def ensure_corpus_repo(
     repo_root: Path,
     corpus_dir: Path,
     fetch: bool,
+    fresh_clone: bool = False,
 ) -> Path | None:
     """Return local path for entry's repository, cloning/checking out pinned SHA if needed."""
     if bool(entry.get("local")):
@@ -76,6 +88,9 @@ def ensure_corpus_repo(
     target = corpus_dir / entry_id
     pinned_sha = str(entry.get("pinned_commit_sha") or "")
     repo_url = str(entry.get("repo_url") or "")
+
+    if fresh_clone and target.exists():
+        shutil.rmtree(target)
 
     if (target / ".git").exists():
         if pinned_sha:
@@ -167,9 +182,10 @@ def build_example(
     out_dir: Path,
     renderer: str,
     describe: bool,
+    agent: str | None = None,
     repo_root: Path | None = None,
 ) -> dict[str, object]:
-    """Generate HTML viewer (and contract if missing/describe) for a single corpus entry."""
+    """Generate fresh HTML viewer (and fresh contract for external corpora) from scratch."""
     entry_id = str(entry["id"])
     cwd_root = repo_root or Path.cwd()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -180,23 +196,22 @@ def build_example(
         _run_adh(cwd_root, "xray", "--repo", str(target_repo), "--renderer", renderer, "--out", str(out_html))
     else:
         contract_path = out_dir / f"{entry_id}.contract.yaml"
-        if not contract_path.is_file() or describe:
-            obs_args = ["observe", "--repo", str(target_repo), "--out-contract", str(contract_path)]
-            if describe:
-                obs_args.append("--describe")
-            _run_adh(cwd_root, *obs_args)
-        _run_adh(
-            cwd_root,
-            "xray",
+        obs_args = [
+            "observe",
             "--repo",
             str(target_repo),
-            "--contract",
-            str(contract_path),
             "--renderer",
             renderer,
             "--out",
             str(out_html),
-        )
+            "--out-contract",
+            str(contract_path),
+        ]
+        if describe:
+            obs_args.append("--describe")
+        if agent:
+            obs_args.extend(["--agent", agent])
+        _run_adh(cwd_root, *obs_args)
 
     default_title, default_desc = _TITLES.get(entry_id, (entry_id, f"{entry_id} 架构视图"))
     metrics = extract_html_metrics(out_html)
@@ -213,19 +228,10 @@ def build_example(
     }
 
 
-def render_index_html(samples: list[dict[str, object]], out_dir: Path) -> str:
-    """Render aggregated Chinese portal index.html linking all generated examples."""
+def render_index_html(samples: list[dict[str, object]]) -> str:
+    """Render aggregated Chinese portal index.html listing only freshly built examples."""
     cards: list[str] = []
     seen_files: set[str] = set()
-
-    showcase_path = out_dir / "showcase.html"
-    if showcase_path.is_file() and all(s.get("file") != "showcase.html" for s in samples):
-        seen_files.add("showcase.html")
-        cards.append(
-            '<li><a href="showcase.html"><strong>Showcase Demo（教学演示样例）</strong></a>'
-            '<div class="desc">包含 pinned / draft / frozen、父子容器、基础设施底座、循环依赖与违规红线的完整教学样例</div>'
-            '<div class="badges"><span class="badge">教学样例</span></div></li>'
-        )
 
     for item in samples:
         fname = str(item["file"])
@@ -282,7 +288,7 @@ a:hover{{text-decoration:underline}}
 </head>
 <body>
 <h1>ADH 架构可视化示例汇总</h1>
-<p>点击任意示例在浏览器中查看（均为自包含单文件 HTML，含左侧架构模块树、画布内自动排布/缩放与变更草案导出）：</p>
+<p>点击任意示例在浏览器中查看（每次运行均零缓存从零测量生成，含左侧架构模块树与画布内自动排布/缩放）：</p>
 <ul>
 {body_list}
 </ul>
@@ -342,15 +348,17 @@ def serve_foreground(out_dir: Path, host: str, port: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build ADH corpus showcase HTML examples and portal index.")
+    parser = argparse.ArgumentParser(description="Build zero-cache ADH corpus showcase HTML examples from scratch.")
     parser.add_argument("--only", help="Comma-separated example IDs (default: adh,httpx,rich)")
     parser.add_argument("--all", action="store_true", help="Run all entries defined in corpus manifest")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="Path to corpus.yaml")
-    parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS_DIR, help="Local corpus clone cache dir")
+    parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS_DIR, help="Local corpus clone mirror dir")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output directory for HTML portal")
     parser.add_argument("--renderer", default="simple", help="Viewer renderer name (default: simple)")
-    parser.add_argument("--describe", action="store_true", help="Run adh observe --describe for missing/refreshed contracts")
+    parser.add_argument("--describe", action="store_true", help="Run adh observe --describe via configured LLM")
+    parser.add_argument("--agent", help="Agent profile name passed to --describe")
     parser.add_argument("--no-fetch", action="store_true", help="Skip cloning/fetching missing external corpora")
+    parser.add_argument("--fresh-clone", action="store_true", help="Delete and re-clone external corpora mirrors")
     parser.add_argument("--host", default=DEFAULT_HOST, help="Bind host for HTTP portal")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port for HTTP portal")
     parser.add_argument("--serve", action="store_true", help="Serve generated portal in the foreground")
@@ -358,22 +366,43 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Print structured JSON output")
     args = parser.parse_args(argv)
 
+    if args.fresh_clone and args.no_fetch:
+        raise ValueError("--fresh-clone cannot be combined with --no-fetch")
+
     repo_root = Path.cwd()
     only_ids = [s.strip() for s in args.only.split(",") if s.strip()] if args.only else None
     entries = load_entries(args.manifest, only_ids, bool(args.all))
 
+    clean_out_dir(args.out_dir)
+
     samples: list[dict[str, object]] = []
     skipped: list[str] = []
     for entry in entries:
-        target = ensure_corpus_repo(entry, repo_root, args.corpus_dir, fetch=not args.no_fetch)
+        target = ensure_corpus_repo(
+            entry,
+            repo_root,
+            args.corpus_dir,
+            fetch=not args.no_fetch,
+            fresh_clone=bool(args.fresh_clone),
+        )
         if target is None:
             skipped.append(str(entry["id"]))
             continue
-        samples.append(build_example(entry, target, args.out_dir, args.renderer, bool(args.describe), repo_root))
+        samples.append(
+            build_example(
+                entry,
+                target,
+                args.out_dir,
+                args.renderer,
+                bool(args.describe),
+                agent=args.agent,
+                repo_root=repo_root,
+            )
+        )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     index_path = args.out_dir / "index.html"
-    index_path.write_text(render_index_html(samples, args.out_dir), encoding="utf-8")
+    index_path.write_text(render_index_html(samples), encoding="utf-8")
 
     portal_url = f"http://{args.host}:{args.port}/"
     server_status = "not_started"

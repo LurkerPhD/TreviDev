@@ -1,4 +1,4 @@
-"""Tests for tools/run_examples.py corpus showcase runner and portal server."""
+"""Tests for tools/run_examples.py zero-cache corpus showcase runner and portal server."""
 from __future__ import annotations
 
 import json
@@ -20,8 +20,7 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def test_render_index_html_escapes_and_includes_metrics_and_showcase(tmp_path: Path) -> None:
-    (tmp_path / "showcase.html").write_text("<html></html>", encoding="utf-8")
+def test_render_index_html_escapes_and_includes_metrics_without_showcase() -> None:
     xss = "<script>alert(1)</script>"
     samples: list[dict[str, object]] = [
         {
@@ -40,10 +39,10 @@ def test_render_index_html_escapes_and_includes_metrics_and_showcase(tmp_path: P
             },
         }
     ]
-    rendered = run_examples.render_index_html(samples, tmp_path)
+    rendered = run_examples.render_index_html(samples)
     assert xss not in rendered
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
-    assert 'href="showcase.html"' in rendered
+    assert "showcase.html" not in rendered
     assert 'href="demo.html"' in rendered
     assert "架构模块 6" in rendered
     assert "已填职责 4/6" in rendered
@@ -119,3 +118,67 @@ def test_run_examples_end_to_end_local_repo_and_bg_server(
                 os.kill(server_pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+
+
+def test_run_examples_purges_stale_outputs_and_measures_from_scratch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus_dir = tmp_path / "corpus"
+    ext_repo = corpus_dir / "ext"
+    ext_repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=ext_repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Tester"], cwd=ext_repo, check=True)
+    subprocess.run(["git", "config", "user.email", "t@example.invalid"], cwd=ext_repo, check=True)
+    (ext_repo / "app").mkdir()
+    (ext_repo / "app/__init__.py").write_text("", encoding="utf-8")
+    (ext_repo / "app/a.py").write_text("def a() -> int:\n    return 1\n", encoding="utf-8")
+    (ext_repo / "app/b.py").write_text("from app.a import a\ndef b() -> int:\n    return a()\n", encoding="utf-8")
+    subprocess.run(["git", "add", "app"], cwd=ext_repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "init"], cwd=ext_repo, check=True)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ext_repo, text=True).strip()
+
+    manifest = tmp_path / "corpus.yaml"
+    manifest.write_text(
+        (
+            'schema_version: "1.0"\n'
+            "entries:\n"
+            "  - id: ext\n"
+            "    local: false\n"
+            f'    repo_url: "{ext_repo}"\n'
+            f'    pinned_commit_sha: "{sha}"\n'
+        ),
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out"
+    out_dir.mkdir(parents=True)
+    (out_dir / "showcase.html").write_text("<html>stale</html>", encoding="utf-8")
+    (out_dir / "old.html").write_text("<html>old</html>", encoding="utf-8")
+    (out_dir / "ext.contract.yaml").write_text("# STALE CHEAT\n", encoding="utf-8")
+    (out_dir / ".server.log").write_text("keep-log\n", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    rc = run_examples.main(
+        [
+            "--only", "ext",
+            "--manifest", str(manifest),
+            "--corpus-dir", str(corpus_dir),
+            "--out-dir", str(out_dir),
+            "--no-fetch",
+            "--json",
+        ]
+    )
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+
+    assert not (out_dir / "showcase.html").exists()
+    assert not (out_dir / "old.html").exists()
+    assert (out_dir / ".server.log").read_text(encoding="utf-8") == "keep-log\n"
+    assert (out_dir / "ext.html").is_file()
+    contract_text = (out_dir / "ext.contract.yaml").read_text(encoding="utf-8")
+    assert "STALE CHEAT" not in contract_text
+
+    index_text = (out_dir / "index.html").read_text(encoding="utf-8")
+    assert "ext.html" in index_text
+    assert "showcase.html" not in index_text
+    assert "old.html" not in index_text

@@ -142,21 +142,21 @@ Agent 可通过以下**两条标准路径**补齐描述：
 
 ## 6. 运行示例案例并返回本地汇总预览网址
 
-当用户要求“跑示例案例”“看示例效果”或“给出汇总预览网址”时，Agent 必须通过仓库内置脚本 `tools/run_examples.py` 一键生成各示例视图、刷新汇总页 `index.html` 并拉起本地 HTTP 服务：
+当用户要求“跑示例案例”“看示例效果”或“给出汇总预览网址”时，Agent 必须通过仓库内置脚本 `tools/run_examples.py` 对未受控的外部示例项目执行**零先验、零缓存、从零现场测量构建**，刷新汇总页 `index.html` 并拉起本地 HTTP 服务：
 
-1. **标准执行命令**：
-   ```bash
-   python3 tools/run_examples.py --serve-bg --json
-   ```
-   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `adh`、`httpx`、`rich` 三个示例（若 `.adh_tmp/corpus/` 尚未缓存外网仓库会自动 clone 并检出 `pinned_commit_sha`）。
-   - 若已有 `.adh_tmp/viewer_samples/<id>.contract.yaml`（例如已补齐中文模块名与职责说明），脚本默认保留该契约直接重渲染 HTML，不覆盖人工/Agent 标注。
-   - 常用可选参数：
-     - `--all`：运行清单中全部示例（含 `pdm`）；
-     - `--only adh,httpx`：只重跑指定示例；
-     - `--describe`：对新生成的外部示例合同自动调用 `adh observe --describe` 填充模块职责说明；
-     - `--no-fetch`：纯离线模式，仅运行本地与已缓存语料。
-2. **补全缺失职责说明（若大模型/Agent 可用）**：
-   - 检查输出 JSON 中各示例的 `metrics.described_modules < metrics.modules_total`：若存在未填写职责的模块，优先通过 `--describe`（调用统一大模型口）或由当前 Agent 阅读源码后用 `adh graph set-description` / `apply-delta` 补全 `name` 与 `summary`，再重新运行 `tools/run_examples.py` 刷新 HTML。
+1. **零缓存从零测量原则**：
+   - 脚本每次执行都会先清空输出目录中的历史 `*.html`、`*.contract.yaml` 与 `*.payload.json`，**绝不复用**旧契约或 SQLite 语义缓存，确保对外部陌生项目的测量结果完全真实、无作弊；
+   - `.adh_tmp/corpus/` 仅保存锁定到 `pinned_commit_sha` 的只读 Git 源码镜像（如需要连源码镜像也重新克隆，追加 `--fresh-clone`）。
+2. **标准执行命令**：
+   - **纯静态确定性测量（零 LLM）**：
+     ```bash
+     python3 tools/run_examples.py --serve-bg --json
+     ```
+   - **现场测量 + 实时调用大模型生成模块职责（无缓存）**：
+     ```bash
+     python3 tools/run_examples.py --describe --serve-bg --json
+     ```
+   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `adh`、`httpx`、`rich` 三个示例；常用可选参数：`--all`（含 `pdm`）、`--only adh,httpx`、`--agent <profile>`、`--no-fetch`（纯离线，要求本地已有源码镜像）、`--fresh-clone`（删除源码镜像重新克隆）。
 3. **返回约定**：
    - 校验输出 JSON 中 `ok` 为 `true` 且 `server_status` 为 `started` 或 `already_running`；
-   - **必须**把输出的汇总入口网址 `portal_url`（默认 `http://127.0.0.1:8765/`）以及各示例直达链接（`samples[*].url`）完整返回给用户，并附上各示例的模块数 / 契约匹配度摘要。
+   - **必须**把输出的汇总入口网址 `portal_url`（默认 `http://127.0.0.1:8765/`）以及各示例直达链接（`samples[*].url`）完整返回给用户，并附上各示例的模块数 / 已填职责数 / 契约匹配度摘要。
