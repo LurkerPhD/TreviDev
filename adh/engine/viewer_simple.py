@@ -64,7 +64,23 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .metric-card .v{font-size:17px;font-weight:700;margin-top:2px}
 .metric-card.bad .v{color:var(--bad)}
 .metric-card.warn .v{color:var(--warn)}
-.workspace{display:grid;grid-template-columns:minmax(0,2.8fr) minmax(340px,1.05fr);gap:14px;align-items:start}
+.workspace{display:grid;grid-template-columns:var(--left-w,250px) minmax(0,1fr) var(--right-w,0px);gap:12px;align-items:start}
+.workspace.left-collapsed{--left-w:0px;gap:0 12px}
+.workspace.right-open{--right-w:360px}
+#tree-sidebar{background:var(--surface);border:1px solid var(--border);border-radius:9px;display:flex;flex-direction:column;height:calc(74vh + 42px);position:sticky;top:12px;overflow:hidden}
+.workspace.left-collapsed #tree-sidebar{display:none}
+.sidebar-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;background:var(--surface-alt);border-bottom:1px solid var(--border);font-size:12.5px;font-weight:700;color:var(--text)}
+.sidebar-head button{padding:2px 7px;font-size:11.5px}
+.tree-body{padding:6px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:2px}
+.tree-row{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--text);user-select:none}
+.tree-row:hover{background:#eef5f1}
+.tree-row.active{background:var(--accent-soft);color:var(--accent);font-weight:650}
+.tree-chev{width:18px;height:18px;padding:0;border:none;background:transparent;color:var(--muted);font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.tree-chev:hover{background:#dfece5;border-radius:4px}
+.tree-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-count{font-size:10.5px;color:var(--muted);background:#edf3ef;padding:0 5px;border-radius:999px;flex-shrink:0}
+.tree-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.tree-dot.bad{background:var(--bad)}.tree-dot.warn{background:var(--warn)}
 .canvas-shell{background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
 .canvas-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;background:var(--surface-alt);border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);flex-wrap:wrap}
 .breadcrumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -105,9 +121,12 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .badge.warn{background:#ffefd1;color:#8a5108}
 .badge.bad{background:#fde2e0;color:#992520}
 .badge.info{background:#e4effa;color:#275d8a}
-aside{background:var(--surface);border:1px solid var(--border);border-radius:9px;display:flex;flex-direction:column;max-height:calc(74vh + 42px);position:sticky;top:12px;overflow:hidden}
-.tabs{display:flex;border-bottom:1px solid var(--border);background:var(--surface-alt)}
-.tab{flex:1;border:none;border-radius:0;background:transparent;padding:9px 8px;font-size:12.5px;font-weight:600;color:var(--muted)}
+aside{background:var(--surface);border:1px solid var(--border);border-radius:9px;display:none;flex-direction:column;max-height:calc(74vh + 42px);position:sticky;top:12px;overflow:hidden}
+.workspace.right-open aside{display:flex}
+.tabs{display:flex;align-items:center;border-bottom:1px solid var(--border);background:var(--surface-alt)}
+.tab{flex:1;border:none;border-radius:0;background:transparent;padding:9px 6px;font-size:12px;font-weight:600;color:var(--muted)}
+.drawer-close{border:none;border-left:1px solid var(--border);border-radius:0;background:transparent;padding:8px 10px;font-size:12px;color:var(--muted)}
+.drawer-close:hover{background:#eef5f1;color:var(--text)}
 .tab.active{color:var(--accent);background:var(--surface);box-shadow:inset 0 -2px 0 var(--accent)}
 .aside-body{padding:12px 14px;overflow:auto;flex:1}
 .section{margin-top:12px;padding-top:10px;border-top:1px solid #e6eee9}
@@ -122,7 +141,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 .channel-btn.warn{border-color:#dfbe83;background:var(--warn-bg)}
 .empty{color:var(--muted);font-size:12.5px;padding:8px 0}
 .code-box{background:#f5f7f6;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11.5px;max-height:210px;overflow:auto}
-@media(max-width:1100px){.workspace{grid-template-columns:1fr}aside{position:static;max-height:none}#scene{height:62vh}}
+@media(max-width:1100px){.workspace,.workspace.left-collapsed,.workspace.right-open{grid-template-columns:1fr}#tree-sidebar,aside{position:static;height:auto;max-height:50vh}#scene{height:62vh}}
 </style>
 </head>
 <body>
@@ -136,6 +155,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     <div class="subline" id="snapshot-meta"></div>
   </div>
   <div class="toolbar">
+    <button id="toggle-tree-btn" type="button" title="展开或收起左侧模块树">模块树</button>
     <input id="search" type="search" placeholder="筛选模块、文件或符号...">
     <button id="auto-layout-btn" class="primary" type="button" title="按最小连线交叉重新排布当前视图节点">自动排布</button>
     <div class="zoom-group">
@@ -146,12 +166,20 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     </div>
     <label class="chk"><input id="show-infra" type="checkbox" checked> 显示基础设施依赖</label>
     <label class="chk"><input id="show-labels" type="checkbox"> 显示依赖标注</label>
+    <button id="toggle-inspector-btn" type="button" title="展开或收起右侧详情面板">详情面板</button>
     <button id="delta-tab-btn" type="button">待提交变更 (<span id="delta-count">0</span>)</button>
   </div>
 </header>
 <main>
   <section id="metrics" aria-label="客观架构度量指标"></section>
-  <div class="workspace">
+  <div class="workspace" id="workspace">
+    <nav id="tree-sidebar" aria-label="模块结构树">
+      <div class="sidebar-head">
+        <span>模块结构树</span>
+        <button id="collapse-tree-btn" type="button" title="收起侧边栏">«</button>
+      </div>
+      <div class="tree-body" id="tree-body"></div>
+    </nav>
     <section class="canvas-shell" aria-label="自由可编辑架构画布">
       <div class="canvas-bar">
         <div class="breadcrumbs" id="breadcrumbs"></div>
@@ -166,11 +194,12 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         </div>
       </div>
     </section>
-    <aside aria-live="polite">
+    <aside id="right-drawer" aria-live="polite">
       <div class="tabs">
         <button class="tab active" data-tab="inspect" type="button">详情检查</button>
         <button class="tab" data-tab="overview" type="button">架构总览与聚类</button>
         <button class="tab" data-tab="delta" type="button">变更草案</button>
+        <button class="drawer-close" id="close-inspector-btn" type="button" title="收起右侧面板">✕</button>
       </div>
       <div class="aside-body" id="aside-body"></div>
     </aside>
@@ -413,6 +442,9 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
   const state = {
     tab: 'inspect',
+    leftOpen: true,
+    rightOpen: false,
+    treeExpanded: new Set(),
     focusStack: [],
     selectedNode: null,
     selectedEdge: null,
@@ -428,6 +460,135 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     lastPreview: null,
     lastCommit: null
   };
+
+  function applyWorkspaceLayout() {
+    const ws = get('workspace');
+    ws.classList.toggle('left-collapsed', !state.leftOpen);
+    ws.classList.toggle('right-open', state.rightOpen);
+    get('toggle-tree-btn').classList.toggle('primary', state.leftOpen);
+    get('toggle-inspector-btn').classList.toggle('primary', state.rightOpen);
+    requestAnimationFrame(drawEdges);
+  }
+
+  function openDrawer(tabName) {
+    if (tabName) state.tab = tabName;
+    state.rightOpen = true;
+    applyWorkspaceLayout();
+    renderAside();
+  }
+
+  function focusPathFor(modId) {
+    const chain = [];
+    let cur = modId;
+    while (cur) {
+      chain.unshift(cur);
+      const raw = rawById.get(cur);
+      if (raw && raw.parent) {
+        cur = raw.parent;
+      } else {
+        const root = topOwnerOfRaw.get(cur);
+        if (root && root !== cur && root.startsWith('group:')) chain.unshift(root);
+        break;
+      }
+    }
+    return chain;
+  }
+
+  function renderModuleTree() {
+    const body = get('tree-body');
+    if (!body) return;
+    body.replaceChildren();
+    for (const fid of state.focusStack) state.treeExpanded.add(fid);
+
+    const activeFocus = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
+    const rootRow = el('div', null, 'tree-row' + (!activeFocus && !state.selectedNode ? ' active' : ''));
+    rootRow.append(el('span', '🌐', 'tree-chev'), el('span', '全局顶层', 'tree-label'), el('span', String(topNodes.length), 'tree-count'));
+    rootRow.onclick = () => exitToLevel(0);
+    body.append(rootRow);
+
+    function treeChildren(mod) {
+      const k = mod.design_id;
+      if (childrenMap.has(k)) return childrenMap.get(k).slice().sort((a, b) => a.design_id.localeCompare(b.design_id));
+      if (mod.isSyntheticGroup) return (mod.syntheticChildren || []).slice().sort((a, b) => a.design_id.localeCompare(b.design_id));
+      const members = (mod.members || []).slice().sort();
+      if (members.length > 1) {
+        return members.map(p => ({
+          design_id: p,
+          name: p.split('/').pop() || p,
+          members: [p],
+          isFileLeaf: true,
+          parentModuleId: k
+        }));
+      }
+      return [];
+    }
+
+    function matchesTree(mod) {
+      if (!state.query) return true;
+      if (matchesQuery(mod)) return true;
+      return treeChildren(mod).some(matchesTree);
+    }
+
+    function addBranch(mod, depth) {
+      if (!matchesTree(mod)) return;
+      const k = mod.design_id;
+      const kids = treeChildren(mod);
+      const hasKids = kids.length > 0;
+      const isExp = Boolean(state.query) || state.treeExpanded.has(k);
+      const isActive = state.selectedNode === k || activeFocus === k;
+
+      const row = el('div', null, 'tree-row' + (isActive ? ' active' : ''));
+      row.style.paddingLeft = (6 + depth * 14) + 'px';
+      row.title = k;
+
+      if (hasKids) {
+        const chev = el('button', isExp ? '▾' : '▸', 'tree-chev');
+        chev.type = 'button';
+        chev.onclick = ev => {
+          ev.stopPropagation();
+          if (state.treeExpanded.has(k)) state.treeExpanded.delete(k);
+          else state.treeExpanded.add(k);
+          renderModuleTree();
+        };
+        row.append(chev);
+      } else {
+        row.append(el('span', '', 'tree-chev'));
+      }
+
+      const icon = mod.isFileLeaf ? '📄' : mod.isSyntheticGroup ? '📁' : mod.mutation_lock === 'frozen' ? '❄️' : (mod.status === 'pinned' ? '🔒' : '✨');
+      row.append(el('span', `${icon} ${mod.name || k}`, 'tree-label'));
+
+      const hits = problems.get(k) || [];
+      if (hits.some(h => h.severity === 'hard_block')) row.append(el('span', '', 'tree-dot bad'));
+      else if (hits.length > 0) row.append(el('span', '', 'tree-dot warn'));
+      if (hasKids) row.append(el('span', String(kids.length), 'tree-count'));
+
+      row.onclick = () => {
+        if (mod.isFileLeaf) {
+          state.focusStack = focusPathFor(mod.parentModuleId);
+          state.selectedNode = k;
+          state.selectedEdge = null;
+          renderAll();
+        } else {
+          state.focusStack = focusPathFor(k);
+          state.selectedNode = k;
+          state.selectedEdge = null;
+          renderAll();
+        }
+      };
+      body.append(row);
+
+      if (hasKids && isExp) {
+        for (const kid of kids) addBranch(kid, depth + 1);
+      }
+    }
+
+    const sortedTop = topNodes.slice().sort((a, b) => {
+      if (Boolean(a.isSyntheticGroup) !== Boolean(b.isSyntheticGroup)) return a.isSyntheticGroup ? 1 : -1;
+      return (a.name || a.design_id).localeCompare(b.name || b.design_id);
+    });
+    for (const n of sortedTop) addBranch(n, 0);
+  }
 
   function currentViewKey() {
     return state.focusStack.length ? state.focusStack.join('/') : '__root__';
@@ -1004,8 +1165,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       ev.stopPropagation();
       state.selectedNode = focusId;
       state.selectedEdge = null;
-      state.tab = 'inspect';
-      renderAside();
+      openDrawer('inspect');
       updateHighlights();
     };
     fHead.append(inspectSelfBtn);
@@ -1739,12 +1899,12 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
   function selectEdge(edge) {
     state.selectedEdge = edge;
-    state.tab = 'inspect';
-    renderAside();
+    openDrawer('inspect');
     updateHighlights();
   }
 
   function renderAll() {
+    renderModuleTree();
     renderCanvas();
     renderAside();
   }
@@ -1756,6 +1916,23 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     drawEdges();
   }
 
+  get('toggle-tree-btn').onclick = () => {
+    state.leftOpen = !state.leftOpen;
+    applyWorkspaceLayout();
+  };
+  get('collapse-tree-btn').onclick = () => {
+    state.leftOpen = false;
+    applyWorkspaceLayout();
+  };
+  get('toggle-inspector-btn').onclick = () => {
+    state.rightOpen = !state.rightOpen;
+    applyWorkspaceLayout();
+    if (state.rightOpen) renderAside();
+  };
+  get('close-inspector-btn').onclick = () => {
+    state.rightOpen = false;
+    applyWorkspaceLayout();
+  };
   get('auto-layout-btn').onclick = () => {
     state.positionsByView.delete(currentViewKey());
     renderCanvas();
@@ -1766,8 +1943,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       renderAside();
     };
   });
-  get('delta-tab-btn').onclick = () => { state.tab = 'delta'; renderAside(); };
-  get('search').oninput = e => { state.query = e.target.value.trim(); renderCanvas(); };
+  get('delta-tab-btn').onclick = () => openDrawer('delta');
+  get('search').oninput = e => { state.query = e.target.value.trim(); renderModuleTree(); renderCanvas(); };
   get('show-infra').onchange = e => { state.showInfra = e.target.checked; renderCanvas(); };
   get('show-labels').onchange = e => { state.showLabels = e.target.checked; drawEdges(); };
   get('zoom-out').onclick = () => setZoom(state.zoom / 1.18);
@@ -1822,6 +1999,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     });
   }
 
+  applyWorkspaceLayout();
   renderMetrics();
   renderAll();
 })();
