@@ -59,8 +59,8 @@ SAR 引擎支持两种调用模式：
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `max_cluster_size` | `12` | 单业务簇最大文件数，防止产生巨石簇 |
-| `support_min_fan_in` | `max(3, ceil(0.25 * |V|))` | 判定 `support_base` 公共底座的最小文件扇入 |
-| `support_max_fan_out` | `1` | 判定 `support_base` 的最大业务扇出 |
+| `support_min_fan_in` | `min(15, max(3, ceil(0.25 * |V|)))` | 判定 `support_base` 公共底座的最小文件扇入 |
+| `support_max_fan_out` | `2` | 判定 `support_base` 的最大业务扇出（按 `must` 边迭代剥离） |
 | `dir_affinity` ($\alpha$) | `0.15` | 同直接父目录文件合并的轻量先验加分 |
 | `equiv_threshold` ($\theta$) | `0.5` | 结构等价归组的最小下游 Jaccard 相似度 |
 | `co_change_weight` ($\beta$) | `0.0` | 可选 Git 共变权重（`0.0` 为纯静态） |
@@ -68,13 +68,13 @@ SAR 引擎支持两种调用模式：
 ### 2.3 四阶段流水线规格
 
 #### Stage 1：公共底座剥离（ACDC Support Library）
-1. 在 `FileGraph` 上计算每个节点 $v$ 的非加权去重入度 `fan_in(v)` 与出度 `fan_out(v)`。
-2. 若在全仓模式下满足 `fan_in(v) >= support_min_fan_in` 且 `fan_out(v) <= support_max_fan_out`（或在已有 `ContractGraph` 中所属模块明确标为 `module_role == "infrastructure"`），将该节点归入 `support_base` 集合。
+1. 在 `must` 强边图（排除 `may` 注解/条件边与 `unknown` 边，防止 `TYPE_CHECKING` 反向引用污染层级）上计算每个节点 $v$ 的非加权去重入度 `fan_in_must(v)` 与出度 `fan_out_must(v)`。
+2. 若在全仓模式下满足 `fan_in_must(v) >= support_min_fan_in` 且 `len(out_must(v) - support_base) <= support_max_fan_out`（迭代剥离直至不动点，或在已有 `ContractGraph` 中所属模块明确标为 `module_role == "infrastructure"`），将该节点归入 `support_base` 集合。
 3. `support_base` 节点**退出** Stage 2–4 的业务聚类竞争（防止 `contracts/models.py` 等公共底座把无关业务模块吸进同一簇），最终单独聚合为一个或多个按目录/职责分组的底座组，供人类确认为 `infrastructure` 或 `domain_core`。
 
 #### Stage 2：循环收缩 + 支配树门面封装（Tarjan SCC + ACDC Dominator）
-对剩余业务节点集合 $V_b = V \setminus \text{support\_base}$ 及诱导边 $E_b$：
-1. **Tarjan SCC 收缩**：复用 `topology._components` 将 $|S| > 1$ 的强连通分量收缩为原子超节点（同时保留 SCC 列表作为高优先级架构债务警报）。
+对剩余业务节点集合 $V_b = V \setminus \text{support\_base}$ 及 `must` 诱导边 $E_b^{\text{must}}$：
+1. **Tarjan SCC 收缩**：复用 `topology._components` 将 $|S| > 1$ 的强连通分量收缩为原子超节点（同时保留 SCC 列表作为高优先级架构债务警报）；若某真实循环体 $|S| > \text{max\_cluster\_size}$，保留 `cycles` 警报并将成员拆回单文件块送入 Stage 3。
 2. **入口根集合 $R$ 确定**：
    - 优先取 $V_b$ 中缩点后入度为 `0` 的节点，以及命中 `GuardrailConfig.entry_points` 的节点；
    - 若因局部残缺或环导致 $R = \emptyset$，选取 `(fan_out - fan_in, -path)` 排名前 $k$（如入度最小集）的节点作为根；

@@ -13,7 +13,7 @@ from .python_facts import Call, FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
-VERSION = f"5.cpython-{sys.version_info.major}.{sys.version_info.minor}"
+VERSION = f"6.cpython-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 def _checksum(key: str, payload: str) -> str:

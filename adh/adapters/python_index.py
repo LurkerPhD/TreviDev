@@ -128,10 +128,7 @@ class SnapshotIndex:
             parent = ".".join(parts[:depth])
             locals_ = file.locals.get(parent, {})
             if name in locals_:
-                hint = locals_[name]
-                if hint.startswith("@"):
-                    return self.follow(mod + "." + hint[1:], False)
-                return self.type_hint(mod, hint)
+                return self._resolve_value_hint(mod, parent, locals_[name], "")
             alias = self.aliases.get((mod, parent, name))
             if alias:
                 return self.follow(alias.name, alias.certain)
@@ -140,34 +137,163 @@ class SnapshotIndex:
                 return self.follow(qualified)
         return Binding("", False)
 
-    def type_hint(self, mod: str, hint: str) -> Binding:
+    def _split_top_level(self, text: str, sep: str) -> list[str]:
+        parts: list[str] = []
+        depth, start = 0, 0
+        for idx, ch in enumerate(text):
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth = max(0, depth - 1)
+            elif ch == sep and depth == 0:
+                parts.append(text[start:idx].strip())
+                start = idx + 1
+        parts.append(text[start:].strip())
+        return parts
+
+    def _unwrap_once(self, cur: str) -> str | None:
+        if "|" in cur:
+            arms = [a for a in self._split_top_level(cur, "|") if a and a != "None"]
+            return arms[0] if len(arms) == 1 else ""
+        if cur.endswith("]") and "[" in cur:
+            head, _, inner = cur[:-1].partition("[")
+            base = head.strip().rsplit(".", 1)[-1]
+            if base in {"Optional", "Final", "ClassVar", "Annotated"}:
+                return self._split_top_level(inner, ",")[0]
+            if base == "Union":
+                arms = [a for a in self._split_top_level(inner, ",") if a and a != "None"]
+                return arms[0] if len(arms) == 1 else ""
+            return head.strip()
+        return None
+
+    def _unwrap_hint(self, hint: str) -> str:
+        cur = hint.strip()
+        for _ in range(4):
+            nxt = self._unwrap_once(cur)
+            if nxt is None:
+                return cur
+            if not nxt:
+                return ""
+            cur = nxt
+        return cur
+
+    def type_hint(self, mod: str, hint: str, class_scope: str = "") -> Binding:
         if not hint:
             return Binding("", False)
-        first, _, tail = hint.partition(".")
+        clean = hint.strip()
+        if clean.startswith("@"):
+            return self._resolve_value_hint(mod, "", clean, class_scope)
+        if clean in {"Self", "typing.Self", "typing_extensions.Self"}:
+            return self.follow(mod + "." + class_scope, False) if class_scope else Binding("", False)
+        clean = self._unwrap_hint(clean)
+        if not clean:
+            return Binding("", False)
+        first, _, tail = clean.partition(".")
         alias = self.aliases.get((mod, "", first))
         base = alias.name if alias else mod + "." + first
         name = base + "." + tail if tail else base
         return self.follow(name, False)
 
-    def call_target(self, mod: str, site: Call) -> Binding:
-        if not site.chain:
+    def _resolve_value_hint(self, mod: str, scope: str, hint: str, class_scope: str, depth: int = 0) -> Binding:
+        if not hint or depth >= 4:
             return Binding("", False)
-        binding = self.lookup(mod, site.scope, site.chain[0])
-        for token in site.chain[1:]:
-            definition = self.definitions.get(binding.name)
-            if token == "()":
-                if definition is None:
-                    return Binding("", False)
-                if definition.is_class:
-                    binding = Binding(binding.name, False)
-                else:
-                    binding = self.type_hint(self.owners[binding.name], definition.returns)
-            elif definition and token in definition.fields:
-                binding = self.type_hint(self.owners[binding.name], definition.fields[token])
-            else:
-                binding = self.follow(binding.name + "." + token, binding.certain)
+        if hint.startswith("@call:"):
+            chain = hint[6:].split(".")
+            binding = self._eval_chain(mod, scope, chain, depth + 1)
+            defn = self.definitions.get(binding.name)
+            if defn is None:
+                return Binding("", False)
+            if defn.is_class:
+                return Binding(binding.name, False)
+            return self.type_hint(self.owners[binding.name], defn.returns, class_scope)
+        if hint.startswith("@"):
+            return self.follow(mod + "." + hint[1:], False)
+        return self.type_hint(mod, hint, class_scope)
+
+    def _class_ancestors(self, cls_qname: str) -> list[str]:
+        order: list[str] = []
+        queue: list[str] = [cls_qname]
+        seen: set[str] = set()
+        while queue:
+            cur = queue.pop(0)
+            if cur in seen or cur not in self.definitions:
+                continue
+            seen.add(cur)
+            order.append(cur)
+            owner_mod = self.owners.get(cur, "")
+            for base_expr in self.definitions[cur].bases:
+                b = self.type_hint(owner_mod, base_expr)
+                if b.name and b.name in self.definitions and self.definitions[b.name].is_class:
+                    queue.append(b.name)
+        return order
+
+    def _class_member(self, cls_qname: str, token: str, certain: bool, depth: int) -> Binding:
+        for anc in self._class_ancestors(cls_qname):
+            anc_def = self.definitions[anc]
+            anc_owner = self.owners[anc]
+            if token in anc_def.fields:
+                return self._resolve_value_hint(anc_owner, "", anc_def.fields[token], anc_def.name, depth + 1)
+            if token in anc_def.call_fields:
+                return self._resolve_value_hint(anc_owner, "", anc_def.call_fields[token], anc_def.name, depth + 1)
+            member_qname = anc + "." + token
+            if member_qname in self.definitions:
+                mdef = self.definitions[member_qname]
+                if mdef.is_property:
+                    return self.type_hint(self.owners[member_qname], mdef.returns, anc_def.name)
+                return Binding(member_qname, certain and anc == cls_qname)
+        return Binding("", False)
+
+    def _super_binding(self, mod: str, scope: str) -> list[str]:
+        parts = scope.split(".") if scope else []
+        for idx in range(len(parts), 0, -1):
+            candidate = mod + "." + ".".join(parts[:idx])
+            defn = self.definitions.get(candidate)
+            if defn is not None and defn.is_class:
+                return self._class_ancestors(candidate)[1:]
+        return []
+
+    def _enclosing_class_name(self, symbol_qname: str) -> str:
+        owner_mod = self.owners.get(symbol_qname, "")
+        parent_qname = symbol_qname.rpartition(".")[0]
+        parent_def = self.definitions.get(parent_qname)
+        if parent_def is not None and parent_def.is_class and owner_mod:
+            return parent_qname.removeprefix(owner_mod + ".")
+        return ""
+
+    def _step_chain(self, binding: Binding, token: str, depth: int) -> Binding:
+        definition = self.definitions.get(binding.name)
+        if token == "()":
+            if definition is None:
+                return Binding("", False)
+            if definition.is_class:
+                return Binding(binding.name, False)
+            return self.type_hint(self.owners[binding.name], definition.returns, self._enclosing_class_name(binding.name))
+        if definition and definition.is_class:
+            return self._class_member(binding.name, token, binding.certain, depth)
+        return self.follow(binding.name + "." + token, binding.certain)
+
+    def _eval_chain(self, mod: str, scope: str, chain: list[str], depth: int = 0) -> Binding:
+        if not chain:
+            return Binding("", False)
+        if chain[:2] == ["super", "()"] and len(chain) >= 3:
+            for base_cls in self._super_binding(mod, scope):
+                binding = self._class_member(base_cls, chain[2], False, depth)
+                for token in chain[3:]:
+                    binding = self._step_chain(binding, token, depth)
+                    if not binding.name:
+                        break
+                if binding.name:
+                    return binding
+            return Binding("", False)
+        binding = self.lookup(mod, scope, chain[0])
+        for token in chain[1:]:
+            binding = self._step_chain(binding, token, depth)
             if not binding.name:
                 break
+        return binding
+
+    def call_target(self, mod: str, site: Call) -> Binding:
+        binding = self._eval_chain(mod, site.scope, site.chain)
         definition = self.definitions.get(binding.name)
         if definition is None:
             return Binding("", False)

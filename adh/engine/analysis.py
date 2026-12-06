@@ -4,6 +4,7 @@ from collections import Counter
 
 from adh.contracts.models import ContractGraph, Module, ObservationIR, ObservedEdge
 from adh.contracts.ownership import effective_status
+from adh.engine.clustering import FileGraph, build_file_graph, run_sar
 from adh.engine.dependencies import assess_edges, rolled_edges
 from adh.engine.reconciliation import reconcile
 from adh.engine.topology import topology
@@ -45,25 +46,42 @@ def _node_contracts(graph: ContractGraph, mappings: list[dict], oracles: list[di
     return by_mod
 
 
+def _module_cohesion(members: list[str], fg: FileGraph) -> float:
+    mset = set(members)
+    mu = sum(w for (u, v), w in fg.edges.items() if u in mset and v in mset)
+    eps = sum(w for (u, v), w in fg.edges.items() if (u in mset) != (v in mset))
+    if mu + eps == 0.0:
+        return 1.0 if len(mset) <= 1 else 0.0
+    return round(mu / (mu + eps), 4)
+
+
 def _node(key: str, module: Module | None, layout: dict, graph: ContractGraph | None = None,
-          extras: dict | None = None, file_languages: dict[str, str] | None = None) -> dict:
+          extras: dict | None = None, file_languages: dict[str, str] | None = None,
+          fg: FileGraph | None = None, support_files: set[str] | None = None) -> dict:
     info = extras or {"interfaces": [], "data_types": [], "oracles": []}
+    sfiles = support_files or set()
     if module is None:
         lang = (file_languages or {}).get(key, "unknown")
+        coh = _module_cohesion([key], fg) if fg is not None else 1.0
         return {
             "design_id": key, "name": key, "module_role": "domain", "lane": "Observed files",
             "parent": None, "members": [key], "contract_origin": None, "status": "observed",
             "language": lang, "effect_purity": "effectful", "onboarding_tier": "observed_legacy",
             "target_path": None, "exports": [], "mutation_lock": "unlocked",
+            "cohesion": coh, "is_support_base": key in sfiles,
             "slot": layout.get(key), **info,
         }
+    coh = _module_cohesion(module.members, fg) if fg is not None else 1.0
+    is_base = module.module_role == "infrastructure" or bool(set(module.members) & sfiles)
     return {
         "design_id": key, "name": module.name or key, "module_role": module.module_role, "lane": module.lane,
         "parent": module.parent, "members": module.members, "contract_origin": module.contract_origin,
         "status": effective_status(graph, module) if graph else module.status,
         "language": module.language, "effect_purity": module.effect_purity,
         "onboarding_tier": module.onboarding_tier, "target_path": module.target_path,
-        "exports": module.exports, "mutation_lock": module.mutation_lock, "slot": layout.get(key), **info,
+        "exports": module.exports, "mutation_lock": module.mutation_lock,
+        "cohesion": coh, "is_support_base": is_base,
+        "slot": layout.get(key), **info,
     }
 
 
@@ -103,13 +121,15 @@ def _affected(graph: ContractGraph, delta: dict, mappings: list[dict], markers: 
 
 
 def _nodes(graph: ContractGraph, ir: ObservationIR, arcs: dict, layout: dict,
-           contracts_map: dict[str, dict] | None = None) -> tuple[list, set, list]:
+           contracts_map: dict[str, dict] | None = None,
+           fg: FileGraph | None = None, support_files: set[str] | None = None) -> tuple[list, set, list]:
     modules = {m.design_id: m for m in graph.modules}
     assigned = {p.partition("::")[0] for module in graph.modules for p in module.members}
     unowned = sorted(set(ir.files) - assigned)
     ids = set(modules) | set(unowned) | {end for pair in arcs for end in pair}
     extras = contracts_map or {}
-    return [_node(key, modules.get(key), layout, graph, extras.get(key), ir.file_languages) for key in sorted(ids)], ids, unowned
+    return [_node(key, modules.get(key), layout, graph, extras.get(key), ir.file_languages, fg, support_files)
+            for key in sorted(ids)], ids, unowned
 
 
 def _type_identities(graph: ContractGraph, ir: ObservationIR) -> dict[str, str]:
@@ -246,7 +266,12 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     findings, markers = assess_edges(graph, issues, old_issues)
     mappings, mapping_findings = reconcile(graph, ir)
     oracles = _oracles(graph, ir, base_ir)
-    nodes, ids, unowned = _nodes(graph, ir, arcs, layout or {}, _node_contracts(graph, mappings, oracles))
+    pinned_infra = {p for m in graph.modules if m.module_role == "infrastructure" for p in m.members}
+    sar = run_sar(ir, pinned_infra=pinned_infra)
+    raw_support = sar.get("support_base", [])
+    support_files = {str(p) for p in raw_support} if isinstance(raw_support, list) else set()
+    fg = build_file_graph(ir)
+    nodes, ids, unowned = _nodes(graph, ir, arcs, layout or {}, _node_contracts(graph, mappings, oracles), fg, support_files)
     delta = _delta(ir, base_ir, arcs, before)
     progress = _progress(mappings, markers, unowned)
     return {
@@ -259,5 +284,6 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
         "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
         "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"][:MAX_BLIND_SPOT_SAMPLES],
+        "sar": sar,
         **topology(ids, arcs, {m.design_id for m in graph.modules if m.module_role == "infrastructure"}),
     }

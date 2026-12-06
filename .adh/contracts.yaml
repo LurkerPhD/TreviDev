@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 13
+spec_revision: 14
 layers:
 - Host
 - Analysis
@@ -41,11 +41,13 @@ modules:
   - adh/engine/__init__.py
   - adh/engine/analysis.py
   - adh/engine/bootstrap.py
+  - adh/engine/clustering.py
   - adh/engine/dependencies.py
   - adh/engine/mutation_ops.py
   - adh/engine/mutations.py
   - adh/engine/projection.py
   - adh/engine/reconciliation.py
+  - adh/engine/sar_metrics.py
   - adh/engine/topology.py
   - adh/engine/folders.py
   - adh/engine/hardening.py
@@ -233,7 +235,40 @@ interfaces:
   module: engine
   qualified_name: adh.engine.bootstrap.bootstrap_graph
   signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str]
-    | None=None) -> ContractGraph'
+    | None=None, strategy: Literal[''sar'', ''directory'']=''sar'') -> ContractGraph'
+  language: null
+- design_id: engine.build_file_graph
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  qualified_name: adh.engine.clustering.build_file_graph
+  signature: '(ir: ObservationIR, nodes: list[str] | None=None, co_change: dict[tuple[str,
+    str], float] | None=None, co_change_weight: float=0.0) -> FileGraph'
+  language: null
+- design_id: engine.run_sar
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  qualified_name: adh.engine.clustering.run_sar
+  signature: '(ir: ObservationIR, params: SARParams | None=None, nodes: list[str]
+    | None=None, entry_points: set[str] | None=None, pinned_infra: set[str] | None=None,
+    drill_down: bool=False) -> dict[str, object]'
+  language: null
+- design_id: engine.format_sar_markdown
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  qualified_name: adh.engine.clustering.format_sar_markdown
+  signature: '(sar: dict[str, object]) -> str'
   language: null
 - design_id: engine.render_html
   status: pinned
@@ -1114,6 +1149,42 @@ data_types:
     load_observer: Callable[[], LanguageAdapter]
     probe: Callable[[], dict[str, str | None]]
     linkable: bool
+  language: null
+- design_id: engine.FileGraph
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  name: FileGraph
+  qualified_name: adh.engine.clustering.FileGraph
+  kind: class
+  fields:
+    nodes: tuple[str, ...]
+    edges: dict[tuple[str, str], float]
+    co_change: dict[tuple[str, str], float]
+  language: null
+- design_id: engine.SARParams
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  name: SARParams
+  qualified_name: adh.engine.clustering.SARParams
+  kind: class
+  fields:
+    max_cluster_size: int
+    support_fan_in_ratio: float
+    support_fan_in_cap: int
+    support_max_fan_out: int
+    iterative_support: bool
+    dir_affinity: float
+    equiv_threshold: float
+    co_change_weight: float
+    top_k_bridges: int
   language: null
 - design_id: storage.Store
   status: pinned

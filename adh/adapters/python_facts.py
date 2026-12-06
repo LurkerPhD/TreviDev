@@ -18,8 +18,11 @@ class Definition:
     signature: str | None
     returns: str = ""
     fields: dict[str, str] = field(default_factory=dict)
+    call_fields: dict[str, str] = field(default_factory=dict)
     anchor: str | None = None
     decorated: bool = False
+    bases: list[str] = field(default_factory=list)
+    is_property: bool = False
 
 
 @dataclass
@@ -106,31 +109,68 @@ def parameter_bindings(node: ast.FunctionDef | ast.AsyncFunctionDef, class_scope
     return bindings
 
 
-def local_bindings(node: ast.FunctionDef | ast.AsyncFunctionDef, class_scope: str) -> dict[str, str]:
-    bindings = parameter_bindings(node, class_scope)
+def _call_hint(expr: ast.AST) -> str:
+    if isinstance(expr, ast.Call):
+        chain = expression(expr.func)
+        if chain and chain[0] != "@literal":
+            return "@call:" + ".".join(chain)
+    return ""
+
+
+def _store_counts(node: ast.AST) -> dict[str, int]:
+    counts: dict[str, int] = {}
     for child in lexical_nodes(node):
         if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
-            bindings[child.id] = ""
-    for stmt in node.body:
+            counts[child.id] = counts.get(child.id, 0) + 1
+    return counts
+
+
+def local_bindings(node: ast.FunctionDef | ast.AsyncFunctionDef, class_scope: str) -> dict[str, str]:
+    bindings = parameter_bindings(node, class_scope)
+    counts = _store_counts(node)
+    for name in counts:
+        bindings[name] = ""
+    annotated: set[str] = set()
+    for stmt in lexical_nodes(node):
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             bindings[stmt.target.id] = annotation(stmt.annotation)
+            annotated.add(stmt.target.id)
+    for stmt in lexical_nodes(node):
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            target_id = stmt.targets[0].id
+            if target_id not in annotated and counts.get(target_id, 0) == 1:
+                if hint := _call_hint(stmt.value):
+                    bindings[target_id] = hint
     return bindings
 
 
-def constructor_fields(node: ast.FunctionDef | ast.AsyncFunctionDef, bindings: dict[str, str]) -> dict[str, str]:
+def _field_hint(stmt: ast.AST, bindings: dict[str, str]) -> tuple[list[ast.expr], str, bool]:
+    if isinstance(stmt, ast.AnnAssign):
+        return [stmt.target], annotation(stmt.annotation), False
+    if isinstance(stmt, ast.Assign):
+        if isinstance(stmt.value, ast.Name):
+            hint = bindings.get(stmt.value.id, "")
+            return stmt.targets, hint, hint.startswith("@call:")
+        if hint := _call_hint(stmt.value):
+            return stmt.targets, hint, True
+    return [], "", False
+
+
+def constructor_fields(node: ast.FunctionDef | ast.AsyncFunctionDef, bindings: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     fields: dict[str, str] = {}
-    for stmt in node.body:
-        if isinstance(stmt, ast.AnnAssign):
-            targets, hint = [stmt.target], annotation(stmt.annotation)
-        elif isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Name):
-            targets, hint = stmt.targets, bindings.get(stmt.value.id, "")
-        else:
+    call_fields: dict[str, str] = {}
+    for stmt in lexical_nodes(node):
+        targets, hint, is_call = _field_hint(stmt, bindings)
+        if not hint:
             continue
         for target in targets:
             path = expression(target)
-            if hint and len(path) == 2 and path[0] == "self":
-                fields[path[1]] = hint
-    return fields
+            if len(path) == 2 and path[0] == "self":
+                if is_call:
+                    call_fields[path[1]] = hint
+                else:
+                    fields[path[1]] = hint
+    return fields, call_fields
 
 
 def function_definition(node: ast.FunctionDef | ast.AsyncFunctionDef, name: str, anchor: str | None) -> Definition:
@@ -140,7 +180,9 @@ def function_definition(node: ast.FunctionDef | ast.AsyncFunctionDef, name: str,
     if isinstance(node, ast.AsyncFunctionDef):
         signature = "async " + signature
     decorated = any(expression(d) not in (["staticmethod"], ["classmethod"]) for d in node.decorator_list)
-    return Definition(name, node.lineno, False, signature, annotation(node.returns), anchor=anchor, decorated=decorated)
+    is_prop = any(expression(d)[-1:] in (["property"], ["cached_property"]) for d in node.decorator_list)
+    return Definition(name, node.lineno, False, signature, annotation(node.returns),
+                      anchor=anchor, decorated=decorated, is_property=is_prop)
 
 
 class FactVisitor(ast.NodeVisitor):
@@ -164,8 +206,9 @@ class FactVisitor(ast.NodeVisitor):
         name = self.name(node.name)
         fields = {s.target.id: annotation(s.annotation) for s in node.body
                   if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)}
+        bases = [b for b in (annotation(base) for base in node.bases) if b]
         self.facts.definitions.append(Definition(name, node.lineno, True, None,
-            fields=fields, anchor=self.take_anchor(node), decorated=bool(node.decorator_list)))
+            fields=fields, anchor=self.take_anchor(node), decorated=bool(node.decorator_list), bases=bases))
         previous = self.scope, self.class_scope
         self.scope = self.class_scope = name
         for stmt in node.body:
@@ -182,7 +225,9 @@ class FactVisitor(ast.NodeVisitor):
         self.facts.definitions.append(function_definition(node, name, self.take_anchor(node)))
         if node.name == "__init__" and self.class_scope:
             owner = next(d for d in self.facts.definitions if d.name == self.class_scope)
-            owner.fields.update(constructor_fields(node, bindings))
+            ann_fields, call_fields = constructor_fields(node, bindings)
+            owner.fields.update(ann_fields)
+            owner.call_fields.update(call_fields)
         previous, self.scope = self.scope, name
         for stmt in node.body:
             self.visit(stmt)

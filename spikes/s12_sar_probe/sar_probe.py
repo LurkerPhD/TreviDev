@@ -22,8 +22,8 @@ class FileGraph:
 class SARParams:
     max_cluster_size: int = 12
     support_fan_in_ratio: float = 0.25
-    support_fan_in_cap: int | None = None
-    support_max_fan_out: int = 1
+    support_fan_in_cap: int | None = 15
+    support_max_fan_out: int = 2
     iterative_support: bool = True
     dir_affinity: float = 0.15
     equiv_threshold: float = 0.5
@@ -240,7 +240,11 @@ def _stage2_facades(
 
     for s in super_nodes:
         if s not in claimed:
-            blocks.append(sorted(scc_members[s]))
+            members = sorted(scc_members[s])
+            if len(members) > params.max_cluster_size:
+                blocks.extend([m] for m in members)
+            else:
+                blocks.append(members)
     blocks.sort()
     return blocks, anchors, cycles
 
@@ -546,9 +550,17 @@ def run_sar(
     cfg = params or SARParams()
     fg = build_file_graph(ir, nodes=nodes, co_change_weight=cfg.co_change_weight)
     out_n, in_n = _adj(fg)
-    support_base = set() if drill_down else _stage1_support(fg, out_n, in_n, cfg, pinned_infra or set())
+    node_set = set(fg.nodes)
+    out_must: dict[str, set[str]] = {n: set() for n in fg.nodes}
+    in_must: dict[str, set[str]] = {n: set() for n in fg.nodes}
+    for e in ir.edges:
+        dst = e.target_file
+        if dst and e.file != dst and e.file in node_set and dst in node_set and e.relation_modality == "must":
+            out_must[e.file].add(dst)
+            in_must[dst].add(e.file)
+    support_base = set() if drill_down else _stage1_support(fg, out_must, in_must, cfg, pinned_infra or set())
     business = [n for n in fg.nodes if n not in support_base]
-    blocks, facade_anchors, cycles = _stage2_facades(business, out_n, in_n, entry_points or set(), cfg)
+    blocks, facade_anchors, cycles = _stage2_facades(business, out_must, in_must, entry_points or set(), cfg)
     merged = _stage3_turbomq(blocks, fg, cfg)
     clusters = _stage4_equiv(merged, out_n, fg, cfg)
     betweenness = _brandes(fg)
