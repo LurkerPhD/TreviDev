@@ -14,8 +14,9 @@ import yaml
 
 from adh.adapters import git
 from adh.engine.projection import render_html
+from adh.engine.viewer import build_viewer_payload, get_renderer, live_capabilities, render_viewer_html
 from adh.interfaces.mcp import mutate
-from adh.interfaces.workbench_page import CONTROLS, SCRIPT
+from adh.interfaces.workbench_page import CONTROLS, LIVE_HOST_BRIDGE_SCRIPT, SCRIPT
 from adh.interfaces.workflow import cached_projection
 from adh.storage import config
 from adh.storage.state import StorageError
@@ -50,13 +51,31 @@ def create_app(repo: Path, origin: str, secret: str) -> FastAPI:
         return response
 
     @app.get("/", response_class=HTMLResponse)
-    def workspace() -> str:
-        html = render_html(cached_projection(repo))
-        return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
+    def workspace(renderer: str = "legacy") -> str:
+        if renderer == "legacy":
+            html = render_html(cached_projection(repo))
+            return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
+        try:
+            get_renderer(renderer)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        html = render_viewer_html(cached_projection(repo), renderer=renderer, capabilities=live_capabilities())
+        bridge = '<script src="/live-host.js"></script>'
+        if "<!-- ADH_HOST_BOOTSTRAP -->" in html:
+            return html.replace("<!-- ADH_HOST_BOOTSTRAP -->", bridge, 1)
+        return html.replace("</body>", bridge + "</body>", 1)
 
     @app.get("/workbench.js")
     def javascript() -> Response:
         return Response(SCRIPT, media_type="application/javascript")
+
+    @app.get("/live-host.js")
+    def live_host_javascript() -> Response:
+        return Response(LIVE_HOST_BRIDGE_SCRIPT, media_type="application/javascript")
+
+    @app.get("/api/payload")
+    def payload() -> dict[str, object]:
+        return dict(build_viewer_payload(cached_projection(repo), renderer="simple", capabilities=live_capabilities()))
 
     @app.get("/api/graph")
     def graph() -> dict[str, object]:

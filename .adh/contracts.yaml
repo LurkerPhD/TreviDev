@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 15
+spec_revision: 16
 layers:
 - Host
 - Analysis
@@ -50,6 +50,8 @@ modules:
   - adh/engine/report_md.py
   - adh/engine/sar_metrics.py
   - adh/engine/topology.py
+  - adh/engine/viewer.py
+  - adh/engine/viewer_simple.py
   - adh/engine/folders.py
   - adh/engine/hardening.py
   - adh/engine/evidence.py
@@ -290,6 +292,76 @@ interfaces:
   module: engine
   qualified_name: adh.engine.projection.render_html
   signature: '(report: dict) -> str'
+  language: null
+- design_id: engine.offline_capabilities
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.offline_capabilities
+  signature: '() -> ViewerCapabilities'
+  language: null
+- design_id: engine.live_capabilities
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.live_capabilities
+  signature: '(governance: bool=False, sync_folders: bool=False) -> ViewerCapabilities'
+  language: null
+- design_id: engine.register_renderer
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.register_renderer
+  signature: '(renderer: ViewerRenderer, replace: bool=False) -> None'
+  language: null
+- design_id: engine.available_renderers
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.available_renderers
+  signature: '() -> tuple[str, ...]'
+  language: null
+- design_id: engine.get_renderer
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.get_renderer
+  signature: '(name: str | None=None) -> ViewerRenderer'
+  language: null
+- design_id: engine.build_viewer_payload
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.build_viewer_payload
+  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str, object] | None=None, capabilities: ViewerCapabilities | None=None) -> ViewerPayload'
+  language: null
+- design_id: engine.render_viewer_html
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: adh.engine.viewer.render_viewer_html
+  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str, object] | None=None, capabilities: ViewerCapabilities | None=None) -> str'
   language: null
 - design_id: rules.preflight
   status: pinned

@@ -1,0 +1,239 @@
+"""Tests for the swappable ViewerRenderer contract, simple HTML viewer, and host bridge."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from adh.adapters import git
+from adh.adapters.python import observe
+from adh.contracts.models import ContractGraph, DataType, Module, PublicInterface
+from adh.engine.analysis import analyze
+from adh.engine.mutations import apply_delta
+from adh.engine.viewer import (
+    _RENDERERS,
+    available_renderers,
+    build_viewer_payload,
+    get_renderer,
+    live_capabilities,
+    offline_capabilities,
+    register_renderer,
+    render_viewer_html,
+)
+from adh.interfaces.cli import app
+from adh.interfaces.workbench import create_app
+from adh.interfaces.workflow import update_graph
+from adh.storage import config
+
+
+def _sample_report(snapshot_identity: str = "snap-1") -> dict[str, object]:
+    files = {
+        "pkg/core.py": b"class Item:\n    id: int\n\ndef make(x: int) -> int:\n    return x\n",
+        "pkg/app.py": b"from pkg.core import make\n\ndef run(v: int) -> int:\n    return make(v)\n",
+    }
+    graph = ContractGraph(
+        layers=["App", "Core"],
+        modules=[
+            Module(design_id="app", name="App", lane="App", members=["pkg/app.py"]),
+            Module(
+                design_id="core",
+                name="Core",
+                lane="Core",
+                members=["pkg/core.py"],
+                status="pinned",
+                contract_origin="human_pinned",
+                exports=["core.make"],
+            ),
+        ],
+        interfaces=[
+            PublicInterface(
+                design_id="core.make",
+                module="core",
+                qualified_name="pkg.core.make",
+                signature="(x: int) -> int",
+            )
+        ],
+        data_types=[
+            DataType(
+                design_id="core.Item",
+                module="core",
+                name="Item",
+                fields={"id": "int"},
+            )
+        ],
+    )
+    ir = observe(snapshot_identity, files)
+    return analyze(graph, ir)
+
+
+def test_viewer_payload_v1_schema_and_lossless_preservation() -> None:
+    report = _sample_report()
+    payload = build_viewer_payload(report, layout={"nodes": {"app": {"x": 10, "y": 20}}})
+    assert payload["schema_version"] == "1.0"
+    assert payload["renderer"] == "simple"
+    assert payload["capabilities"] == offline_capabilities()
+    assert payload["layout"] == {"nodes": {"app": {"x": 10, "y": 20}}}
+    assert payload["report"] == report
+    assert "simple" in available_renderers() and "legacy" in available_renderers()
+
+
+def test_swappable_custom_renderer_registration_and_unknown_rejection() -> None:
+    class _CustomRenderer:
+        name = "custom_test"
+        description = "Test custom renderer"
+
+        def render(self, payload: object) -> str:
+            return f"<html><body>custom:{json.dumps(payload)}</body></html>"
+
+    try:
+        register_renderer(_CustomRenderer())  # type: ignore[arg-type]
+        assert get_renderer("custom_test").name == "custom_test"
+        html = render_viewer_html(_sample_report(), renderer="custom_test")
+        assert html.startswith("<html><body>custom:")
+    finally:
+        _RENDERERS.pop("custom_test", None)
+
+    with pytest.raises(ValueError, match="unknown viewer renderer"):
+        get_renderer("does_not_exist")
+
+
+def test_simple_html_is_self_contained_and_xss_safe() -> None:
+    xss = "</script><script>alert(0)</script>"
+    report = _sample_report(snapshot_identity=xss)
+    html = render_viewer_html(report, renderer="simple")
+    assert xss not in html
+    assert not re.search(r"<(?:link|script|img)\s[^>]*(?:src|href)=", html)
+    match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    assert match is not None
+    decoded = json.loads(match.group(1))
+    assert decoded["schema_version"] == "1.0"
+    assert decoded["renderer"] == "simple"
+    assert decoded["report"]["snapshot_identity"] == xss
+    assert decoded["capabilities"]["mode"] == "offline"
+
+
+def test_simple_js_syntax_and_offline_stub_delta_roundtrip_with_node(tmp_path: Path) -> None:
+    node_bin = shutil.which("node")
+    if node_bin is None:
+        pytest.skip("node not available in PATH")
+
+    html = render_viewer_html(_sample_report(), renderer="simple")
+    scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+    assert len(scripts) == 1
+    js_file = tmp_path / "viewer_simple.js"
+    js_file.write_text(scripts[0], encoding="utf-8")
+
+    check = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True)
+    assert check.returncode == 0, check.stderr
+
+    # Execute the OfflineStubHost portion in Node and apply emitted GraphOp[] via Python apply_delta.
+    payload_match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    assert payload_match is not None
+    payload_json = payload_match.group(1)
+
+    fn_match = re.search(r"(  function createOfflineStubHost\(initialPayload\).*?^  \})", scripts[0], re.S | re.M)
+    assert fn_match is not None
+    harness = (
+        f"const payload = {payload_json};\n"
+        f"{fn_match.group(1)}\n"
+        "(async () => {\n"
+        "  const host = createOfflineStubHost(payload);\n"
+        "  host.stageOp({ op: 'pin', design_id: 'app', actor: 'viewer' });\n"
+        "  host.stageOp({ op: 'set_lock', design_id: 'app', lock: 'contract_pinned' });\n"
+        "  host.stageOp({ op: 'forbid_edge', source: 'core', target: 'app', rationale: 'Layer boundary' });\n"
+        "  const preview = await host.previewDelta();\n"
+        "  const committed = await host.commitDelta();\n"
+        "  process.stdout.write(JSON.stringify({ preview, committed }));\n"
+        "})();\n"
+    )
+    run = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=True)
+    result = json.loads(run.stdout)
+    assert result["preview"]["ok"] is True and result["preview"]["mode"] == "offline_stub"
+    ops = json.loads(result["committed"]["delta_json"])
+    assert len(ops) == 3
+
+    base_graph = ContractGraph(
+        modules=[
+            Module(design_id="app", name="App", lane="App", members=["pkg/app.py"]),
+            Module(design_id="core", name="Core", lane="Core", members=["pkg/core.py"]),
+        ]
+    )
+    updated = apply_delta(base_graph, ops, approved=True)
+    app_mod = next(m for m in updated.modules if m.design_id == "app")
+    assert app_mod.status == "pinned"
+    assert app_mod.mutation_lock == "contract_pinned"
+    assert any(r.source == "core" and r.target == "app" and r.kind == "forbidden_dependency" for r in updated.relations)
+
+
+def test_cli_renderer_selection_and_payload_export(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git.git(repo, "init", "-b", "main")
+    (repo / "src").mkdir()
+    (repo / "src/a.py").write_text("def f(x: int) -> int:\n    return x\n", encoding="utf-8")
+    git.git(repo, "add", "src/a.py")
+    git.git(repo, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-m", "init")
+
+    runner = CliRunner()
+    simple_html = tmp_path / "simple.html"
+    payload_json = tmp_path / "payload.json"
+    res = runner.invoke(
+        app,
+        [
+            "xray", "--repo", str(repo), "--renderer", "simple",
+            "--out", str(simple_html), "--out-payload", str(payload_json), "--json",
+        ],
+        catch_exceptions=False,
+    )
+    assert res.exit_code == 0
+    assert not (repo / ".adh").exists()
+    assert 'id="adh-viewer-payload"' in simple_html.read_text(encoding="utf-8")
+    payload = json.loads(payload_json.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == "1.0" and payload["renderer"] == "simple"
+
+    legacy_html = tmp_path / "legacy.html"
+    res_legacy = runner.invoke(
+        app,
+        ["xray", "--repo", str(repo), "--renderer", "legacy", "--out", str(legacy_html), "--json"],
+        catch_exceptions=False,
+    )
+    assert res_legacy.exit_code == 0
+    assert 'id="model"' in legacy_html.read_text(encoding="utf-8")
+
+    bad = runner.invoke(app, ["xray", "--repo", str(repo), "--renderer", "nope", "--out", str(tmp_path / "x.html")])
+    assert bad.exit_code != 0
+
+
+def test_workbench_serves_viewer_payload_and_simple_live_bridge(tmp_path: Path) -> None:
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    (tmp_path / "a.py").write_text("def total(x: int) -> int:\n    return x\n", encoding="utf-8")
+    update_graph(tmp_path, [{"op": "create_module", "design_id": "a", "members": ["a.py"]}])
+
+    origin = "http://127.0.0.1:8029"
+    client = TestClient(create_app(tmp_path, origin, "sec"), base_url=origin)
+
+    payload_resp = client.get("/api/payload")
+    assert payload_resp.status_code == 200
+    payload = payload_resp.json()
+    assert payload["schema_version"] == "1.0"
+    assert payload["capabilities"] == live_capabilities()
+
+    live_js = client.get("/live-host.js")
+    assert live_js.status_code == 200
+    assert "window.ADH_HOST" in live_js.text
+
+    simple_page = client.get("/?renderer=simple")
+    assert simple_page.status_code == 200
+    assert '<script src="/live-host.js"></script>' in simple_page.text
+    assert '"mode":"live"' in simple_page.text
+
+    legacy_page = client.get("/")
+    assert legacy_page.status_code == 200
+    assert 'id="graph-form"' in legacy_page.text

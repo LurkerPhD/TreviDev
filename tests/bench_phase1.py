@@ -70,11 +70,15 @@ class EmbeddedModel(HTMLParser):
     def __init__(self):
         super().__init__()
         self.reading = False
+        self.target_id = None
         self.chunks = []
 
     def handle_starttag(self, tag, attrs):
         if tag == "script":
-            self.reading = dict(attrs).get("id") == "model"
+            sid = dict(attrs).get("id")
+            self.reading = sid in {"model", "adh-viewer-payload"}
+            if self.reading:
+                self.target_id = sid
 
     def handle_endtag(self, tag):
         if tag == "script":
@@ -107,7 +111,8 @@ def run():
         chart = EmbeddedModel()
         html = (root / ".adh/out/architecture.html").read_text(encoding="utf-8")
         chart.feed(html)
-        verify(json.loads("".join(chart.chunks)))
+        embedded = json.loads("".join(chart.chunks))
+        verify(embedded["report"] if chart.target_id == "adh-viewer-payload" else embedded)
         output, diff_time = cli(root, "diff", base, "--json")
         diff = json.loads(output)
         verify(diff)

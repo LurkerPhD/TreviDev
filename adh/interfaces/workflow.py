@@ -16,8 +16,8 @@ from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
-from adh.engine.projection import render_html
 from adh.engine.report_md import render_report_markdown
+from adh.engine.viewer import build_viewer_payload, render_viewer_html
 from adh.interfaces.verification import evidence, strict_type_findings
 from adh.rules import evaluate
 from adh.storage import config
@@ -294,7 +294,8 @@ def inspect_readonly(repo: Path, base: str | None = None, contract_path: Path | 
 
 def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
                      out_contract: Path | None = None, out_html: Path | None = None,
-                     out_report: Path | None = None) -> dict:
+                     out_report: Path | None = None, renderer: str | None = None,
+                     out_payload: Path | None = None) -> dict:
     ref = git.branch(repo)
     head_tree = git.tree(repo)
     oid = git.capture_from_tree(repo, head_tree, staged=False)
@@ -313,9 +314,11 @@ def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
     if out_contract is not None:
         report["contract_file"] = str(out_contract)
     if out_html is not None:
-        export_html(repo, report, "architecture.html", out=out_html)
+        export_html(repo, report, "architecture.html", out=out_html, renderer=renderer)
     if out_report is not None:
         export_report(repo, report, out=out_report)
+    if out_payload is not None:
+        export_viewer_payload(repo, report, out=out_payload, renderer=renderer)
     return report
 
 
@@ -407,10 +410,20 @@ def approve_manifest(repo: Path, path: str) -> dict[str, object]:
     return _approve_file(repo, "approved_manifest", "manifest", path)
 
 
-def export_html(repo: Path, report: dict, name: str, out: Path | None = None) -> None:
+def export_html(repo: Path, report: dict, name: str, out: Path | None = None,
+                renderer: str | None = None) -> None:
     path = out if out is not None else repo / ".adh/out" / name
-    config.atomic_write(path, render_html(report))
+    config.atomic_write(path, render_viewer_html(report, renderer=renderer))
     report["html"] = str(path)
+
+
+def export_viewer_payload(repo: Path, report: dict, out: Path | None = None,
+                          renderer: str | None = None) -> Path:
+    path = out if out is not None else repo / ".adh/out/viewer-payload.json"
+    payload = build_viewer_payload(report, renderer=renderer)
+    config.atomic_write(path, json.dumps(payload, ensure_ascii=False, indent=2))
+    report["payload"] = str(path)
+    return path
 
 
 def export_report(repo: Path, report: dict, out: Path | None = None) -> Path:

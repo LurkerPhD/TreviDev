@@ -6,7 +6,8 @@
 - Top-level orchestrator coordinating `contracts`, `engine`, `rules`, `adapters`, and `storage`; no lower package may import `adh.interfaces`.
 
 ## Invariants
-- Read-only commands (`observe`, `xray`, `diff`, `check`, `lint`) inspect immutable Git/candidate snapshots and MUST NOT mutate `.adh/contracts.yaml` or silently update `policy_digest`; `--report` / `--out-report` exports deterministic Markdown briefs (`export_report`) without initializing external `--repo` targets.
+- Read-only commands (`observe`, `xray`, `diff`, `check`, `lint`) inspect immutable Git/candidate snapshots and MUST NOT mutate `.adh/contracts.yaml` or silently update `policy_digest`; `--report` / `--out-report` exports deterministic Markdown briefs (`export_report`), and `--renderer` / `--out-payload` select swappable `ViewerRenderer` HTML or `ViewerPayload v1` JSON (`export_html`, `export_viewer_payload`) without initializing external `--repo` targets.
+- Live workbench (`workbench.py`, `workbench_page.py`) keeps legacy `/` controls intact while exposing `GET /api/payload`, `GET /live-host.js`, and `GET /?renderer=simple` via the `window.ADH_HOST` capability bridge.
 - Only explicit governance actions (`init`, `pin`, `lock`, `graph apply-delta --approve`, `approve-manifest`, `approve-oracle`) update `policy_digest` or pinned contracts.
 - Delegate language observation via `adh.adapters.registry` (`observe_languages`, `registered_frontends`) without `.py` extension hardcoding.
 - Preserve `Live Workspace` vs `Immutable Candidate Snapshot` and `Evidence.validity` vs `Evidence.result` orthogonality in `verification.py`.

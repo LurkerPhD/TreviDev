@@ -11,7 +11,7 @@ from adh.interfaces import graph, hooks
 from adh.interfaces.output import emit, protected, repo
 from adh.interfaces.workflow import (
     approve_manifest as approve_manifest_file, approve_oracle as approve_oracle_file,
-    cached_projection, export_html, export_report, inspect_readonly,
+    cached_projection, export_html, export_report, export_viewer_payload, inspect_readonly,
     inspect_snapshot, observe_baseline, path_lock, sync_policy_digest,
 )
 from adh.storage import config
@@ -44,22 +44,28 @@ def init(install_hooks: bool = False, json: bool = False) -> None:
           "progress": result["progress"], "ok": result["ok"], "findings": result["findings"]}, json)
 
 
+def _load_report(project: Path, base: str | None, gate: bool, staged: bool, contract: Path | None) -> dict:
+    if gate:
+        return inspect_snapshot(project, base, staged)
+    if contract is not None or not (project / ".adh").is_dir():
+        return inspect_readonly(project, base, contract)
+    return cached_projection(project, base)
+
+
 def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
              gate: bool = False, staged: bool = False,
              target_repo: Path | None = None, out: Path | None = None,
              contract: Path | None = None,
-             report: bool = False, out_report: Path | None = None) -> None:
+             report: bool = False, out_report: Path | None = None,
+             renderer: str | None = None, out_payload: Path | None = None) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
-    if gate:
-        result = inspect_snapshot(project, base, staged)
-    elif contract is not None or not (project / ".adh").is_dir():
-        result = inspect_readonly(project, base, contract)
-    else:
-        result = cached_projection(project, base)
+    result = _load_report(project, base, gate, staged, contract)
     if html or out is not None:
-        export_html(project, result, filename, out=out)
+        export_html(project, result, filename, out=out, renderer=renderer)
     if out_report is not None or (report and (project / ".adh").is_dir()):
         export_report(project, result, out=out_report)
+    if out_payload is not None:
+        export_viewer_payload(project, result, out=out_payload, renderer=renderer)
     emit(result, json)
     if gate and not result["ok"]:
         raise typer.Exit(1)
@@ -72,9 +78,11 @@ def xray(html: bool = False, json: bool = False,
          out: Path | None = typer.Option(None, "--out"),
          contract: Path | None = typer.Option(None, "--contract"),
          report: bool = typer.Option(False, "--report"),
-         out_report: Path | None = typer.Option(None, "--out-report")) -> None:
+         out_report: Path | None = typer.Option(None, "--out-report"),
+         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
+         out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     _inspect(json, html, "architecture.html", target_repo=target_repo, out=out, contract=contract,
-             report=report, out_report=out_report)
+             report=report, out_report=out_report, renderer=renderer, out_payload=out_payload)
 
 
 @app.command()
@@ -84,9 +92,11 @@ def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, j
          out: Path | None = typer.Option(None, "--out"),
          contract: Path | None = typer.Option(None, "--contract"),
          report: bool = typer.Option(False, "--report"),
-         out_report: Path | None = typer.Option(None, "--out-report")) -> None:
+         out_report: Path | None = typer.Option(None, "--out-report"),
+         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
+         out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     _inspect(json, html, "diff.html", base_snapshot, target_repo=target_repo, out=out, contract=contract,
-             report=report, out_report=out_report)
+             report=report, out_report=out_report, renderer=renderer, out_payload=out_payload)
 
 
 @app.command()
@@ -97,11 +107,13 @@ def observe(target_repo: Path | None = typer.Option(None, "--repo"),
             out: Path | None = typer.Option(None, "--out"),
             html: bool = False, json: bool = False,
             report: bool = typer.Option(False, "--report"),
-            out_report: Path | None = typer.Option(None, "--out-report")) -> None:
+            out_report: Path | None = typer.Option(None, "--out-report"),
+            renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
+            out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
     html_out = out if out is not None else (project / ".adh/out/architecture.html" if html else None)
     report_out = out_report if out_report is not None else (project / ".adh/out/report.md" if report and (project / ".adh").is_dir() else None)
-    emit(observe_baseline(project, scope, out_contract, html_out, report_out), json)
+    emit(observe_baseline(project, scope, out_contract, html_out, report_out, renderer=renderer, out_payload=out_payload), json)
 
 
 @app.command()

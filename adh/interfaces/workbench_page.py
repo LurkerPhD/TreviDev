@@ -135,3 +135,82 @@ async function attach(){
 guard(attach)();
 })();
 """
+
+LIVE_HOST_BRIDGE_SCRIPT = r"""
+(() => {
+'use strict';
+const key = location.hash.slice(1);
+const stagedOps = [];
+let graphVersion = null;
+
+async function req(path, body) {
+  const init = body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ADH-Review': key }, body: JSON.stringify(body) }
+    : {};
+  const res = await fetch(path, init);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function ensureVersion() {
+  if (!graphVersion) {
+    const state = await req('/api/graph');
+    graphVersion = state.version;
+  }
+  return graphVersion;
+}
+
+window.ADH_HOST = {
+  capabilities: {
+    mode: 'live',
+    can_export_delta: true,
+    can_preview: true,
+    can_commit: true,
+    can_subscribe: true,
+    can_approve_governance: false,
+    can_sync_folders: false
+  },
+  async getPayload() {
+    return req('/api/payload');
+  },
+  getStagedOps() {
+    return stagedOps.slice();
+  },
+  stageOp(op) {
+    stagedOps.push(op);
+    return stagedOps.slice();
+  },
+  removeStagedOp(index) {
+    if (index >= 0 && index < stagedOps.length) stagedOps.splice(index, 1);
+    return stagedOps.slice();
+  },
+  clearStagedOps() {
+    stagedOps.length = 0;
+    return [];
+  },
+  async previewDelta(ops) {
+    const list = Array.isArray(ops) && ops.length ? ops : stagedOps;
+    const version = await ensureVersion();
+    return req('/api/preview', { operations: list, graph_version: version });
+  },
+  async commitDelta(ops, reviewId) {
+    const list = Array.isArray(ops) && ops.length ? ops : stagedOps;
+    const version = await ensureVersion();
+    const res = await req('/api/apply', { operations: list, review_id: reviewId || null, graph_version: version });
+    graphVersion = null;
+    stagedOps.length = 0;
+    return res;
+  },
+  subscribe(onSnapshot) {
+    const es = new EventSource('/api/events');
+    es.addEventListener('snapshot', e => {
+      try { onSnapshot(JSON.parse(e.data)); } catch (_) {}
+    });
+    return () => es.close();
+  },
+  async governanceAction(action) {
+    return { ok: false, mode: 'live', action, message: 'Phase 3 governance actions are not yet enabled on workbench.' };
+  }
+};
+})();
+"""
