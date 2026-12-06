@@ -81,6 +81,12 @@ def test_viewer_payload_v1_schema_and_lossless_preservation() -> None:
     assert payload["layout"] == {"nodes": {"app": {"x": 10, "y": 20}}}
     assert payload["report"] == report
     assert "simple" in available_renderers() and "legacy" in available_renderers()
+    file_edges = report["file_edges"]
+    assert isinstance(file_edges, list) and any(
+        fe["source"] == "pkg/app.py" and fe["target"] == "pkg/core.py" for fe in file_edges
+    )
+    core_node = next(n for n in report["nodes"] if n["design_id"] == "core")  # type: ignore[index]
+    assert core_node["is_support_base"] is False
 
 
 def test_swappable_custom_renderer_registration_and_unknown_rejection() -> None:
@@ -237,3 +243,37 @@ def test_workbench_serves_viewer_payload_and_simple_live_bridge(tmp_path: Path) 
     legacy_page = client.get("/")
     assert legacy_page.status_code == 200
     assert 'id="graph-form"' in legacy_page.text
+
+
+def test_simple_crossing_minimization_algorithm_with_node() -> None:
+    node_bin = shutil.which("node")
+    if node_bin is None:
+        pytest.skip("node not available in PATH")
+
+    html = render_viewer_html(_sample_report(), renderer="simple")
+    scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+    assert len(scripts) == 1
+    m_count = re.search(r"(  function countCrossings\(layers, edgeList\).*?^  \})", scripts[0], re.S | re.M)
+    m_order = re.search(r"(  function orderLayersMinCrossings\(layers, edgeList\).*?^  \})", scripts[0], re.S | re.M)
+    assert m_count is not None and m_order is not None
+
+    harness = (
+        f"{m_count.group(1)}\n"
+        f"{m_order.group(1)}\n"
+        "const layers = [['a', 'b', 'c'], ['x', 'y', 'z']];\n"
+        "const edges = [\n"
+        "  { source: 'a', target: 'z' },\n"
+        "  { source: 'b', target: 'y' },\n"
+        "  { source: 'c', target: 'x' }\n"
+        "];\n"
+        "const before = countCrossings(layers, edges);\n"
+        "const ordered1 = orderLayersMinCrossings(layers, edges);\n"
+        "const ordered2 = orderLayersMinCrossings(layers, edges);\n"
+        "const after = countCrossings(ordered1, edges);\n"
+        "process.stdout.write(JSON.stringify({ before, after, ordered1, ordered2 }));\n"
+    )
+    run = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=True)
+    res = json.loads(run.stdout)
+    assert res["before"] == 3
+    assert res["after"] == 0
+    assert res["ordered1"] == res["ordered2"]

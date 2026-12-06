@@ -72,7 +72,9 @@ def _node(key: str, module: Module | None, layout: dict, graph: ContractGraph | 
             "slot": layout.get(key), **info,
         }
     coh = _module_cohesion(module.members, fg) if fg is not None else 1.0
-    is_base = module.module_role == "infrastructure" or bool(set(module.members) & sfiles)
+    is_base = module.module_role == "infrastructure" or (
+        module.module_role != "domain_core" and bool(set(module.members) & sfiles)
+    )
     return {
         "design_id": key, "name": module.name or key, "module_role": module.module_role, "lane": module.lane,
         "parent": module.parent, "members": module.members, "contract_origin": module.contract_origin,
@@ -258,6 +260,28 @@ def _work_slices(graph: ContractGraph, mappings: list[dict], linkable_languages:
     return result
 
 
+def _file_edges(ir: ObservationIR) -> list[dict[str, object]]:
+    grouped: dict[tuple[str, str], list[ObservedEdge]] = {}
+    for edge in ir.edges:
+        if edge.target_file and edge.file != edge.target_file:
+            grouped.setdefault((edge.file, edge.target_file), []).append(edge)
+    items: list[dict[str, object]] = []
+    for (src, dst), obs in sorted(grouped.items()):
+        mods = Counter(e.relation_modality for e in obs)
+        items.append({
+            "source": src,
+            "target": dst,
+            "count": len(obs),
+            "modalities": {
+                "must": mods.get("must", 0),
+                "may": mods.get("may", 0),
+                "unknown": mods.get("unknown", 0),
+            },
+            "target_symbols": sorted({e.target_symbol for e in obs if e.target_symbol}),
+        })
+    return items
+
+
 def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None = None,
             layout: dict[str, int] | None = None) -> dict:
     """Analyze the given snapshot only. Files without contracts remain X-Ray nodes."""
@@ -277,7 +301,8 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     return {
         "snapshot_identity": ir.snapshot_identity, "baseline_snapshot": base_ir.snapshot_identity if base_ir else None,
         "graph_layers": list(graph.layers),
-        "nodes": nodes, "edges": _channels(graph, ir, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
+        "nodes": nodes, "edges": _channels(graph, ir, arcs, markers), "file_edges": _file_edges(ir),
+        "mappings": mappings, "findings": mapping_findings + findings,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
         "oracles": oracles, "slices": _work_slices(graph, mappings, set(ir.linkable_languages)),

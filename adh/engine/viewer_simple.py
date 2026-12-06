@@ -57,27 +57,40 @@ h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu
 .zoom-group button{border:none;border-radius:0;padding:5px 8px;font-weight:600}
 .zoom-group button+button{border-left:1px solid var(--border)}
 .chk{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--text);user-select:none}
-main{max-width:1720px;margin:0 auto;padding:14px 20px 24px}
+main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 #metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:12px}
 .metric-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px}
 .metric-card .k{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .metric-card .v{font-size:17px;font-weight:700;margin-top:2px}
 .metric-card.bad .v{color:var(--bad)}
 .metric-card.warn .v{color:var(--warn)}
-.workspace{display:grid;grid-template-columns:minmax(0,2.7fr) minmax(340px,1.05fr);gap:14px;align-items:start}
+.workspace{display:grid;grid-template-columns:minmax(0,2.8fr) minmax(340px,1.05fr);gap:14px;align-items:start}
 .canvas-shell{background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
-.canvas-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:var(--surface-alt);border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}
-#scene{position:relative;overflow:auto;height:74vh;min-height:460px;cursor:grab;background:radial-gradient(circle at 1px 1px,#e3ebe6 1px,transparent 0);background-size:20px 20px}
+.canvas-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;background:var(--surface-alt);border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);flex-wrap:wrap}
+.breadcrumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.crumb{border:none;background:transparent;padding:2px 6px;font-size:12.5px;font-weight:600;color:var(--info)}
+.crumb:hover{background:#e6f0f8}
+.crumb.current{color:var(--text);cursor:default;background:transparent}
+#scene{position:relative;overflow:auto;height:74vh;min-height:480px;cursor:grab;background:radial-gradient(circle at 1px 1px,#e3ebe6 1px,transparent 0);background-size:20px 20px}
 #scene.panning{cursor:grabbing}
-#drawing{position:relative;width:max-content;min-width:100%;padding:18px;transform-origin:0 0}
+#drawing{position:relative;width:max-content;min-width:100%;padding:42px 26px;transform-origin:0 0}
 #edges-svg{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:visible}
 #edges-svg .edge-hit{pointer-events:stroke;cursor:pointer}
-#lanes{position:relative;z-index:2;display:flex;gap:34px;align-items:flex-start}
-.lane{min-width:225px;max-width:270px;background:rgba(248,251,249,.94);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:9px}
+#stage{position:relative;z-index:2}
+#lanes{display:flex;gap:38px;align-items:flex-start}
+.lane{min-width:230px;max-width:270px;background:rgba(248,251,249,.95);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:9px}
 .lane-head{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.container-box{border:1px solid #bfd1c7;background:#eff5f1;border-radius:7px;padding:7px;display:flex;flex-direction:column;gap:6px}
-.container-head{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#23443b}
-.container-head button{padding:1px 6px;font-size:11px}
+.focus-grid{display:grid;grid-template-columns:245px minmax(460px,1fr) 245px;gap:54px;align-items:start}
+.ring-col{background:rgba(248,251,249,.95);border:1px solid var(--border);border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:9px;min-height:180px}
+.ring-head{font-size:11.5px;font-weight:700;color:var(--muted);display:flex;justify-content:space-between;align-items:center;padding-bottom:4px;border-bottom:1px solid var(--border)}
+.center-stage{background:rgba(243,249,246,.96);border:2px solid var(--pinned);border-radius:11px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 18px rgba(22,38,33,.06)}
+.center-stage.assumed{border-style:dashed;border-color:var(--assumed)}
+.center-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.center-title{display:flex;flex-direction:column;gap:3px}
+.center-title h2{font-size:17px}
+.sub-lanes{display:flex;gap:30px;align-items:flex-start;flex-wrap:nowrap;overflow:visible}
+.sub-col{min-width:190px;max-width:235px;display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.75);border:1px solid var(--border);border-radius:8px;padding:8px}
+.sub-col-head{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .unit{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;text-align:left;padding:8px 9px;border-radius:7px;background:var(--surface);border:1.5px solid var(--border-strong);transition:opacity .14s,box-shadow .14s}
 .unit.pinned{border:2px solid var(--pinned)}
 .unit.assumed{border:2px dashed var(--assumed)}
@@ -88,6 +101,7 @@ main{max-width:1720px;margin:0 auto;padding:14px 20px 24px}
 .unit.neighbor{box-shadow:0 0 0 2px rgba(31,111,91,.45)}
 .unit.dimmed{opacity:.24}
 .unit-title{font-weight:650;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-sub{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .unit-meta{display:flex;gap:4px;flex-wrap:wrap}
 .badge{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:#e8f0ec;color:#27473e}
 .badge.cpp{background:#e6ecf8;color:#26427a}
@@ -96,12 +110,7 @@ main{max-width:1720px;margin:0 auto;padding:14px 20px 24px}
 .badge.warn{background:#ffefd1;color:#8a5108}
 .badge.bad{background:#fde2e0;color:#992520}
 .badge.info{background:#e4effa;color:#275d8a}
-#dock{position:relative;z-index:2;margin-top:24px;padding-top:12px;border-top:1px dashed var(--border-strong)}
-#dock-items{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-#dock-items .unit{width:auto;min-width:175px;max-width:235px}
-#capsules{position:relative;z-index:2;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px}
-#capsules button{font-size:11.5px;padding:3px 8px}
-aside{background:var(--surface);border:1px solid var(--border);border-radius:9px;display:flex;flex-direction:column;max-height:calc(74vh + 36px);position:sticky;top:12px;overflow:hidden}
+aside{background:var(--surface);border:1px solid var(--border);border-radius:9px;display:flex;flex-direction:column;max-height:calc(74vh + 42px);position:sticky;top:12px;overflow:hidden}
 .tabs{display:flex;border-bottom:1px solid var(--border);background:var(--surface-alt)}
 .tab{flex:1;border:none;border-radius:0;background:transparent;padding:9px 8px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .tab.active{color:var(--accent);background:var(--surface);box-shadow:inset 0 -2px 0 var(--accent)}
@@ -118,7 +127,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 .channel-btn.warn{border-color:#dfbe83;background:var(--warn-bg)}
 .empty{color:var(--muted);font-size:12.5px;padding:8px 0}
 .code-box{background:#f5f7f6;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11.5px;max-height:210px;overflow:auto}
-@media(max-width:960px){.workspace{grid-template-columns:1fr}aside{position:static;max-height:none}#scene{height:60vh}}
+@media(max-width:1100px){.workspace{grid-template-columns:1fr}aside{position:static;max-height:none}#scene{height:62vh}}
 </style>
 </head>
 <body>
@@ -139,8 +148,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       <button id="zoom-in" type="button" title="放大">+</button>
       <button id="zoom-fit" type="button" title="自适应宽度">自适应宽度</button>
     </div>
-    <label class="chk"><input id="show-all" type="checkbox"> 展开全部模块</label>
-    <label class="chk"><input id="show-infra" type="checkbox"> 显示基础设施依赖</label>
+    <label class="chk"><input id="show-infra" type="checkbox" checked> 显示基础设施依赖</label>
     <label class="chk"><input id="show-labels" type="checkbox"> 显示依赖标注</label>
     <button id="delta-tab-btn" type="button">待提交变更 (<span id="delta-count">0</span>)</button>
   </div>
@@ -150,15 +158,14 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   <div class="workspace">
     <section class="canvas-shell" aria-label="架构依赖拓扑图">
       <div class="canvas-bar">
-        <span id="canvas-status">点击模块或依赖连线查看详情，拖拽空白区域平移画布</span>
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+        <span id="canvas-status"></span>
         <span id="legend">🔒 已锁定契约 · ✨ 草案 · ❄️ 只读冻结 · 红/橙 = 违规或告警</span>
       </div>
       <div id="scene">
         <div id="drawing">
           <svg id="edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-          <div id="lanes"></div>
-          <div id="capsules"></div>
-          <div id="dock"></div>
+          <div id="stage"></div>
         </div>
       </div>
     </section>
@@ -267,83 +274,16 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     return node;
   };
 
-  const nodes = Array.isArray(report.nodes) ? report.nodes : [];
-  const edges = Array.isArray(report.edges) ? report.edges : [];
-  const mappings = Array.isArray(report.mappings) ? report.mappings : [];
+  const rawNodes = Array.isArray(report.nodes) ? report.nodes : [];
+  const rawEdges = Array.isArray(report.edges) ? report.edges : [];
+  const rawFileEdges = Array.isArray(report.file_edges) ? report.file_edges : [];
   const findings = Array.isArray(report.findings) ? report.findings : [];
   const cycles = Array.isArray(report.cycles) ? report.cycles : [];
   const godNodes = Array.isArray(report.god_nodes) ? report.god_nodes : [];
   const sar = report.sar && typeof report.sar === 'object' ? report.sar : {};
   const bridgeSet = new Set(Array.isArray(sar.bridge_nodes) ? sar.bridge_nodes : []);
   const godSet = new Set(godNodes);
-  const byId = new Map(nodes.map(n => [n.design_id, n]));
-  const infra = k => byId.get(k)?.module_role === 'infrastructure' || Boolean(byId.get(k)?.is_support_base);
-  const flagged = e => Array.isArray(e.issues) && e.issues.length > 0;
-  const severe = e => Array.isArray(e.issues) && e.issues.some(i => i.severity === 'hard_block');
-
-  const focus = new Set(Array.isArray(report.focus) ? report.focus : []);
-  const expanded = new Set(focus);
-  const graphDelta = report.graph_delta || {};
-  const changedContracts = new Set([
-    ...(graphDelta.added || []),
-    ...(graphDelta.removed || []),
-    ...Object.keys(graphDelta.modified || {})
-  ]);
-  for (const m of mappings) {
-    if (changedContracts.has(m.design_id)) focus.add(m.module);
-  }
-  const owners = new Map();
-  const problems = new Map();
-  for (const n of nodes) {
-    for (const m of n.members || []) {
-      const p = String(m).split('::')[0];
-      if (!owners.has(p)) owners.set(p, new Set());
-      owners.get(p).add(n.design_id);
-    }
-  }
-  for (const f of findings) {
-    for (const k of owners.get(f.file) || []) {
-      if (!problems.has(k)) problems.set(k, []);
-      problems.get(k).push(f);
-      focus.add(k);
-      expanded.add(k);
-    }
-  }
-  for (const e of edges) {
-    if (focus.has(e.source)) expanded.add(e.target);
-    if (focus.has(e.target)) expanded.add(e.source);
-  }
-  if (!expanded.size) {
-    for (const k of cycles.flat().slice(0, 12)) expanded.add(k);
-    for (const n of nodes) {
-      if (expanded.size >= 24) break;
-      if (!infra(n.design_id)) expanded.add(n.design_id);
-    }
-  }
-
-  const layerOrder = Array.isArray(report.graph_layers) ? report.graph_layers : [];
-  const lanes = [...new Set(nodes.filter(n => !infra(n.design_id)).map(n => n.lane || 'Domain'))].sort((a, b) => {
-    const ia = layerOrder.indexOf(a);
-    const ib = layerOrder.indexOf(b);
-    return (ia === -1 ? 1e9 : ia) - (ib === -1 ? 1e9 : ib) || a.localeCompare(b);
-  });
-
-  const state = {
-    tab: 'inspect',
-    selectedNode: null,
-    selectedEdge: null,
-    showAll: nodes.length <= 24,
-    showInfra: false,
-    showLabels: false,
-    query: '',
-    zoom: 1,
-    collapsedContainers: new Set(),
-    buttons: new Map(),
-    visibleEdges: [],
-    lastPreview: null,
-    lastCommit: null
-  };
-  get('show-all').checked = state.showAll;
+  const rawById = new Map(rawNodes.map(n => [n.design_id, n]));
 
   const LABELS = {
     status: { pinned: '已锁定', draft: '草案', observed: '已观测', pending_delete: '待删除' },
@@ -353,6 +293,144 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     purity: { pure: '无副作用', effectful: '含副作用' }
   };
   const labelOf = (group, key, fallback) => (LABELS[group] && LABELS[group][key]) || fallback || key;
+
+  const flagged = e => Array.isArray(e.issues) && e.issues.length > 0;
+  const severe = e => Array.isArray(e.issues) && e.issues.some(i => i.severity === 'hard_block');
+
+  // Build hierarchical view model: group loose unowned root files by top-level folder so Level 0 shows largest modules.
+  const childrenMap = new Map();
+  for (const n of rawNodes) {
+    if (n.parent) {
+      if (!childrenMap.has(n.parent)) childrenMap.set(n.parent, []);
+      childrenMap.get(n.parent).push(n);
+    }
+  }
+  const looseBuckets = new Map();
+  const topNodes = [];
+  const topOwnerOfRaw = new Map();
+  for (const n of rawNodes) {
+    if (n.parent) continue;
+    const isLooseFile = n.status === 'observed' && (n.members || []).length === 1 && n.members[0] === n.design_id && !childrenMap.has(n.design_id);
+    const slash = n.design_id.indexOf('/');
+    if (isLooseFile && slash > 0) {
+      const dir = n.design_id.slice(0, slash);
+      if (!looseBuckets.has(dir)) looseBuckets.set(dir, []);
+      looseBuckets.get(dir).push(n);
+    } else {
+      topNodes.push(n);
+      topOwnerOfRaw.set(n.design_id, n.design_id);
+    }
+  }
+  const syntheticGroups = new Map();
+  for (const [dir, items] of looseBuckets) {
+    if (items.length < 2) {
+      for (const item of items) {
+        topNodes.push(item);
+        topOwnerOfRaw.set(item.design_id, item.design_id);
+      }
+      continue;
+    }
+    const gid = `group:${dir}`;
+    const groupNode = {
+      design_id: gid,
+      name: `${dir}/`,
+      module_role: 'domain',
+      lane: '未归属目录',
+      parent: null,
+      members: items.flatMap(i => i.members || []),
+      contract_origin: null,
+      status: 'observed',
+      language: items[0]?.language || 'python',
+      effect_purity: 'effectful',
+      mutation_lock: 'unlocked',
+      cohesion: 1.0,
+      is_support_base: false,
+      interfaces: [],
+      data_types: [],
+      isSyntheticGroup: true,
+      syntheticChildren: items
+    };
+    topNodes.push(groupNode);
+    syntheticGroups.set(gid, groupNode);
+    for (const item of items) topOwnerOfRaw.set(item.design_id, gid);
+  }
+  function rootOf(id) {
+    let cur = id;
+    while (rawById.get(cur)?.parent) cur = rawById.get(cur).parent;
+    return topOwnerOfRaw.get(cur) || cur;
+  }
+
+  const allNodesMap = new Map(rawNodes.map(n => [n.design_id, n]));
+  for (const [gid, g] of syntheticGroups) allNodesMap.set(gid, g);
+
+  const problems = new Map();
+  const fileOwners = new Map();
+  for (const n of rawNodes) {
+    for (const m of n.members || []) {
+      const p = String(m).split('::')[0];
+      if (!fileOwners.has(p)) fileOwners.set(p, new Set());
+      fileOwners.get(p).add(n.design_id);
+    }
+  }
+  for (const f of findings) {
+    for (const k of fileOwners.get(f.file) || []) {
+      if (!problems.has(k)) problems.set(k, []);
+      problems.get(k).push(f);
+    }
+  }
+
+  const infra = k => allNodesMap.get(k)?.module_role === 'infrastructure';
+
+  // Aggregate edges at top-level (for Level 0) and preserve child-level edges.
+  function aggregateEdges(edgeList, mapFn) {
+    const acc = new Map();
+    for (const e of edgeList) {
+      const s = mapFn(e.source);
+      const t = mapFn(e.target);
+      if (!s || !t || s === t) continue;
+      const key = `${s}->${t}`;
+      if (!acc.has(key)) {
+        acc.set(key, {
+          source: s, target: t, count: 0,
+          modalities: { must: 0, may: 0, unknown: 0 },
+          issues: [], payload_types: [], target_symbols: [], observations: []
+        });
+      }
+      const cur = acc.get(key);
+      cur.count += e.count || 0;
+      const mods = e.modalities || {};
+      cur.modalities.must += mods.must || 0;
+      cur.modalities.may += mods.may || 0;
+      cur.modalities.unknown += mods.unknown || 0;
+      for (const iss of e.issues || []) cur.issues.push(iss);
+      for (const pt of e.payload_types || []) if (!cur.payload_types.includes(pt)) cur.payload_types.push(pt);
+      for (const sym of e.target_symbols || []) if (!cur.target_symbols.includes(sym)) cur.target_symbols.push(sym);
+      for (const ob of e.observations || []) if (cur.observations.length < 50) cur.observations.push(ob);
+    }
+    return [...acc.values()];
+  }
+
+  const topEdges = aggregateEdges(rawEdges, rootOf);
+
+  const fileEdgeMap = new Map();
+  for (const fe of rawFileEdges) {
+    fileEdgeMap.set(`${fe.source}->${fe.target}`, fe);
+  }
+
+  const state = {
+    tab: 'inspect',
+    focusStack: [], // Array of module design_id; empty = Level 0 top-level overview
+    selectedNode: null, // Selected node or internal file path
+    selectedEdge: null,
+    showInfra: true,
+    showLabels: false,
+    query: '',
+    zoom: 1,
+    anchors: new Map(), // id -> HTMLElement
+    visibleEdges: [], // { source, target, edge, hitEl? }
+    lastPreview: null,
+    lastCommit: null
+  };
 
   get('renderer-pill').textContent = '临时视图 · v' + (payload.schema_version || '1.0');
   const modePill = get('host-mode-pill');
@@ -385,10 +463,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     }
   }
 
-  function activeEdges() {
-    return edges.filter(e => state.showInfra || (!infra(e.target) && !infra(e.source)) || flagged(e));
-  }
-
   function matchesQuery(n) {
     if (!state.query) return true;
     const q = state.query.toLowerCase();
@@ -408,15 +482,162 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (state.tab === 'delta') renderAside();
   }
 
-  function unitCard(n) {
+  function countCrossings(layers, edgeList) {
+    const layerOf = new Map();
+    const posOf = new Map();
+    layers.forEach((col, li) => col.forEach((id, pi) => {
+      layerOf.set(id, li);
+      posOf.set(id, pi);
+    }));
+    const pairsByGap = new Map();
+    for (const e of edgeList) {
+      const l1 = layerOf.get(e.source);
+      const l2 = layerOf.get(e.target);
+      if (l1 === undefined || l2 === undefined || l1 === l2) continue;
+      const u = l1 < l2 ? e.source : e.target;
+      const v = l1 < l2 ? e.target : e.source;
+      const a = Math.min(l1, l2);
+      const b = Math.max(l1, l2);
+      const key = `${a}:${b}`;
+      if (!pairsByGap.has(key)) pairsByGap.set(key, []);
+      pairsByGap.get(key).push([u, v]);
+    }
+    let total = 0;
+    for (const list of pairsByGap.values()) {
+      for (let i = 0; i < list.length; i++) {
+        const [u1, v1] = list[i];
+        const pu1 = posOf.get(u1), pv1 = posOf.get(v1);
+        for (let j = i + 1; j < list.length; j++) {
+          const [u2, v2] = list[j];
+          const pu2 = posOf.get(u2), pv2 = posOf.get(v2);
+          if ((pu1 - pu2) * (pv1 - pv2) < 0) total++;
+        }
+      }
+    }
+    return total;
+  }
+
+  function orderLayersMinCrossings(layers, edgeList) {
+    if (layers.length <= 1) return layers.map(col => col.slice().sort());
+    const ordered = layers.map(col => col.slice().sort());
+    const layerOf = new Map();
+    ordered.forEach((col, li) => col.forEach(id => layerOf.set(id, li)));
+
+    const preds = new Map();
+    const succs = new Map();
+    for (const e of edgeList) {
+      const l1 = layerOf.get(e.source);
+      const l2 = layerOf.get(e.target);
+      if (l1 === undefined || l2 === undefined || l1 === l2) continue;
+      const u = l1 < l2 ? e.source : e.target;
+      const v = l1 < l2 ? e.target : e.source;
+      if (!succs.has(u)) succs.set(u, []);
+      if (!preds.has(v)) preds.set(v, []);
+      succs.get(u).push(v);
+      preds.get(v).push(u);
+    }
+
+    const posMap = () => {
+      const pos = new Map();
+      ordered.forEach(col => {
+        const denom = Math.max(1, col.length - 1);
+        col.forEach((id, idx) => pos.set(id, col.length === 1 ? 0.5 : idx / denom));
+      });
+      return pos;
+    };
+
+    const sortCol = (li, nbrMap) => {
+      const pos = posMap();
+      const col = ordered[li];
+      const prevRank = new Map(col.map((id, idx) => [id, idx / Math.max(1, col.length - 1)]));
+      col.sort((a, b) => {
+        const na = nbrMap.get(a) || [];
+        const nb = nbrMap.get(b) || [];
+        const ba = na.length ? na.reduce((s, x) => s + (pos.get(x) ?? 0.5), 0) / na.length : prevRank.get(a);
+        const bb = nb.length ? nb.reduce((s, x) => s + (pos.get(x) ?? 0.5), 0) / nb.length : prevRank.get(b);
+        return (ba - bb) || a.localeCompare(b);
+      });
+    };
+
+    for (let sweep = 0; sweep < 6; sweep++) {
+      for (let li = 1; li < ordered.length; li++) sortCol(li, preds);
+      for (let li = ordered.length - 2; li >= 0; li--) sortCol(li, succs);
+    }
+
+    for (let pass = 0; pass < 4; pass++) {
+      let improved = false;
+      for (let li = 0; li < ordered.length; li++) {
+        const col = ordered[li];
+        for (let i = 0; i + 1 < col.length; i++) {
+          const before = countCrossings(ordered, edgeList);
+          const tmp = col[i]; col[i] = col[i + 1]; col[i + 1] = tmp;
+          const after = countCrossings(ordered, edgeList);
+          if (after < before) {
+            improved = true;
+          } else {
+            col[i + 1] = col[i]; col[i] = tmp;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return ordered;
+  }
+
+  function computeLayers(ids, edgeList) {
+    const idSet = new Set(ids);
+    const adj = new Map(ids.map(id => [id, new Set()]));
+    const indeg = new Map(ids.map(id => [id, 0]));
+    for (const e of edgeList) {
+      if (!idSet.has(e.source) || !idSet.has(e.target) || e.source === e.target) continue;
+      if (!adj.get(e.source).has(e.target)) {
+        adj.get(e.source).add(e.target);
+        indeg.set(e.target, indeg.get(e.target) + 1);
+      }
+    }
+    const level = new Map(ids.map(id => [id, 0]));
+    const queue = ids.filter(id => indeg.get(id) === 0);
+    const visited = new Set();
+    while (queue.length) {
+      const u = queue.shift();
+      visited.add(u);
+      for (const v of adj.get(u)) {
+        level.set(v, Math.max(level.get(v), level.get(u) + 1));
+        indeg.set(v, indeg.get(v) - 1);
+        if (indeg.get(v) === 0) queue.push(v);
+      }
+    }
+    // Place remaining cycle nodes in the middle-right layers deterministically.
+    for (const id of ids) {
+      if (!visited.has(id)) {
+        let maxPred = 0;
+        for (const e of edgeList) {
+          if (e.target === id && visited.has(e.source)) maxPred = Math.max(maxPred, level.get(e.source) + 1);
+        }
+        level.set(id, maxPred);
+      }
+    }
+    const buckets = new Map();
+    for (const id of ids) {
+      const lv = level.get(id) || 0;
+      if (!buckets.has(lv)) buckets.set(lv, []);
+      buckets.get(lv).push(id);
+    }
+    return [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => list.sort());
+  }
+
+  function unitCard(n, opts) {
+    const o = opts || {};
     const k = n.design_id;
     const hits = problems.get(k) || [];
-    const relEdges = activeEdges().filter(e => e.source === k || e.target === k);
+    const relEdges = (o.edges || []).filter(e => e.source === k || e.target === k);
     const isBad = relEdges.some(severe) || hits.some(h => h.severity === 'hard_block');
-    const isWarn = relEdges.some(flagged) || hits.length > 0;
-    const lockPrefix = ['frozen', 'append_only'].includes(n.mutation_lock)
-      ? '❄️ '
-      : (n.contract_origin === 'human_pinned' || n.status === 'pinned') ? '🔒 ' : '✨ ';
+    const isWarn = relEdges.some(flagged) || hits.length > 0 || Boolean(o.cyclic);
+    const lockPrefix = n.isSyntheticGroup
+      ? '📁 '
+      : ['frozen', 'append_only'].includes(n.mutation_lock)
+        ? '❄️ '
+        : (n.contract_origin === 'human_pinned' || n.status === 'pinned') ? '🔒 ' : '✨ ';
     const statusCls = (n.contract_origin === 'human_pinned' || n.status === 'pinned') ? 'pinned' : 'assumed';
     const lockCls = n.mutation_lock === 'frozen' ? 'frozen' : '';
     const sevCls = isBad ? 'bad' : isWarn ? 'warn' : '';
@@ -425,20 +646,356 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     btn.type = 'button';
     btn.title = k;
     btn.append(el('div', lockPrefix + (n.name || k), 'unit-title'));
+    if (o.subtitle) btn.append(el('div', o.subtitle, 'unit-sub'));
 
     const meta = el('div', null, 'unit-meta');
-    meta.append(el('span', (n.language || 'py').toUpperCase(), 'badge ' + (n.language === 'cpp' ? 'cpp' : '')));
+    if (n.language) meta.append(el('span', n.language.toUpperCase(), 'badge ' + (n.language === 'cpp' ? 'cpp' : '')));
     if (n.effect_purity === 'pure') meta.append(el('span', '无副作用', 'badge pure'));
     const fnCount = (n.interfaces || []).length;
     const dtCount = (n.data_types || []).length;
     if (fnCount || dtCount) meta.append(el('span', `${fnCount}接口 ${dtCount}类型`, 'badge'));
-    meta.append(el('span', `${(n.members || []).length}文件`, 'badge'));
+    const subCount = childrenMap.has(k) ? childrenMap.get(k).length : (n.members || []).length;
+    if (subCount > 0) meta.append(el('span', childrenMap.has(k) ? `${subCount}子模块` : `${subCount}文件`, 'badge'));
+    if (o.cyclic) meta.append(el('span', '双向循环', 'badge warn'));
     if (godSet.has(k)) meta.append(el('span', '高耦合热点', 'badge warn'));
     if (bridgeSet.has(k)) meta.append(el('span', '桥接节点', 'badge info'));
     btn.append(meta);
-    btn.onclick = () => selectNode(k);
-    state.buttons.set(k, btn);
+    btn.onclick = ev => { ev.stopPropagation(); if (o.onClick) o.onClick(); };
+    if (o.colIndex !== undefined) btn.dataset.col = String(o.colIndex);
+    state.anchors.set(o.anchorId || k, btn);
     return btn;
+  }
+
+  function buildInternalModel(mod) {
+    const k = mod.design_id;
+    // Case A: container with declared child modules
+    if (childrenMap.has(k)) {
+      const kids = childrenMap.get(k);
+      const kidSet = new Set(kids.map(c => c.design_id));
+      const mapChild = rawId => {
+        let cur = rawId;
+        while (cur && !kidSet.has(cur)) cur = rawById.get(cur)?.parent || null;
+        return cur;
+      };
+      const internalEdges = aggregateEdges(rawEdges, mapChild);
+      return { kind: 'children', items: kids, edges: internalEdges };
+    }
+    // Case B: synthetic directory group
+    if (mod.isSyntheticGroup) {
+      const kids = mod.syntheticChildren || [];
+      const kidFiles = new Set(kids.map(c => c.design_id));
+      const internalEdges = rawFileEdges
+        .filter(fe => kidFiles.has(fe.source) && kidFiles.has(fe.target))
+        .map(fe => ({ source: fe.source, target: fe.target, count: fe.count, modalities: fe.modalities, issues: [], payload_types: [], target_symbols: fe.target_symbols || [], observations: [] }));
+      return { kind: 'children', items: kids, edges: internalEdges };
+    }
+    // Case C: multi-file leaf module -> synthesize file submodules from members + file_edges
+    const members = (mod.members || []).slice().sort();
+    if (members.length > 1) {
+      const mSet = new Set(members);
+      const commonPrefix = members[0].includes('/') ? members[0].slice(0, members[0].lastIndexOf('/') + 1) : '';
+      const items = members.map(path => {
+        const shortName = commonPrefix && path.startsWith(commonPrefix) ? path.slice(commonPrefix.length) : path;
+        const ifaces = (mod.interfaces || []).filter(i => i.qualified_name && i.qualified_name.includes(shortName.replace(/\.py$/, '')));
+        return {
+          design_id: path,
+          name: shortName,
+          subtitle: path,
+          members: [path],
+          language: mod.language,
+          effect_purity: mod.effect_purity,
+          status: mod.status,
+          contract_origin: mod.contract_origin,
+          mutation_lock: mod.mutation_lock,
+          interfaces: ifaces,
+          data_types: [],
+          isFileSubmodule: true,
+          parentModuleId: k
+        };
+      });
+      const internalEdges = rawFileEdges
+        .filter(fe => mSet.has(fe.source) && mSet.has(fe.target))
+        .map(fe => ({ source: fe.source, target: fe.target, count: fe.count, modalities: fe.modalities, issues: [], payload_types: [], target_symbols: fe.target_symbols || [], observations: [] }));
+      return { kind: 'files', items, edges: internalEdges };
+    }
+    return { kind: 'single', items: [], edges: [] };
+  }
+
+  function enterFocus(modId) {
+    if (state.focusStack[state.focusStack.length - 1] !== modId) {
+      state.focusStack.push(modId);
+    }
+    state.selectedNode = modId;
+    state.selectedEdge = null;
+    state.tab = 'inspect';
+    renderAll();
+  }
+
+  function exitToLevel(depth) {
+    state.focusStack = state.focusStack.slice(0, depth);
+    state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
+    state.selectedEdge = null;
+    renderAll();
+  }
+
+  function renderBreadcrumbs() {
+    const bar = get('breadcrumbs');
+    bar.replaceChildren();
+    const rootBtn = el('button', '全局顶层', 'crumb' + (state.focusStack.length === 0 ? ' current' : ''));
+    rootBtn.type = 'button';
+    rootBtn.onclick = () => exitToLevel(0);
+    bar.append(rootBtn);
+
+    state.focusStack.forEach((id, idx) => {
+      bar.append(el('span', '›'));
+      const mod = allNodesMap.get(id);
+      const isLast = idx === state.focusStack.length - 1;
+      const b = el('button', mod?.name || id, 'crumb' + (isLast ? ' current' : ''));
+      b.type = 'button';
+      b.onclick = () => exitToLevel(idx + 1);
+      bar.append(b);
+    });
+
+    if (state.focusStack.length > 0) {
+      const backBtn = el('button', '← 返回上一层');
+      backBtn.type = 'button';
+      backBtn.style.padding = '2px 8px';
+      backBtn.style.fontSize = '11.5px';
+      backBtn.onclick = () => exitToLevel(state.focusStack.length - 1);
+      bar.append(backBtn);
+    }
+  }
+
+  function renderLevel0(stage) {
+    const layerOrder = Array.isArray(report.graph_layers) ? report.graph_layers : [];
+    const activeEdges = topEdges.filter(e => state.showInfra || (!infra(e.source) && !infra(e.target)) || flagged(e));
+    const visibleTop = topNodes.filter(n => matchesQuery(n));
+    const rawByIdTop = new Map(visibleTop.map(n => [n.design_id, n]));
+
+    let colGroups = [];
+    let colTitles = [];
+    if (layerOrder.length > 0) {
+      const lanes = [...new Set(visibleTop.map(n => n.lane || '未分层'))].sort((a, b) => {
+        const ia = layerOrder.indexOf(a);
+        const ib = layerOrder.indexOf(b);
+        return (ia === -1 ? 1e9 : ia) - (ib === -1 ? 1e9 : ib) || a.localeCompare(b);
+      });
+      colTitles = lanes;
+      colGroups = lanes.map(lane => visibleTop.filter(n => (n.lane || '未分层') === lane).map(n => n.design_id));
+    } else {
+      colGroups = computeLayers(visibleTop.map(n => n.design_id), activeEdges);
+      colTitles = colGroups.map((_, idx) => `拓扑层级 ${idx + 1}`);
+    }
+
+    const orderedGroups = orderLayersMinCrossings(colGroups, activeEdges);
+    const colOf = new Map();
+    orderedGroups.forEach((colIds, cIdx) => colIds.forEach(id => colOf.set(id, cIdx)));
+
+    const lanesDiv = el('div');
+    lanesDiv.id = 'lanes';
+    orderedGroups.forEach((colIds, cIdx) => {
+      const col = el('section', null, 'lane');
+      col.dataset.col = String(cIdx);
+      const head = el('div', null, 'lane-head');
+      head.append(el('span', colTitles[cIdx] || `层级 ${cIdx + 1}`), el('span', String(colIds.length)));
+      col.append(head);
+      for (const id of colIds) {
+        const n = rawByIdTop.get(id);
+        if (!n) continue;
+        col.append(unitCard(n, {
+          edges: activeEdges,
+          colIndex: cIdx,
+          onClick: () => enterFocus(n.design_id)
+        }));
+      }
+      lanesDiv.append(col);
+    });
+    stage.append(lanesDiv);
+
+    const visibleIds = new Set(visibleTop.map(n => n.design_id));
+    state.visibleEdges = activeEdges
+      .filter(e => visibleIds.has(e.source) && visibleIds.has(e.target))
+      .map(e => ({ source: e.source, target: e.target, edge: e, kind: 'top', colA: colOf.get(e.source) ?? 0, colB: colOf.get(e.target) ?? 0 }));
+    const crossings = countCrossings(orderedGroups, activeEdges);
+    get('canvas-status').textContent = `顶层视图：${visibleTop.length} 个模块 · ${state.visibleEdges.length} 条模块间依赖 · 连线交叉 ${crossings} 处（点击模块聚焦下钻）`;
+  }
+
+  function renderFocusMode(stage, focusId) {
+    const mod = allNodesMap.get(focusId);
+    if (!mod) { exitToLevel(0); return; }
+
+    // Determine sibling scope for surrounding neighbors
+    const parentId = mod.parent;
+    let peerNodes = [];
+    let peerEdges = [];
+    if (!parentId) {
+      peerNodes = topNodes;
+      peerEdges = topEdges;
+    } else {
+      peerNodes = childrenMap.get(parentId) || [];
+      const peerSet = new Set(peerNodes.map(n => n.design_id));
+      peerEdges = aggregateEdges(rawEdges, id => {
+        let cur = id;
+        while (cur && !peerSet.has(cur)) cur = rawById.get(cur)?.parent || null;
+        return cur;
+      });
+    }
+    const peerMap = new Map(peerNodes.map(n => [n.design_id, n]));
+    const ringEdges = peerEdges.filter(e => (e.source === focusId || e.target === focusId) && (state.showInfra || (!infra(e.source) && !infra(e.target)) || flagged(e)));
+    const incoming = ringEdges.filter(e => e.target === focusId);
+    const outgoing = ringEdges.filter(e => e.source === focusId);
+    const inIds = new Set(incoming.map(e => e.source));
+    const outIds = new Set(outgoing.map(e => e.target));
+
+    const grid = el('div', null, 'focus-grid');
+
+    const internal = buildInternalModel(mod);
+    const nextVisibleEdges = [];
+    const subPosY = new Map();
+    const subColOf = new Map();
+
+    if (internal.kind === 'single') {
+      const infoRow = el('div', '本模块仅含单个源码文件：' + ((mod.members || [])[0] || focusId), 'subline');
+      center.append(infoRow);
+      for (const i of mod.interfaces || []) {
+        const r = el('div', null, 'row ' + (i.verdict === 'MATCHED' ? '' : 'bad'));
+        r.append(el('span', labelOf('verdict', i.verdict) + ' ', 'badge ' + (i.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', i.qualified_name + i.signature));
+        center.append(r);
+      }
+      for (const d of mod.data_types || []) {
+        const r = el('div', null, 'row ' + (d.verdict === 'MATCHED' ? '' : 'bad'));
+        r.append(el('span', labelOf('verdict', d.verdict) + ' ', 'badge ' + (d.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', `${d.name} (${Object.keys(d.fields || {}).length} 个字段)`));
+        center.append(r);
+      }
+    } else {
+      const subItems = internal.items.filter(matchesQuery);
+      const subIds = subItems.map(x => x.design_id);
+      const subSet = new Set(subIds);
+      const rawLayers = computeLayers(subIds, internal.edges);
+      const layers = orderLayersMinCrossings(rawLayers, internal.edges);
+      const subLanes = el('div', null, 'sub-lanes');
+      const itemById = new Map(subItems.map(x => [x.design_id, x]));
+      layers.forEach((colIds, colIdx) => {
+        const denom = Math.max(1, colIds.length - 1);
+        const sc = el('div', null, 'sub-col');
+        sc.append(el('div', `内部层级 ${colIdx + 1}`, 'sub-col-head'));
+        colIds.forEach((sid, rIdx) => {
+          subPosY.set(sid, colIds.length === 1 ? 0.5 : rIdx / denom);
+          subColOf.set(sid, colIdx);
+          const item = itemById.get(sid);
+          const canDrill = childrenMap.has(sid) || (item.members || []).length > 1;
+          sc.append(unitCard(item, {
+            anchorId: `sub:${sid}`,
+            subtitle: item.subtitle,
+            edges: internal.edges,
+            colIndex: colIdx,
+            onClick: () => {
+              if (canDrill) {
+                enterFocus(sid);
+              } else {
+                state.selectedNode = sid;
+                state.selectedEdge = null;
+                state.tab = 'inspect';
+                renderAside();
+                updateHighlights();
+              }
+            }
+          }));
+        });
+        subLanes.append(sc);
+      });
+      center.append(subLanes);
+
+      for (const ie of internal.edges) {
+        if (subSet.has(ie.source) && subSet.has(ie.target)) {
+          nextVisibleEdges.push({
+            source: `sub:${ie.source}`, target: `sub:${ie.target}`, edge: ie, kind: 'internal',
+            colA: subColOf.get(ie.source) ?? 0, colB: subColOf.get(ie.target) ?? 0
+          });
+        }
+      }
+    }
+
+    function ringAlignScore(peerId, isInbound) {
+      const peer = allNodesMap.get(peerId);
+      const peerFiles = peer?.members || [peerId];
+      const modFiles = mod.members || [];
+      let sum = 0, w = 0;
+      for (const pf of peerFiles) {
+        for (const mf of modFiles) {
+          const fe = fileEdgeMap.get(isInbound ? `${pf}->${mf}` : `${mf}->${pf}`);
+          if (fe && subPosY.has(mf)) {
+            const cnt = fe.count || 1;
+            sum += subPosY.get(mf) * cnt;
+            w += cnt;
+          }
+        }
+      }
+      return w > 0 ? sum / w : 0.5;
+    }
+
+    incoming.sort((a, b) => (ringAlignScore(a.source, true) - ringAlignScore(b.source, true)) || (b.count - a.count) || a.source.localeCompare(b.source));
+    outgoing.sort((a, b) => (ringAlignScore(a.target, false) - ringAlignScore(b.target, false)) || (b.count - a.count) || a.target.localeCompare(b.target));
+
+    // Left Ring: Upstream callers (sorted to align with internal target positions)
+    const leftCol = el('section', null, 'ring-col');
+    const lHead = el('div', null, 'ring-head');
+    lHead.append(el('span', '上游调用者（依赖本模块）'), el('span', String(incoming.length)));
+    leftCol.append(lHead);
+    if (!incoming.length) leftCol.append(el('div', '无上游调用模块', 'empty'));
+    for (const e of incoming) {
+      const peer = peerMap.get(e.source);
+      if (!peer) continue;
+      leftCol.append(unitCard(peer, {
+        anchorId: `in:${e.source}`,
+        cyclic: outIds.has(e.source),
+        edges: [e],
+        onClick: () => {
+          state.focusStack[state.focusStack.length - 1] = peer.design_id;
+          state.selectedNode = peer.design_id;
+          state.selectedEdge = null;
+          renderAll();
+        }
+      }));
+    }
+
+    // Right Ring: Downstream dependencies (sorted to align with internal caller positions)
+    const rightCol = el('section', null, 'ring-col');
+    const rHead = el('div', null, 'ring-head');
+    rHead.append(el('span', '下游被依赖（本模块依赖）'), el('span', String(outgoing.length)));
+    rightCol.append(rHead);
+    if (!outgoing.length) rightCol.append(el('div', '无下游依赖模块', 'empty'));
+    for (const e of outgoing) {
+      const peer = peerMap.get(e.target);
+      if (!peer) continue;
+      rightCol.append(unitCard(peer, {
+        anchorId: `out:${e.target}`,
+        cyclic: inIds.has(e.target),
+        edges: [e],
+        onClick: () => {
+          state.focusStack[state.focusStack.length - 1] = peer.design_id;
+          state.selectedNode = peer.design_id;
+          state.selectedEdge = null;
+          renderAll();
+        }
+      }));
+    }
+
+    // Route external ring edges cleanly to center frame boundary (or specific internal file if selected)
+    for (const e of incoming) {
+      nextVisibleEdges.push({ source: `in:${e.source}`, target: `center:${focusId}`, edge: e, kind: 'ring-in', peerId: e.source });
+    }
+    for (const e of outgoing) {
+      nextVisibleEdges.push({ source: `center:${focusId}`, target: `out:${e.target}`, edge: e, kind: 'ring-out', peerId: e.target });
+    }
+
+    grid.append(leftCol, center, rightCol);
+    stage.append(grid);
+    state.visibleEdges = nextVisibleEdges;
+
+    const internalCount = internal.items.length;
+    const internalEdgeCount = nextVisibleEdges.filter(x => x.kind === 'internal').length;
+    get('canvas-status').textContent = `聚焦「${mod.name || focusId}」：${incoming.length} 上游 · ${outgoing.length} 下游 · ${internalCount} 个子项 · ${internalEdgeCount} 条内部连线`;
   }
 
   function drawEdges() {
@@ -464,43 +1021,151 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     svg.append(defs);
 
     const activeEdgeKey = state.selectedEdge ? `${state.selectedEdge.source}->${state.selectedEdge.target}` : null;
-    for (const e of state.visibleEdges) {
-      const a = state.buttons.get(e.source)?.getBoundingClientRect();
-      const b = state.buttons.get(e.target)?.getBoundingClientRect();
+    const rectCache = new Map();
+    const getRect = aid => {
+      if (!rectCache.has(aid)) {
+        const elem = state.anchors.get(aid);
+        rectCache.set(aid, elem ? elem.getBoundingClientRect() : null);
+      }
+      return rectCache.get(aid);
+    };
+
+    // Precompute port spreading offsets so multiple edges leaving/entering a card do not cross at the port.
+    const portGroups = new Map();
+    const segs = [];
+    for (const item of state.visibleEdges) {
+      const a = getRect(item.source);
+      const b = getRect(item.target);
       if (!a || !b) continue;
-      const sameCol = Math.abs(b.left - a.left) < 4;
-      const right = b.left > a.left;
-      const x1 = ((sameCol || right ? a.right : a.left) - box.left) / state.zoom;
-      const y1 = (a.top + a.height / 2 - box.top) / state.zoom;
-      const x2 = ((sameCol || !right ? b.right : b.left) - box.left) / state.zoom;
-      const y2 = (b.top + b.height / 2 - box.top) / state.zoom;
-      const dx = sameCol ? 42 : Math.max(36, Math.abs(x2 - x1) * 0.45);
-      const cx1 = sameCol ? x1 + dx : x1 + (right ? dx : -dx);
-      const cx2 = sameCol ? x2 + dx : x2 + (right ? -dx : dx);
-      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${y1.toFixed(1)}, ${cx2.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      let sideA = 'right', sideB = 'left', sameCol = false;
+      if (item.kind !== 'ring-in' && item.kind !== 'ring-out') {
+        sameCol = Math.abs(b.left - a.left) < 8;
+        const right = b.left > a.left;
+        sideA = sameCol || right ? 'right' : 'left';
+        sideB = sameCol || !right ? 'right' : 'left';
+      }
+      const keyA = `${item.source}:${sideA}`;
+      const keyB = `${item.target}:${sideB}`;
+      if (!portGroups.has(keyA)) portGroups.set(keyA, []);
+      if (!portGroups.has(keyB)) portGroups.set(keyB, []);
+      const cyA = (a.top + a.height / 2 - box.top) / state.zoom;
+      const cyB = (b.top + b.height / 2 - box.top) / state.zoom;
+      const rec = { item, a, b, sideA, sideB, sameCol, keyA, keyB, cyA, cyB };
+      portGroups.get(keyA).push({ rec, otherY: cyB, otherId: item.target });
+      portGroups.get(keyB).push({ rec, otherY: cyA, otherId: item.source });
+      segs.push(rec);
+    }
+
+    const portOffset = new Map();
+    for (const [pkey, list] of portGroups) {
+      list.sort((u, v) => (u.otherY - v.otherY) || u.otherId.localeCompare(v.otherId));
+      const n = list.length;
+      list.forEach((entry, idx) => {
+        const norm = n === 1 ? 0 : (idx / (n - 1) - 0.5);
+        portOffset.set(`${pkey}->${entry.rec.item.source}->${entry.rec.item.target}`, norm);
+      });
+    }
+
+    let sameColSlot = 0;
+    let bypassTopSlot = 0;
+    let bypassBotSlot = 0;
+
+    for (const rec of segs) {
+      const { item, a, b, sideA, sideB, sameCol, keyA, keyB } = rec;
+      const e = item.edge;
+      const offA = portOffset.get(`${keyA}->${item.source}->${item.target}`) || 0;
+      const offB = portOffset.get(`${keyB}->${item.source}->${item.target}`) || 0;
+      const spreadA = Math.max(0, (a.height / state.zoom) - 22) * offA;
+      const spreadB = Math.max(0, (b.height / state.zoom) - 22) * offB;
+
+      let x1, y1, x2, y2;
+      if (item.kind === 'ring-in') {
+        x1 = (a.right - box.left) / state.zoom;
+        y1 = (a.top + a.height / 2 - box.top) / state.zoom + spreadA;
+        x2 = (b.left - box.left) / state.zoom;
+        y2 = y1;
+        const topBound = (b.top + 28 - box.top) / state.zoom;
+        const botBound = (b.bottom - 20 - box.top) / state.zoom;
+        if (y2 < topBound) y2 = topBound;
+        if (y2 > botBound) y2 = botBound;
+      } else if (item.kind === 'ring-out') {
+        x2 = (b.left - box.left) / state.zoom;
+        y2 = (b.top + b.height / 2 - box.top) / state.zoom + spreadB;
+        x1 = (a.right - box.left) / state.zoom;
+        y1 = y2;
+        const topBound = (a.top + 28 - box.top) / state.zoom;
+        const botBound = (a.bottom - 20 - box.top) / state.zoom;
+        if (y1 < topBound) y1 = topBound;
+        if (y1 > botBound) y1 = botBound;
+      } else {
+        x1 = ((sideA === 'right' ? a.right : a.left) - box.left) / state.zoom;
+        y1 = (a.top + a.height / 2 - box.top) / state.zoom + spreadA;
+        x2 = ((sideB === 'right' ? b.right : b.left) - box.left) / state.zoom;
+        y2 = (b.top + b.height / 2 - box.top) / state.zoom + spreadB;
+      }
+
+      const colSpan = Math.abs((item.colB ?? 0) - (item.colA ?? 0));
+      let d, lx, ly;
+      if (sameCol) {
+        const dx = 28 + (sameColSlot++ % 5) * 12;
+        const cx1 = x1 + dx, cx2 = x2 + dx;
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${y1.toFixed(1)}, ${cx2.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        lx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
+        ly = (y1 + y2) / 2 - 4;
+      } else if (colSpan > 1 && item.kind !== 'ring-in' && item.kind !== 'ring-out') {
+        const midY = (y1 + y2) / 2;
+        const goTop = midY < (h / 2);
+        const bypassY = goTop
+          ? Math.max(12, Math.min(y1, y2) - 42 - (bypassTopSlot++ % 4) * 14)
+          : Math.min(h - 12, Math.max(y1, y2) + 42 + (bypassBotSlot++ % 4) * 14);
+        const dir = x2 >= x1 ? 1 : -1;
+        const cx1 = x1 + dir * 48;
+        const cx2 = x2 - dir * 48;
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${bypassY.toFixed(1)}, ${cx2.toFixed(1)} ${bypassY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + 6 * bypassY + y2) / 8 - 4;
+      } else {
+        const dx = Math.max(28, Math.abs(x2 - x1) * 0.45);
+        const rightDir = x2 >= x1;
+        const cx1 = x1 + (rightDir ? dx : -dx);
+        const cx2 = x2 + (rightDir ? -dx : dx);
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${y1.toFixed(1)}, ${cx2.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        lx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
+        ly = (y1 + y2) / 2 - 4;
+      }
 
       const isEdgeSelected = activeEdgeKey === `${e.source}->${e.target}`;
-      const touchesNode = state.selectedNode && (e.source === state.selectedNode || e.target === state.selectedNode);
-      const related = isEdgeSelected || touchesNode;
-      const opacity = (state.selectedNode || activeEdgeKey) ? (related ? 1 : 0.12) : 0.85;
-      const tone = severe(e) ? 'bad' : flagged(e) ? 'warn' : (e.target === state.selectedNode ? 'blue' : 'teal');
+      const selSub = state.selectedNode && state.anchors.has(`sub:${state.selectedNode}`);
+      let related = isEdgeSelected;
+      if (selSub) {
+        if (item.kind === 'internal') {
+          related = e.source === state.selectedNode || e.target === state.selectedNode;
+        } else if (item.kind === 'ring-in') {
+          const peer = allNodesMap.get(item.peerId);
+          const peerFiles = peer?.members || [item.peerId];
+          related = peerFiles.some(pf => fileEdgeMap.has(`${pf}->${state.selectedNode}`));
+        } else if (item.kind === 'ring-out') {
+          const peer = allNodesMap.get(item.peerId);
+          const peerFiles = peer?.members || [item.peerId];
+          related = peerFiles.some(pf => fileEdgeMap.has(`${state.selectedNode}->${pf}`));
+        }
+      }
+      const hasFilter = Boolean(selSub || activeEdgeKey);
+      const opacity = hasFilter ? (related ? 1 : 0.14) : 0.85;
+      const tone = severe(e) ? 'bad' : flagged(e) ? 'warn' : (item.kind === 'ring-in' ? 'blue' : 'teal');
       const color = tone === 'bad' ? '#b0302a' : tone === 'warn' ? '#b37618' : tone === 'blue' ? '#275d8a' : '#3a7a6b';
-      const width = related ? 2.5 : (flagged(e) ? 2.1 : 1.35);
+      const width = related ? 2.6 : (flagged(e) ? 2.1 : 1.45);
 
       const path = svgEl('path', {
         d, fill: 'none', stroke: color, 'stroke-width': width,
         'stroke-opacity': opacity, 'marker-end': `url(#arrow-${tone})`
       });
       if (flagged(e)) path.setAttribute('stroke-dasharray', '5 3');
-      const hit = svgEl('path', {
-        d, fill: 'none', stroke: 'transparent', 'stroke-width': 12, class: 'edge-hit'
-      });
+      const hit = svgEl('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 12, class: 'edge-hit' });
       hit.onclick = ev => { ev.stopPropagation(); selectEdge(e); };
       svg.append(path, hit);
 
       if (state.showLabels && (related || state.visibleEdges.length <= 28)) {
-        const lx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
-        const ly = (y1 + 3 * y1 + 3 * y2 + y2) / 8 - 4;
         const lbl = svgEl('text', {
           x: lx.toFixed(1), y: ly.toFixed(1), fill: color,
           'font-size': '10.5', 'font-weight': '600', 'text-anchor': 'middle', 'fill-opacity': opacity
@@ -512,118 +1177,44 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   }
 
   function updateHighlights() {
-    const active = state.selectedNode;
-    const edge = state.selectedEdge;
+    const sel = state.selectedNode;
+    const isSub = sel && state.anchors.has(`sub:${sel}`);
     const neigh = new Set();
-    if (active) {
-      neigh.add(active);
-      for (const e of state.visibleEdges) {
-        if (e.source === active) neigh.add(e.target);
-        if (e.target === active) neigh.add(e.source);
+    if (isSub) {
+      neigh.add(`sub:${sel}`);
+      for (const item of state.visibleEdges) {
+        if (item.kind === 'internal' && (item.edge.source === sel || item.edge.target === sel)) {
+          neigh.add(item.source);
+          neigh.add(item.target);
+        } else if (item.kind === 'ring-in') {
+          const peer = allNodesMap.get(item.peerId);
+          if ((peer?.members || [item.peerId]).some(pf => fileEdgeMap.has(`${pf}->${sel}`))) neigh.add(item.source);
+        } else if (item.kind === 'ring-out') {
+          const peer = allNodesMap.get(item.peerId);
+          if ((peer?.members || [item.peerId]).some(pf => fileEdgeMap.has(`${sel}->${pf}`))) neigh.add(item.target);
+        }
       }
-    } else if (edge) {
-      neigh.add(edge.source);
-      neigh.add(edge.target);
     }
-    const filtering = neigh.size > 0;
-    for (const [k, btn] of state.buttons) {
-      btn.classList.toggle('selected', k === active);
-      btn.classList.toggle('neighbor', filtering && k !== active && neigh.has(k));
-      btn.classList.toggle('dimmed', filtering && !neigh.has(k));
+    for (const [aid, elem] of state.anchors) {
+      if (!elem.classList.contains('unit')) continue;
+      const isSelected = aid === `sub:${sel}` || aid === sel;
+      elem.classList.toggle('selected', isSelected);
+      elem.classList.toggle('neighbor', Boolean(isSub) && !isSelected && neigh.has(aid));
+      elem.classList.toggle('dimmed', Boolean(isSub) && !neigh.has(aid));
     }
     drawEdges();
   }
 
   function renderCanvas() {
-    state.buttons.clear();
-    get('lanes').replaceChildren();
-    get('capsules').replaceChildren();
-    const dock = get('dock');
-    dock.replaceChildren(el('h3', '基础设施层（公共底层组件）'));
-    const dockItems = el('div', null, 'items');
-    dockItems.id = 'dock-items';
-    dock.append(dockItems);
-
-    const childrenByParent = new Map();
-    for (const n of nodes) {
-      if (n.parent) {
-        if (!childrenByParent.has(n.parent)) childrenByParent.set(n.parent, []);
-        childrenByParent.get(n.parent).push(n);
-      }
+    state.anchors.clear();
+    const stage = get('stage');
+    stage.replaceChildren();
+    renderBreadcrumbs();
+    if (state.focusStack.length === 0) {
+      renderLevel0(stage);
+    } else {
+      renderFocusMode(stage, state.focusStack[state.focusStack.length - 1]);
     }
-    const parents = new Set(childrenByParent.keys());
-    const hidden = new Map();
-
-    for (const lane of lanes) {
-      const col = el('section', null, 'lane');
-      const head = el('div', null, 'lane-head');
-      const laneNodes = nodes.filter(n => (n.lane || 'Domain') === lane && !infra(n.design_id) && !parents.has(n.design_id) && matchesQuery(n));
-      head.append(el('span', lane), el('span', String(laneNodes.length)));
-      col.append(head);
-      get('lanes').append(col);
-
-      const groups = new Map();
-      for (const n of laneNodes) {
-        if (!state.showAll && !state.query && !expanded.has(n.design_id)) {
-          const key = n.parent || lane;
-          if (!hidden.has(key)) hidden.set(key, []);
-          hidden.get(key).push(n.design_id);
-          continue;
-        }
-        const key = n.parent || '';
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(n);
-      }
-
-      for (const [parentId, items] of groups) {
-        if (!parentId) {
-          for (const item of items) col.append(unitCard(item));
-          continue;
-        }
-        const pNode = byId.get(parentId);
-        const box = el('div', null, 'container-box');
-        const cHead = el('div', null, 'container-head');
-        const titleBtn = el('button', `${pNode?.name || parentId} (${items.length})`, '');
-        titleBtn.type = 'button';
-        titleBtn.style.border = 'none';
-        titleBtn.style.background = 'transparent';
-        titleBtn.style.padding = '0';
-        titleBtn.style.fontWeight = '700';
-        titleBtn.onclick = () => selectNode(parentId);
-        const toggleBtn = el('button', state.collapsedContainers.has(parentId) ? '+' : '−');
-        toggleBtn.type = 'button';
-        toggleBtn.onclick = () => {
-          if (state.collapsedContainers.has(parentId)) state.collapsedContainers.delete(parentId);
-          else state.collapsedContainers.add(parentId);
-          renderCanvas();
-        };
-        cHead.append(titleBtn, toggleBtn);
-        box.append(cHead);
-        if (!state.collapsedContainers.has(parentId)) {
-          for (const item of items) box.append(unitCard(item));
-        }
-        col.append(box);
-      }
-    }
-
-    for (const n of nodes.filter(x => infra(x.design_id) && !parents.has(x.design_id) && matchesQuery(x))) {
-      dockItems.append(unitCard(n));
-    }
-    if (!dockItems.childElementCount) dock.hidden = true;
-    else dock.hidden = false;
-
-    for (const [groupKey, ids] of hidden) {
-      const cap = el('button', `+ 展开 ${groupKey} 中隐藏的 ${ids.length} 个模块`);
-      cap.type = 'button';
-      cap.onclick = () => {
-        for (const id of ids) expanded.add(id);
-        renderCanvas();
-      };
-      get('capsules').append(cap);
-    }
-
-    state.visibleEdges = activeEdges().filter(e => state.buttons.has(e.source) && state.buttons.has(e.target));
-    get('canvas-status').textContent = `当前显示 ${state.buttons.size} 个模块 · ${state.visibleEdges.length} 条依赖边`;
     requestAnimationFrame(updateHighlights);
   }
 
@@ -637,8 +1228,22 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   }
 
   function renderNodeInspector(box, k) {
-    const n = byId.get(k);
-    if (!n) return;
+    const n = allNodesMap.get(k);
+    if (!n) {
+      // Internal file submodule inside a multi-file leaf module
+      box.append(el('h2', k.split('/').pop() || k), el('code', k));
+      const inEdges = rawFileEdges.filter(fe => fe.target === k);
+      const outEdges = rawFileEdges.filter(fe => fe.source === k);
+      const sec = (title, items) => {
+        const s = el('div', null, 'section');
+        s.append(el('h3', `${title} (${items.length})`), ...(items.length ? items : [el('div', '无', 'empty')]));
+        box.append(s);
+      };
+      sec('上游文件引用', inEdges.map(channelRow));
+      sec('下游文件依赖', outEdges.map(channelRow));
+      return;
+    }
+
     box.append(el('h2', n.name || k), el('code', k));
     const meta = el('div', null, 'unit-meta');
     meta.style.margin = '6px 0';
@@ -654,52 +1259,54 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     box.append(meta);
     if (n.target_path) box.append(el('div', '目标目录: ' + n.target_path, 'subline'));
 
-    const actions = el('div', null, 'action-box');
-    actions.append(el('h3', '契约变更操作'));
-    const row1 = el('div', null, 'action-row');
-    const pinBtn = el('button', n.status === 'pinned' ? '已锁定' : '加入锁定操作', 'primary');
-    pinBtn.type = 'button';
-    pinBtn.disabled = n.status === 'pinned';
-    pinBtn.onclick = () => stageAndRefresh({ op: 'pin', design_id: k, actor: 'viewer' });
-    const lockSel = el('select');
-    for (const lv of ['unlocked', 'contract_pinned', 'append_only', 'frozen']) {
-      const opt = el('option', labelOf('lock', lv));
-      opt.value = lv;
-      if (lv === n.mutation_lock) opt.selected = true;
-      lockSel.append(opt);
-    }
-    const lockBtn = el('button', '设置写保护');
-    lockBtn.type = 'button';
-    lockBtn.onclick = () => stageAndRefresh({ op: 'set_lock', design_id: k, lock: lockSel.value });
-    row1.append(pinBtn, lockSel, lockBtn);
-
-    const row2 = el('div', null, 'action-row');
-    const targetSel = el('select');
-    for (const other of nodes) {
-      if (other.design_id !== k) {
-        const opt = el('option', other.design_id);
-        opt.value = other.design_id;
-        targetSel.append(opt);
+    if (!n.isSyntheticGroup) {
+      const actions = el('div', null, 'action-box');
+      actions.append(el('h3', '契约变更操作'));
+      const row1 = el('div', null, 'action-row');
+      const pinBtn = el('button', n.status === 'pinned' ? '已锁定' : '加入锁定操作', 'primary');
+      pinBtn.type = 'button';
+      pinBtn.disabled = n.status === 'pinned';
+      pinBtn.onclick = () => stageAndRefresh({ op: 'pin', design_id: k, actor: 'viewer' });
+      const lockSel = el('select');
+      for (const lv of ['unlocked', 'contract_pinned', 'append_only', 'frozen']) {
+        const opt = el('option', labelOf('lock', lv));
+        opt.value = lv;
+        if (lv === n.mutation_lock) opt.selected = true;
+        lockSel.append(opt);
       }
+      const lockBtn = el('button', '设置写保护');
+      lockBtn.type = 'button';
+      lockBtn.onclick = () => stageAndRefresh({ op: 'set_lock', design_id: k, lock: lockSel.value });
+      row1.append(pinBtn, lockSel, lockBtn);
+
+      const row2 = el('div', null, 'action-row');
+      const targetSel = el('select');
+      for (const other of rawNodes) {
+        if (other.design_id !== k) {
+          const opt = el('option', other.design_id);
+          opt.value = other.design_id;
+          targetSel.append(opt);
+        }
+      }
+      const edgeKind = el('select');
+      for (const [ek, ekLabel] of [['add_edge', '允许依赖'], ['forbid_edge', '禁止依赖']]) {
+        const opt = el('option', ekLabel);
+        opt.value = ek;
+        edgeKind.append(opt);
+      }
+      const edgeBtn = el('button', '加入依赖规则');
+      edgeBtn.type = 'button';
+      edgeBtn.disabled = !targetSel.options.length;
+      edgeBtn.onclick = () => {
+        const op = edgeKind.value === 'forbid_edge'
+          ? { op: 'forbid_edge', source: k, target: targetSel.value, rationale: '通过架构视图声明' }
+          : { op: 'add_edge', source: k, target: targetSel.value, kind: 'depends_on' };
+        stageAndRefresh(op);
+      };
+      row2.append(edgeKind, targetSel, edgeBtn);
+      actions.append(row1, row2);
+      box.append(actions);
     }
-    const edgeKind = el('select');
-    for (const [ek, ekLabel] of [['add_edge', '允许依赖'], ['forbid_edge', '禁止依赖']]) {
-      const opt = el('option', ekLabel);
-      opt.value = ek;
-      edgeKind.append(opt);
-    }
-    const edgeBtn = el('button', '加入依赖规则');
-    edgeBtn.type = 'button';
-    edgeBtn.disabled = !targetSel.options.length;
-    edgeBtn.onclick = () => {
-      const op = edgeKind.value === 'forbid_edge'
-        ? { op: 'forbid_edge', source: k, target: targetSel.value, rationale: '通过架构视图声明' }
-        : { op: 'add_edge', source: k, target: targetSel.value, kind: 'depends_on' };
-      stageAndRefresh(op);
-    };
-    row2.append(edgeKind, targetSel, edgeBtn);
-    actions.append(row1, row2);
-    box.append(actions);
 
     const sec = (title, items) => {
       if (!items.length) return;
@@ -721,7 +1328,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     sec('包含文件', (n.members || []).map(m => el('div', m, 'row')));
     const hits = problems.get(k) || [];
     sec('静态检查结果', hits.map(f => el('div', `${labelOf('severity', f.severity)} · ${f.file}:${f.line} · ${f.message}`, 'row ' + (f.severity === 'hard_block' ? 'bad' : 'warn'))));
-    const depEdges = edges.filter(e => e.source === k || e.target === k);
+    const depEdges = (n.isSyntheticGroup ? topEdges : rawEdges).filter(e => e.source === k || e.target === k);
     sec('模块依赖', depEdges.map(channelRow));
   }
 
@@ -776,8 +1383,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       }
       box.append(s);
     };
-    addList('循环依赖（强连通分量）', cycles.map(c => ({ label: c.join(' ↔ '), value: c[0], cls: 'warn' })), id => selectNode(id));
-    addList('高耦合模块', godNodes.map(id => ({ label: id, value: id, cls: 'warn' })), id => selectNode(id));
+    addList('循环依赖（强连通分量）', cycles.map(c => ({ label: c.join(' ↔ '), value: c[0], cls: 'warn' })), id => enterFocus(rootOf(id)));
+    addList('高耦合模块', godNodes.map(id => ({ label: id, value: id, cls: 'warn' })), id => enterFocus(rootOf(id)));
     const sarSec = el('div', null, 'section');
     sarSec.append(el('h3', '静态模块聚类摘要'));
     sarSec.append(el('pre', JSON.stringify({
@@ -895,7 +1502,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (state.tab === 'inspect') {
       if (state.selectedNode) renderNodeInspector(box, state.selectedNode);
       else if (state.selectedEdge) renderEdgeInspector(box, state.selectedEdge);
-      else box.append(el('div', '点击画布中的任意模块或依赖连线，可查看契约详情并暂存变更操作。', 'empty'));
+      else box.append(el('div', '点击顶层模块可聚焦下钻并展示周围上下游依赖与内部子模块连线。', 'empty'));
     } else if (state.tab === 'overview') {
       renderOverview(box);
     } else {
@@ -903,21 +1510,16 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     }
   }
 
-  function selectNode(id) {
-    state.selectedNode = id;
-    state.selectedEdge = null;
+  function selectEdge(edge) {
+    state.selectedEdge = edge;
     state.tab = 'inspect';
-    expanded.add(id);
     renderAside();
     updateHighlights();
   }
 
-  function selectEdge(edge) {
-    state.selectedEdge = edge;
-    state.selectedNode = null;
-    state.tab = 'inspect';
+  function renderAll() {
+    renderCanvas();
     renderAside();
-    updateHighlights();
   }
 
   function setZoom(z) {
@@ -935,7 +1537,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   });
   get('delta-tab-btn').onclick = () => { state.tab = 'delta'; renderAside(); };
   get('search').oninput = e => { state.query = e.target.value.trim(); renderCanvas(); };
-  get('show-all').onchange = e => { state.showAll = e.target.checked; renderCanvas(); };
   get('show-infra').onchange = e => { state.showInfra = e.target.checked; renderCanvas(); };
   get('show-labels').onchange = e => { state.showLabels = e.target.checked; drawEdges(); };
   get('zoom-out').onclick = () => setZoom(state.zoom / 1.18);
@@ -947,6 +1548,10 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const w = dr.scrollWidth || 1;
     setZoom(Math.min(1, (sc.clientWidth - 24) / w));
   };
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.focusStack.length > 0) exitToLevel(state.focusStack.length - 1);
+  });
 
   const scene = get('scene');
   let panning = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
@@ -968,8 +1573,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   scene.addEventListener('click', e => {
     if (e.target.closest('button') || e.target.classList.contains('edge-hit')) return;
     if (Math.abs(e.clientX - startX) > 4 || Math.abs(e.clientY - startY) > 4) return;
-    state.selectedNode = null;
     state.selectedEdge = null;
+    state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
     updateHighlights();
     if (state.tab === 'inspect') renderAside();
   });
@@ -987,8 +1592,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   }
 
   renderMetrics();
-  renderCanvas();
-  renderAside();
+  renderAll();
 })();
 </script>
 </body>
