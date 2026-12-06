@@ -119,6 +119,7 @@ Agent 可通过以下**两条标准路径**补齐描述：
 | `adh check --staged` | 提交前强制门禁校验（图码对齐、严类型、纯度隔离、防篡改） |
 | `adh ui` | 启动本地工作台（`/?renderer=simple` 接入新版交互视图） |
 | `adh mcp` | 启动本地 MCP 协作服务 |
+| `python3 tools/run_examples.py --serve-bg --json` | 运行示例案例并拉起本地汇总预览入口（默认 `http://127.0.0.1:8765/`） |
 
 ---
 
@@ -136,3 +137,26 @@ Agent 可通过以下**两条标准路径**补齐描述：
    python3 tools/git_merge.py --check   # 预检分支、基线与合并策略
    python3 tools/git_merge.py --merge   # 自动执行 fetch → rebase → 刷新时间/--no-ff 合并 → 时间单调校验 → 清理分支
    ```
+
+---
+
+## 6. 运行示例案例并返回本地汇总预览网址
+
+当用户要求“跑示例案例”“看示例效果”或“给出汇总预览网址”时，Agent 必须通过仓库内置脚本 `tools/run_examples.py` 一键生成各示例视图、刷新汇总页 `index.html` 并拉起本地 HTTP 服务：
+
+1. **标准执行命令**：
+   ```bash
+   python3 tools/run_examples.py --serve-bg --json
+   ```
+   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `adh`、`httpx`、`rich` 三个示例（若 `.adh_tmp/corpus/` 尚未缓存外网仓库会自动 clone 并检出 `pinned_commit_sha`）。
+   - 若已有 `.adh_tmp/viewer_samples/<id>.contract.yaml`（例如已补齐中文模块名与职责说明），脚本默认保留该契约直接重渲染 HTML，不覆盖人工/Agent 标注。
+   - 常用可选参数：
+     - `--all`：运行清单中全部示例（含 `pdm`）；
+     - `--only adh,httpx`：只重跑指定示例；
+     - `--describe`：对新生成的外部示例合同自动调用 `adh observe --describe` 填充模块职责说明；
+     - `--no-fetch`：纯离线模式，仅运行本地与已缓存语料。
+2. **补全缺失职责说明（若大模型/Agent 可用）**：
+   - 检查输出 JSON 中各示例的 `metrics.described_modules < metrics.modules_total`：若存在未填写职责的模块，优先通过 `--describe`（调用统一大模型口）或由当前 Agent 阅读源码后用 `adh graph set-description` / `apply-delta` 补全 `name` 与 `summary`，再重新运行 `tools/run_examples.py` 刷新 HTML。
+3. **返回约定**：
+   - 校验输出 JSON 中 `ok` 为 `true` 且 `server_status` 为 `started` 或 `already_running`；
+   - **必须**把输出的汇总入口网址 `portal_url`（默认 `http://127.0.0.1:8765/`）以及各示例直达链接（`samples[*].url`）完整返回给用户，并附上各示例的模块数 / 契约匹配度摘要。
