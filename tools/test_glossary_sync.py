@@ -113,3 +113,19 @@ def test_third_party_decision_literal_fails_gate_7(tmp_path):
                      '    return "VERIFIED" if ok else "BLOCKED"\n', encoding="utf-8")
     errs = check_all(root)
     assert any("[GATE 7]" in e and "VERIFIED" in e for e in errs), errs
+
+
+def test_nested_agents_md_scanned_by_gate_3_except_ignored_dirs(tmp_path):
+    root = _clone_minimal(tmp_path)
+    nested = root / "adh" / "engine" / "AGENTS.md"
+    nested.parent.mkdir(parents=True, exist_ok=True)
+    nested.write_text("# Engine\nNever use effective_input_hash here.\n", encoding="utf-8")
+    errs = check_all(root)
+    assert any("[GATE 3]" in e and "adh/engine/AGENTS.md" in e for e in errs), errs
+
+    nested.write_text("# Engine\nClean local spec.\n", encoding="utf-8")
+    for ignored_rel in (".adh_tmp/corpus/ext/AGENTS.md", "docs/research/AGENTS.md"):
+        p = root / ignored_rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("effective_input_hash\n", encoding="utf-8")
+    assert check_all(root) == []

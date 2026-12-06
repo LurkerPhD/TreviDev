@@ -1,15 +1,30 @@
 # AGENTS.md — ADH Repository Contract
 
-## Repository Map
-- `adh/contracts/`, `adh/engine/`, `adh/rules/`: pure Phase 1 models, graph analysis and host checks.
-- `adh/adapters/`, `adh/storage/`, `adh/interfaces/`: Git and Python adapters, persistence and CLI.
-- `docs/specs/phase1-backend-lld.md`: Phase 1 schemas, command semantics and local installation.
-- `docs/architecture/hld.md`: Authoritative High-Level Design (HLD v2.0 Candidate Baseline).
-- `docs/glossary.yaml`: **Single Source of Truth (SSOT)** for canonical terms, closed enums, deprecated aliases, and Python AST `code_bindings`.
-- `docs/glossary.md` & `schemas/vocabulary.json`: **Generated** from `docs/glossary.yaml` (hash-locked; never edit by hand).
-- `tools/glossary_sync.py`: Declarative generator (`--generate`) and 7-gate alignment checker (`--check`; G1–G5 vocabulary/AST/HLD + G6 judgment equivalence + G7 judgment literal scoping, backed by `tools/judgments.py` and `tools/pre-commit`).
-- `docs/spikes/` & `spikes/`: Stage 0 architecture spike code and empirical reports.
-- `docs/research/`: External reference notes (read-only context; not normative ADH specs).
+## Tree-Structured AGENTS.md & Routing Contract (Mandatory)
+
+### Directory Routing Table
+| Scope | Local Spec | Responsibility & Module Boundary |
+|---|---|---|
+| `adh/contracts/` | `adh/contracts/AGENTS.md` | Pure Pydantic v2 schemas, ownership resolution, and vocabulary (`Contracts` lane, `pure`, `contract_pinned`). |
+| `adh/engine/` | `adh/engine/AGENTS.md` | Pure language-agnostic graph reconciliation, SAR/bootstrap, topology, diff, and lossless projection (`Analysis` lane, `pure`, `contract_pinned`). |
+| `adh/rules/` | `adh/rules/AGENTS.md` | Pure host guardrails, mutation locks, strict Python AST policy, and heuristic warnings (`Analysis` lane, `pure`, `contract_pinned`). |
+| `adh/adapters/` | `adh/adapters/AGENTS.md` | Effectful Git, lazy language frontends (`registry`, Python, C++), and test/build oracles (`Adapters` lane, `effectful`). |
+| `adh/storage/` | `adh/storage/AGENTS.md` | Atomic `.adh/` config I/O and SQLite WAL generation-fenced state/cache (`Storage` lane, `effectful`). |
+| `adh/interfaces/` | `adh/interfaces/AGENTS.md` | CLI, snapshot workflow orchestration, verification settlement, hooks, MCP, and workbench (`Host` lane, `effectful`). |
+| `docs/` | `docs/AGENTS.md` | SSOT `glossary.yaml`, HLD, normative LLDs, spike reports, and read-only/gitignored doc boundaries. |
+| `tools/` | `tools/AGENTS.md` | 7-gate `glossary_sync.py`, root-isolated `judgments.py`, and pre-commit meta-gates. |
+| `tests/` | `tests/AGENTS.md` | Unit/dogfood suites, frozen `tests/protected/*` oracles, and persistent `tests/benchmarks/corpus.yaml` blind-mode regressions. |
+| `spikes/` | `spikes/AGENTS.md` | Frozen Stage 0 / Wave 1–3 spikes (`s01`–`s11`) and Gate 6/7 reference implementations. |
+
+Special non-`AGENTS.md` paths:
+- `schemas/vocabulary.json`: **Generated** from `docs/glossary.yaml` (hash-locked; never edit by hand).
+- `docs/plan/`: Gitignored local execution plans (never commit).
+- `docs/research/`: External reference notes (read-only context; never modify or commit).
+
+### Mandatory Routing & Maintenance Rules
+1. **Read-Before-Edit**: Before designing or editing files inside any directory listed above, MUST read its local `AGENTS.md` first (CLI harnesses launched at repo root only auto-load root `AGENTS.md`).
+2. **Same-Commit Local Spec Sync**: Any change to a directory's module boundaries, schemas, public signatures, adapter contracts, or testing/tooling rules MUST update that directory's `AGENTS.md` in the same commit.
+3. **Boundary Discipline**: Add a new child `AGENTS.md` (and register it in this table) only when introducing a new architectural module or top-level subsystem with distinct invariants — never scatter boilerplate `AGENTS.md` into trivial leaf folders, generated folders (`schemas/`), or excluded folders (`docs/plan/`, `docs/research/`).
 
 ## Terminology & Alignment Contract (Mandatory)
 1. **Single Source of Truth**: All domain entities, identities, status enums, and triage/governance values MUST match `docs/glossary.yaml`.
@@ -24,9 +39,10 @@
 - `adh/` MUST pass `pyright --pythonpath "$(which python3)" adh` with 0 errors and zero `# type: ignore` / `# pyright: ignore` suppressions.
 
 ## Mandatory Verification Gate
-Before declaring any change complete, run both commands and require 0 failures:
+Before declaring any change complete, run all commands and require 0 failures:
 ```bash
 python3 tools/glossary_sync.py --check
+pyright --pythonpath "$(which python3)" adh
 python3 -m pytest -q tools/test_glossary_sync.py \
   spikes/s01_design_ir/test_s01.py spikes/s04_symbol_mapping/test_s04.py \
   spikes/s08_snapshot_reconciler/test_s08.py spikes/s10_minimal_kernel/test_s10.py \
@@ -37,8 +53,15 @@ python3 -m pytest -q tests
 python3 -m adh check --staged
 ```
 
+## Core Architectural & Measurement Invariants
+- **Language-Agnostic Graph Protocol & Core Engine**: `ContractGraph` and `adh/engine/` MUST remain language-agnostic; never hardcode language enums, file extensions, or fallback language guesses (`"cpp"` vs `"python"`) in the engine or protocol. Language-specific parsing and symbol resolution belong exclusively behind `LanguageFrontend` adapters.
+- **Zero-LLM Deterministic Kernel**: Core structural measurement (`observe`, `bootstrap`, `reconcile`, `analyze`, `diff`, `check`) MUST remain deterministic, reproducible, and free of LLM dependencies.
+- **Contract vs. Observation Non-Overwrite**: A pinned `ContractGraph` is a normative design contract and MUST NEVER be auto-overwritten or silently regenerated from source hashes; source changes produce `ObservationIR` and reconciliation drift/violations, while contract updates happen only through explicit user/governance actions (`bootstrap` or `approve`).
+- **Interface-Level Lossless Projection**: Machine-readable architecture outputs (`report` / Graph Projection) MUST preserve interface-level architecture without lossy truncation: node `exports`, full `interfaces` signatures/judgments, full `data_types` fields/judgments, and untruncated deduplicated edge `target_symbols`, `payload_types`, and per-edge `modalities` counts (`must`/`may`/`unknown`).
+- **Anti-Cheat Blind Benchmarking & Persistent Regression**: Real-world measurement benchmarks MUST include blind-mode evaluation (e.g., `dir_affinity = 0` on flat packages) and typed negative/blind-spot audits. Passing corpus projects MUST persist as commit-pinned regression manifests under `tests/benchmarks/corpus.yaml`, with cloned corpora cached locally in gitignored `.adh_tmp/corpus/`.
+
 ## Engineering & Git Hygiene
-- **Never run `git add -A` blindly**: stage explicit paths so untracked user notes in `docs/research/` are never accidentally committed or altered.
+- **Never run `git add -A` blindly**: stage explicit paths so untracked or gitignored files in `docs/research/` and `docs/plan/` are never accidentally committed or altered.
 - **No build debris**: compile C++/Fortran tests only in `/tmp` or pytest `tmp_path`; keep `.o`, `.mod`, and binaries out of the repo.
 - **Honest verification**: never weaken failing Pass Gates; never mark human-evaluation spikes (such as `S03`) passed via automated checks alone.
 - **HLD invariants**: keep `spec_revision` vs `state_version`, `Evidence.validity` vs `Evidence.result`, and `Live Workspace` vs `Immutable Candidate Snapshot` strictly orthogonal.

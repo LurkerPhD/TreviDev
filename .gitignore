@@ -11,6 +11,7 @@ spikes/**/build/
 .adh/cache/
 # Local research notes are outside the ADH source corpus.
 /docs/research/
+/docs/plan/
 .venv*/
 *.egg-info/
 build/

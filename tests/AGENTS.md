@@ -1,0 +1,10 @@
+# tests — Verification & Persistent Benchmark Contract
+
+## Responsibilities & Isolation
+- All Git and C++/Fortran compilation tests MUST run inside `tmp_path` or `/tmp`; never leave `.o`, `.mod`, binaries, or `.adh/` debris in the repository.
+- `tests/protected/*` is `frozen` via `.adh/rules/guardrails.yaml`: never weaken or delete protected oracles.
+
+## Benchmarks & Regression Corpus
+- Real-world structural measurement benchmarks persist as commit-pinned entries in `tests/benchmarks/corpus.yaml`, with cloned corpora cached locally in gitignored `.adh_tmp/corpus/`.
+- Benchmarks MUST include blind-mode evaluation (e.g., `dir_affinity = 0` on flat packages) and typed negative/blind-spot controls.
+- Dogfood tests (`test_dogfood.py`, `test_dogfood_fixes.py`, `test_toolchain_and_strict_typing.py`) verify `adh/` against its own `.adh/contracts.yaml` and `.adh/rules/guardrails.yaml`.

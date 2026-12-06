@@ -138,10 +138,24 @@ def extract_python_enum_values(py_path: Path, symbol: str, kind: str) -> list[st
 
 
 # ------------------------------------------------------------------ 5 alignment gates
+_IGNORED_AGENT_MD_PREFIXES = (
+    ".git/",
+    ".adh/",
+    ".adh_tmp/",
+    "docs/research/",
+    "docs/plan/",
+    ".venv/",
+    ".pytest_cache/",
+)
+
+
 def _scan_files(root: Path) -> list[Path]:
     candidates: list[Path] = []
-    if (root / "AGENTS.md").is_file():
-        candidates.append(root / "AGENTS.md")
+    for agents_md in sorted(root.rglob("AGENTS.md")):
+        rel_posix = agents_md.relative_to(root).as_posix()
+        if "/__pycache__/" in f"/{rel_posix}" or any(rel_posix.startswith(p) for p in _IGNORED_AGENT_MD_PREFIXES):
+            continue
+        candidates.append(agents_md)
     for folder in ("docs/architecture", "docs/spikes", "docs/specs"):
         d = root / folder
         if d.is_dir():
