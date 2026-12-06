@@ -95,8 +95,6 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .unit.dimmed{opacity:.24}
 .unit-head{display:flex;justify-content:space-between;align-items:center;gap:4px}
 .unit-title{font-weight:650;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.drill-btn{padding:1px 6px;font-size:10.5px;border-radius:4px;border:1px solid #bfd7ee;background:#eef5fc;color:var(--info);flex-shrink:0}
-.drill-btn:hover{background:#dcebfa}
 .unit-sub{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .unit-meta{display:flex;gap:4px;flex-wrap:wrap}
 .badge{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:#e8f0ec;color:#27473e}
@@ -157,7 +155,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       <div class="canvas-bar">
         <div class="breadcrumbs" id="breadcrumbs"></div>
         <span id="canvas-status"></span>
-        <span id="legend">拖拽节点自由布局 · 单击选中 · 双击/点「下钻」进入模块</span>
+        <span id="legend">拖拽调整位置 · 点击模块进入模块视图</span>
       </div>
       <div id="scene">
         <div id="drawing">
@@ -712,14 +710,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
     const head = el('div', null, 'unit-head');
     head.append(el('div', lockPrefix + (n.name || k), 'unit-title'));
-    if (o.canDrill && o.onDrill) {
-      const db = el('button', '下钻 ↘', 'drill-btn');
-      db.type = 'button';
-      db.title = '进入模块聚焦视图';
-      db.onpointerdown = ev => ev.stopPropagation();
-      db.onclick = ev => { ev.stopPropagation(); o.onDrill(); };
-      head.append(db);
-    }
     card.append(head);
     if (o.subtitle) card.append(el('div', o.subtitle, 'unit-sub'));
 
@@ -950,9 +940,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         if (!saved.has(id)) saved.set(id, { ...pos });
         const card = unitCard(n, {
           edges: activeEdges,
-          canDrill: true,
-          onSelect: () => { state.selectedNode = n.design_id; state.selectedEdge = null; state.tab = 'inspect'; renderAside(); updateHighlights(); },
-          onDrill: () => enterFocus(n.design_id)
+          onSelect: () => enterFocus(n.design_id)
         });
         card.style.left = pos.x + 'px';
         card.style.top = pos.y + 'px';
@@ -1059,15 +1047,17 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
             anchorId,
             subtitle: item.subtitle,
             edges: internal.edges,
-            canDrill,
             onSelect: () => {
-              state.selectedNode = sid;
-              state.selectedEdge = null;
-              state.tab = 'inspect';
-              renderAside();
-              updateHighlights();
-            },
-            onDrill: () => enterFocus(sid)
+              if (canDrill) {
+                enterFocus(sid);
+              } else {
+                state.selectedNode = sid;
+                state.selectedEdge = null;
+                state.tab = 'inspect';
+                renderAside();
+                updateHighlights();
+              }
+            }
           });
           card.style.left = pos.x + 'px';
           card.style.top = pos.y + 'px';
@@ -1128,9 +1118,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         anchorId,
         cyclic: outIds.has(e.source),
         edges: [e],
-        canDrill: true,
-        onSelect: () => { state.selectedNode = peer.design_id; state.selectedEdge = null; state.tab = 'inspect'; renderAside(); updateHighlights(); },
-        onDrill: () => {
+        onSelect: () => {
           state.focusStack[state.focusStack.length - 1] = peer.design_id;
           state.selectedNode = peer.design_id;
           state.selectedEdge = null;
@@ -1158,9 +1146,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         anchorId,
         cyclic: inIds.has(e.target),
         edges: [e],
-        canDrill: true,
-        onSelect: () => { state.selectedNode = peer.design_id; state.selectedEdge = null; state.tab = 'inspect'; renderAside(); updateHighlights(); },
-        onDrill: () => {
+        onSelect: () => {
           state.focusStack[state.focusStack.length - 1] = peer.design_id;
           state.selectedNode = peer.design_id;
           state.selectedEdge = null;
@@ -1722,7 +1708,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (state.tab === 'inspect') {
       if (state.selectedNode) renderNodeInspector(box, state.selectedNode);
       else if (state.selectedEdge) renderEdgeInspector(box, state.selectedEdge);
-      else box.append(el('div', '拖拽画布上的模块可自由调整布局；单击查看详情，双击或点击「下钻」进入模块内部视图。', 'empty'));
+      else box.append(el('div', '拖拽画布上的模块可自由调整布局；点击模块直接进入模块内部视图，或点击「自动排布」减少连线交叉。', 'empty'));
     } else if (state.tab === 'overview') {
       renderOverview(box);
     } else {
