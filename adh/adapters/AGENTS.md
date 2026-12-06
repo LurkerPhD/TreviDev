@@ -7,7 +7,8 @@
 - MUST NOT import `adh.engine`, `adh.rules`, `adh.storage`, or `adh.interfaces`, and MUST NEVER mutate `ContractGraph` or `.adh/contracts.yaml`.
 
 ## Invariants
-- `subprocess` and `tempfile` are restricted to `.adh/rules/guardrails.yaml` `capability_whitelist` (`git.py`, `type_sampling.py`, `cpp.py`, `oracles.py`).
+- `subprocess` and `tempfile` are restricted to `.adh/rules/guardrails.yaml` `capability_whitelist` (`git.py`, `type_sampling.py`, `cpp.py`, `oracles.py`, `agent_runner.py`).
+- `agent_runner.py` provides the unified, config-driven CLI LLM/Agent invocation seam (`load_agent_config`, `list_profiles`, `resolve_profile`, `run_agent`, `extract_json_payload`) with `AgentUnavailable` vs `SeamFailed` separation, stdout-only JSON parsing, stdin prompt support, and process-group timeout termination.
 - Optional toolchains (`clang.cindex`, `pyright`, compilers) MUST be lazily imported/probed so runs on other languages never fail when unused toolchains are absent.
 - Language frontends implement `LanguageFrontend` (`language`, `extensions`, `config_files`, `load_observer`, `probe`, `linkable`), operate over immutable snapshot `files: dict[str, bytes]` (e.g. `python.observe`, `cpp.observe`), emit honest `analysis_method`, `soundness`, `modality`, `exports`, `file_languages`, and `linkable_languages`, and merge deterministically via `registry.py` (`register_frontend`, `merge_observations`, `observe_languages`; first-registered wins on extension collision).
 - Python static resolution (`python_facts.py`, `python_index.py`) unwraps single-type `Optional`/`| None`/`Annotated`/`Self`, single-assignment local call bindings, `self.attr` / inherited class fields, `@property` return types, and `super().method()` while keeping untyped parameters and multi-arm unions as `unknown`/`may`.

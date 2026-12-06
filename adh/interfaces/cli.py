@@ -7,6 +7,7 @@ from pathlib import Path
 import typer
 
 from adh.adapters import git
+from adh.adapters.agent_runner import list_profiles, resolve_profile
 from adh.interfaces import graph, hooks
 from adh.interfaces.output import emit, protected, repo
 from adh.interfaces.workflow import (
@@ -17,8 +18,25 @@ from adh.interfaces.workflow import (
 from adh.storage import config
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+agent_app = typer.Typer(no_args_is_help=True)
+app.add_typer(agent_app, name="agent", help="Inspect configured LLM/Agent CLI profiles.")
 app.add_typer(graph.app, name="graph")
 app.command("pin")(graph.pin)
+
+
+@agent_app.command("list")
+@protected
+def agent_list(json: bool = False) -> None:
+    """List configured LLM/Agent CLI profiles and local availability."""
+    emit({"profiles": list_profiles(repo())}, json)
+
+
+@agent_app.command("check")
+@protected
+def agent_check(agent: str | None = typer.Option(None, "--agent"), json: bool = False) -> None:
+    """Verify that the selected (or default) LLM/Agent CLI executable is available."""
+    profile = resolve_profile(agent, repo=repo())
+    emit({"available": True, "profile": profile.model_dump()}, json)
 
 
 @app.command()
@@ -109,11 +127,14 @@ def observe(target_repo: Path | None = typer.Option(None, "--repo"),
             report: bool = typer.Option(False, "--report"),
             out_report: Path | None = typer.Option(None, "--out-report"),
             renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
-            out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
+            out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON"),
+            describe: bool = typer.Option(False, "--describe", help="Enrich module names/summaries via configured LLM/Agent"),
+            agent: str | None = typer.Option(None, "--agent", help="Agent profile name for --describe")) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
     html_out = out if out is not None else (project / ".adh/out/architecture.html" if html else None)
     report_out = out_report if out_report is not None else (project / ".adh/out/report.md" if report and (project / ".adh").is_dir() else None)
-    emit(observe_baseline(project, scope, out_contract, html_out, report_out, renderer=renderer, out_payload=out_payload), json)
+    emit(observe_baseline(project, scope, out_contract, html_out, report_out, renderer=renderer,
+                          out_payload=out_payload, describe=describe, agent=agent), json)
 
 
 @app.command()

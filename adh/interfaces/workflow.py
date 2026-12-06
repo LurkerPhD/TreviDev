@@ -18,6 +18,7 @@ from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.report_md import render_report_markdown
 from adh.engine.viewer import build_viewer_payload, render_viewer_html
+from adh.interfaces.semantics import describe_modules
 from adh.interfaces.verification import evidence, strict_type_findings
 from adh.rules import evaluate
 from adh.storage import config
@@ -292,17 +293,29 @@ def inspect_readonly(repo: Path, base: str | None = None, contract_path: Path | 
     return _assessment(repo, None, ref, oid, baseline, cached=False, override_graph=override, historical=base is not None)
 
 
+def _maybe_describe(graph: ContractGraph, files: dict[str, bytes], repo: Path,
+                    agent: str | None, describe: bool) -> tuple[ContractGraph, dict[str, object] | None]:
+    if not describe:
+        return graph, None
+    status = describe_modules(graph, files, repo=repo, agent=agent, strict_seam=False)
+    ops = status.get("operations")
+    if isinstance(ops, list) and ops:
+        graph = apply_delta(graph, [op for op in ops if isinstance(op, dict)], approved=True)
+    return graph, {k: v for k, v in status.items() if k != "operations"}
+
+
 def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
                      out_contract: Path | None = None, out_html: Path | None = None,
                      out_report: Path | None = None, renderer: str | None = None,
-                     out_payload: Path | None = None) -> dict:
+                     out_payload: Path | None = None, describe: bool = False,
+                     agent: str | None = None) -> dict:
     ref = git.branch(repo)
     head_tree = git.tree(repo)
     oid = git.capture_from_tree(repo, head_tree, staged=False)
     files = git.blobs(repo, oid)
     rules = config.rules_from(files.get(config.RULES))
     ir = observation(None, oid, files, rules, observe)
-    graph = bootstrap_graph(ir, ref, scope_paths or None)
+    graph, semantic_status = _maybe_describe(bootstrap_graph(ir, ref, scope_paths or None), files, repo, agent, describe)
     if out_contract is not None:
         config.atomic_write(out_contract, config.dump(graph))
     elif (repo / ".adh").is_dir():
@@ -311,6 +324,8 @@ def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
     report = analyze(graph, ir)
     report.update(snapshot_identity=oid, base_snapshot=head_tree, baseline_ref=ref,
                   spec_revision=graph.spec_revision, graph_delta={}, ok=True)
+    if semantic_status is not None:
+        report["semantic_enrichment"] = {k: v for k, v in semantic_status.items() if k != "operations"}
     if out_contract is not None:
         report["contract_file"] = str(out_contract)
     if out_html is not None:

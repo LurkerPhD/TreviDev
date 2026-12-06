@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 17
+spec_revision: 18
 layers:
 - Host
 - Analysis
@@ -110,6 +110,7 @@ modules:
   - adh/adapters/cpp_build.py
   - adh/adapters/oracles.py
   - adh/adapters/registry.py
+  - adh/adapters/agent_runner.py
   exports: []
   target_path: adh/adapters
   language: python
@@ -163,6 +164,7 @@ modules:
   - adh/interfaces/workbench.py
   - adh/interfaces/workbench_page.py
   - adh/interfaces/verification.py
+  - adh/interfaces/semantics.py
   exports: []
   target_path: null
   language: python
@@ -911,6 +913,46 @@ interfaces:
   qualified_name: adh.adapters.registry.merge_observations
   signature: '(oid: str, items: list[ObservationIR]) -> ObservationIR'
   language: null
+- design_id: adapters.list_profiles
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: adh.adapters.agent_runner.list_profiles
+  signature: '(repo: Path | None=None, config_path: Path | None=None) -> list[dict[str, object]]'
+  language: null
+- design_id: adapters.resolve_profile
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: adh.adapters.agent_runner.resolve_profile
+  signature: '(name: str | None=None, repo: Path | None=None, config_path: Path | None=None) -> AgentProfile'
+  language: null
+- design_id: adapters.run_agent
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: adh.adapters.agent_runner.run_agent
+  signature: '(prompt: str, *, agent: str | None=None, cwd: Path | None=None, continue_session: bool=False, timeout_seconds: float | None=None, env: dict[str, str] | None=None, log_dir: Path | None=None, seam: str=''generic'', signature: str='''', repo: Path | None=None, config_path: Path | None=None) -> AgentResult'
+  language: null
+- design_id: adapters.extract_json_payload
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: adh.adapters.agent_runner.extract_json_payload
+  signature: '(raw_stdout: str) -> object'
+  language: null
 - design_id: rules.test_path
   status: pinned
   contract_origin: human_pinned
@@ -1239,6 +1281,31 @@ data_types:
     load_observer: Callable[[], LanguageAdapter]
     probe: Callable[[], dict[str, str | None]]
     linkable: bool
+  language: null
+- design_id: adapters.AgentUnavailable
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  name: AgentUnavailable
+  qualified_name: adh.adapters.agent_runner.AgentUnavailable
+  kind: class
+  fields: {}
+  language: null
+- design_id: adapters.SeamFailed
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  name: SeamFailed
+  qualified_name: adh.adapters.agent_runner.SeamFailed
+  kind: class
+  fields:
+    raw: str
   language: null
 - design_id: engine.FileGraph
   status: pinned

@@ -146,6 +146,34 @@ def set_description(design_id: str, summary: str | None = None, name: str | None
     mutation("set_description", json, approve, design_id=design_id, summary=summary, name=name)
 
 
+@app.command("describe")
+@protected
+def describe(agent: str | None = typer.Option(None, "--agent"),
+             approve: bool = False, force: bool = False, json: bool = False) -> None:
+    """Populate missing module names and summaries via the configured LLM/Agent runner."""
+    from contextlib import closing
+    from adh.interfaces.semantics import describe_modules
+    from adh.interfaces.workflow import database
+
+    project = repo()
+    ref = git.branch(project)
+    oid = git.capture(project)
+    files = git.blobs(project, oid)
+    graph = config.graph_from((project / config.CONTRACT).read_bytes(), ref)
+    with closing(database(project)) as store:
+        result = describe_modules(
+            graph, files, repo=project, store=store, agent=agent,
+            log_dir=project / ".adh/out/agent_logs", force=force,
+        )
+    ops = result.get("operations")
+    if isinstance(ops, list) and ops:
+        typed_ops = [op for op in ops if isinstance(op, dict)]
+        applied = update_graph(project, typed_ops, approved=approve)
+        result["graph"] = applied["graph"]
+        result["delta"] = applied["delta"]
+    emit(result, json)
+
+
 @app.command()
 @protected
 def pin(design_id: str | None = typer.Argument(None), actor: str = "human", json: bool = False) -> None:
