@@ -91,6 +91,7 @@ def test_run_examples_end_to_end_local_repo_and_bg_server(
                 "--only", "mini",
                 "--manifest", str(manifest),
                 "--out-dir", str(out_dir),
+                "--no-describe",
                 "--host", "127.0.0.1",
                 "--port", str(port),
                 "--serve-bg",
@@ -164,6 +165,7 @@ def test_run_examples_purges_stale_outputs_and_measures_from_scratch(
             "--corpus-dir", str(corpus_dir),
             "--out-dir", str(out_dir),
             "--no-fetch",
+            "--no-describe",
             "--json",
         ]
     )
@@ -182,3 +184,40 @@ def test_run_examples_purges_stale_outputs_and_measures_from_scratch(
     assert "ext.html" in index_text
     assert "showcase.html" not in index_text
     assert "old.html" not in index_text
+
+
+def test_run_examples_defaults_to_live_describe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = tmp_path / "corpus.yaml"
+    manifest.write_text(
+        'schema_version: "1.0"\nentries:\n  - id: adh\n    local: true\n',
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out"
+    seen: list[bool] = []
+
+    def fake_build(
+        entry: dict[str, object],
+        target_repo: Path,
+        out_dir_arg: Path,
+        renderer: str,
+        describe: bool,
+        agent: str | None = None,
+        repo_root: Path | None = None,
+    ) -> dict[str, object]:
+        seen.append(describe)
+        return {
+            "id": str(entry["id"]),
+            "title": "adh",
+            "description": "desc",
+            "file": "adh.html",
+            "metrics": {},
+        }
+
+    monkeypatch.setattr(run_examples, "build_example", fake_build)
+    assert run_examples.main(["--only", "adh", "--manifest", str(manifest), "--out-dir", str(out_dir), "--json"]) == 0
+    capsys.readouterr()
+    assert run_examples.main(["--only", "adh", "--manifest", str(manifest), "--out-dir", str(out_dir), "--no-describe", "--json"]) == 0
+    capsys.readouterr()
+    assert seen == [True, False]

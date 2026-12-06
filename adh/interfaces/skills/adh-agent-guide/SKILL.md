@@ -21,10 +21,10 @@ Use this workflow whenever a repository managed by ADH needs module descriptions
 4. **Follow the Git Branching & Merge Contract**:
    - Never commit directly on `main` (`tools/pre-commit` blocks it). Always develop on a feature branch from `origin/main`: `git checkout -b <type>/<topic> origin/main`.
    - When ready to merge, run `python3 tools/git_merge.py --merge` (fetches, rebases onto `origin/main`, resets timestamp + `--ff-only` for 1 commit, or merges with `--no-ff` for 2+ commits for monotonic `main` timestamps and atomic rollback).
-5. **Run Example Showcase & Return Local Portal URL (Zero-Cache From Scratch)**:
+5. **Run Example Showcase & Return Local Portal URL (Zero-Cache From Scratch + Live LLM)**:
    - Whenever the user asks to run the example showcase or open the aggregated example preview, execute:
      ```bash
      python3 tools/run_examples.py --serve-bg --json
      ```
-     (It purges stale outputs and measures external corpora from scratch with zero prior contract reuse; pass `--describe` to enrich descriptions live via the configured LLM, `--all` to include all `tests/benchmarks/corpus.yaml` entries, `--fresh-clone` to re-clone mirrors, or `--no-fetch` offline.)
+     (It purges stale outputs, measures external corpora from scratch with zero prior contract reuse, and invokes `--describe` by default via the configured LLM to populate module descriptions live; pass `--no-describe` only to skip LLM calls, `--all` for all `tests/benchmarks/corpus.yaml` entries, or `--fresh-clone` to re-clone mirrors.)
    - Verify `ok: true`, then return `portal_url` (e.g. `http://127.0.0.1:8765/`) and each `samples[*].url` link to the user.

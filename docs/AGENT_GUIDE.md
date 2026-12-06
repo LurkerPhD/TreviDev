@@ -148,15 +148,16 @@ Agent 可通过以下**两条标准路径**补齐描述：
    - 脚本每次执行都会先清空输出目录中的历史 `*.html`、`*.contract.yaml` 与 `*.payload.json`，**绝不复用**旧契约或 SQLite 语义缓存，确保对外部陌生项目的测量结果完全真实、无作弊；
    - `.adh_tmp/corpus/` 仅保存锁定到 `pinned_commit_sha` 的只读 Git 源码镜像（如需要连源码镜像也重新克隆，追加 `--fresh-clone`）。
 2. **标准执行命令**：
-   - **纯静态确定性测量（零 LLM）**：
+   - **默认模式（零缓存测量 + 实时调用大模型补充模块职责）**：
      ```bash
      python3 tools/run_examples.py --serve-bg --json
      ```
-   - **现场测量 + 实时调用大模型生成模块职责（无缓存）**：
+     默认启用 `--describe`，每次运行都会现场调用本机已配置的大模型 CLI 生成模块中文名称与职责（零 SQLite 缓存、零旧契约复用）；仅当本机无可用大模型时才优雅降级为空描述（`作用：无`）。
+   - **纯静态零 LLM 模式（仅用于调试或自动化单测）**：
      ```bash
-     python3 tools/run_examples.py --describe --serve-bg --json
+     python3 tools/run_examples.py --no-describe --serve-bg --json
      ```
-   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `adh`、`httpx`、`rich` 三个示例；常用可选参数：`--all`（含 `pdm`）、`--only adh,httpx`、`--agent <profile>`、`--no-fetch`（纯离线，要求本地已有源码镜像）、`--fresh-clone`（删除源码镜像重新克隆）。
+   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `adh`、`httpx`、`rich` 三个示例；常用可选参数：`--all`（含 `pdm`）、`--only adh,httpx`、`--agent <profile>`、`--no-fetch`（不拉取远程，仅用本地镜像）、`--fresh-clone`（删除源码镜像重新克隆）。
 3. **返回约定**：
    - 校验输出 JSON 中 `ok` 为 `true` 且 `server_status` 为 `started` 或 `already_running`；
    - **必须**把输出的汇总入口网址 `portal_url`（默认 `http://127.0.0.1:8765/`）以及各示例直达链接（`samples[*].url`）完整返回给用户，并附上各示例的模块数 / 已填职责数 / 契约匹配度摘要。

@@ -170,6 +170,13 @@ def test_cli_agent_list_graph_describe_and_observe_describe(tmp_path: Path, monk
     assert obs_res.exit_code == 0
     assert json.loads(obs_res.stdout)["semantic_enrichment"]["status"] == "unavailable"
 
+    bad_stub = tmp_path / "bad_stub.py"
+    bad_stub.write_text("print('not-json')", encoding="utf-8")
+    monkeypatch.setenv("ADH_AGENT_CMD", f"{sys.executable} {bad_stub}")
+    bad_res = runner.invoke(app, ["observe", "--repo", str(ext), "--describe", "--json"])
+    assert bad_res.exit_code != 0
+    assert isinstance(bad_res.exception, SeamFailed)
+
 
 def test_hooks_install_adds_adh_agent_guide_skill(tmp_path: Path) -> None:
     from adh.interfaces import hooks

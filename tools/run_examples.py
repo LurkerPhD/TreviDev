@@ -288,7 +288,7 @@ a:hover{{text-decoration:underline}}
 </head>
 <body>
 <h1>ADH 架构可视化示例汇总</h1>
-<p>点击任意示例在浏览器中查看（每次运行均零缓存从零测量生成，含左侧架构模块树与画布内自动排布/缩放）：</p>
+<p>点击任意示例在浏览器中查看（每次运行均零缓存从零测量并实时调用大模型生成模块职责，含左侧架构模块树与画布内自动排布/缩放）：</p>
 <ul>
 {body_list}
 </ul>
@@ -355,7 +355,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS_DIR, help="Local corpus clone mirror dir")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output directory for HTML portal")
     parser.add_argument("--renderer", default="simple", help="Viewer renderer name (default: simple)")
-    parser.add_argument("--describe", action="store_true", help="Run adh observe --describe via configured LLM")
+    parser.add_argument(
+        "--describe",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Invoke configured LLM live via adh observe --describe (default: enabled; use --no-describe to skip)",
+    )
     parser.add_argument("--agent", help="Agent profile name passed to --describe")
     parser.add_argument("--no-fetch", action="store_true", help="Skip cloning/fetching missing external corpora")
     parser.add_argument("--fresh-clone", action="store_true", help="Delete and re-clone external corpora mirrors")

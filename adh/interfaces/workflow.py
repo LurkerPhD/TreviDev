@@ -297,7 +297,7 @@ def _maybe_describe(graph: ContractGraph, files: dict[str, bytes], repo: Path,
                     agent: str | None, describe: bool) -> tuple[ContractGraph, dict[str, object] | None]:
     if not describe:
         return graph, None
-    status = describe_modules(graph, files, repo=repo, agent=agent, strict_seam=False)
+    status = describe_modules(graph, files, repo=repo, agent=agent, strict_seam=True)
     ops = status.get("operations")
     if isinstance(ops, list) and ops:
         graph = apply_delta(graph, [op for op in ops if isinstance(op, dict)], approved=True)
