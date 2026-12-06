@@ -255,25 +255,37 @@ def test_simple_crossing_minimization_algorithm_with_node() -> None:
     assert len(scripts) == 1
     m_count = re.search(r"(  function countCrossings\(layers, edgeList\).*?^  \})", scripts[0], re.S | re.M)
     m_order = re.search(r"(  function orderLayersMinCrossings\(layers, edgeList\).*?^  \})", scripts[0], re.S | re.M)
-    assert m_count is not None and m_order is not None
+    m_geom = re.search(r"(  function countGeometricCrossings\(segments\).*?^  \})", scripts[0], re.S | re.M)
+    assert m_count is not None and m_order is not None and m_geom is not None
 
     harness = (
         f"{m_count.group(1)}\n"
         f"{m_order.group(1)}\n"
-        "const layers = [['a', 'b', 'c'], ['x', 'y', 'z']];\n"
+        f"{m_geom.group(1)}\n"
+        "const layers = [['a', 'b', 'c'], ['m1', 'm2', 'm3'], ['x', 'y', 'z']];\n"
         "const edges = [\n"
-        "  { source: 'a', target: 'z' },\n"
-        "  { source: 'b', target: 'y' },\n"
-        "  { source: 'c', target: 'x' }\n"
+        "  { source: 'a', target: 'm3' }, { source: 'm3', target: 'z' },\n"
+        "  { source: 'b', target: 'm2' }, { source: 'm2', target: 'y' },\n"
+        "  { source: 'c', target: 'm1' }, { source: 'm1', target: 'x' }\n"
         "];\n"
         "const before = countCrossings(layers, edges);\n"
         "const ordered1 = orderLayersMinCrossings(layers, edges);\n"
         "const ordered2 = orderLayersMinCrossings(layers, edges);\n"
         "const after = countCrossings(ordered1, edges);\n"
-        "process.stdout.write(JSON.stringify({ before, after, ordered1, ordered2 }));\n"
+        "const geomCross = countGeometricCrossings([\n"
+        "  { src: 'a', dst: 'b', x1: 0, y1: 0, x2: 100, y2: 100 },\n"
+        "  { src: 'c', dst: 'd', x1: 0, y1: 100, x2: 100, y2: 0 }\n"
+        "]);\n"
+        "const geomParallel = countGeometricCrossings([\n"
+        "  { src: 'a', dst: 'b', x1: 0, y1: 0, x2: 100, y2: 0 },\n"
+        "  { src: 'c', dst: 'd', x1: 0, y1: 50, x2: 100, y2: 50 }\n"
+        "]);\n"
+        "process.stdout.write(JSON.stringify({ before, after, ordered1, ordered2, geomCross, geomParallel }));\n"
     )
     run = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=True)
     res = json.loads(run.stdout)
     assert res["before"] == 3
     assert res["after"] == 0
     assert res["ordered1"] == res["ordered2"]
+    assert res["geomCross"] == 1
+    assert res["geomParallel"] == 0

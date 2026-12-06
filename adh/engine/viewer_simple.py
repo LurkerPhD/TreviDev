@@ -52,7 +52,7 @@ h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu
 .pill.temp{background:#f3efe4;color:#745c26;border-color:#dfd3b6}
 .subline{font-size:12px;color:var(--muted)}
 .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#search{border:1px solid var(--border-strong);border-radius:6px;padding:5px 10px;min-width:210px;background:var(--surface)}
+#search{border:1px solid var(--border-strong);border-radius:6px;padding:5px 10px;min-width:200px;background:var(--surface)}
 .zoom-group{display:inline-flex;align-items:center;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);overflow:hidden}
 .zoom-group button{border:none;border-radius:0;padding:5px 8px;font-weight:600}
 .zoom-group button+button{border-left:1px solid var(--border)}
@@ -71,36 +71,32 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .crumb{border:none;background:transparent;padding:2px 6px;font-size:12.5px;font-weight:600;color:var(--info)}
 .crumb:hover{background:#e6f0f8}
 .crumb.current{color:var(--text);cursor:default;background:transparent}
-#scene{position:relative;overflow:auto;height:74vh;min-height:480px;cursor:grab;background:radial-gradient(circle at 1px 1px,#e3ebe6 1px,transparent 0);background-size:20px 20px}
+#scene{position:relative;overflow:auto;height:74vh;min-height:500px;cursor:grab;background:radial-gradient(circle at 1px 1px,#dde7e1 1px,transparent 0);background-size:20px 20px}
 #scene.panning{cursor:grabbing}
-#drawing{position:relative;width:max-content;min-width:100%;padding:42px 26px;transform-origin:0 0}
-#edges-svg{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:visible}
+#drawing{position:relative;transform-origin:0 0}
+#board{position:relative;min-width:100%;min-height:500px}
+#edges-svg{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:visible}
 #edges-svg .edge-hit{pointer-events:stroke;cursor:pointer}
-#stage{position:relative;z-index:2}
-#lanes{display:flex;gap:38px;align-items:flex-start}
-.lane{min-width:230px;max-width:270px;background:rgba(248,251,249,.95);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:9px}
-.lane-head{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.focus-grid{display:grid;grid-template-columns:245px minmax(460px,1fr) 245px;gap:54px;align-items:start}
-.ring-col{background:rgba(248,251,249,.95);border:1px solid var(--border);border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:9px;min-height:180px}
-.ring-head{font-size:11.5px;font-weight:700;color:var(--muted);display:flex;justify-content:space-between;align-items:center;padding-bottom:4px;border-bottom:1px solid var(--border)}
-.center-stage{background:rgba(243,249,246,.96);border:2px solid var(--pinned);border-radius:11px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 18px rgba(22,38,33,.06)}
-.center-stage.assumed{border-style:dashed;border-color:var(--assumed)}
-.center-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)}
-.center-title{display:flex;flex-direction:column;gap:3px}
-.center-title h2{font-size:17px}
-.sub-lanes{display:flex;gap:30px;align-items:flex-start;flex-wrap:nowrap;overflow:visible}
-.sub-col{min-width:190px;max-width:235px;display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.75);border:1px solid var(--border);border-radius:8px;padding:8px}
-.sub-col-head{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.unit{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;text-align:left;padding:8px 9px;border-radius:7px;background:var(--surface);border:1.5px solid var(--border-strong);transition:opacity .14s,box-shadow .14s}
+.zone-label{position:absolute;font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;pointer-events:none;z-index:1;background:rgba(244,247,245,.88);padding:2px 8px;border-radius:999px;border:1px solid var(--border)}
+.focus-frame{position:absolute;background:rgba(241,248,245,.92);border:2px solid var(--pinned);border-radius:12px;z-index:1;box-shadow:0 4px 20px rgba(22,38,33,.06)}
+.focus-frame.assumed{border-style:dashed;border-color:var(--assumed)}
+.focus-frame-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.78);border-radius:10px 10px 0 0}
+.focus-frame-head h2{font-size:15.5px;margin:0}
+.unit{position:absolute;width:224px;display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;padding:8px 10px;border-radius:8px;background:var(--surface);border:1.5px solid var(--border-strong);z-index:3;cursor:grab;user-select:none;box-shadow:0 2px 6px rgba(22,38,33,.05);transition:box-shadow .12s,opacity .12s}
+.unit:hover{box-shadow:0 4px 12px rgba(22,38,33,.1)}
+.unit.dragging{cursor:grabbing;z-index:10;box-shadow:0 10px 26px rgba(22,38,33,.18)}
 .unit.pinned{border:2px solid var(--pinned)}
 .unit.assumed{border:2px dashed var(--assumed)}
 .unit.frozen{border-color:var(--frozen)}
 .unit.warn{border-color:var(--warn);background:var(--warn-bg)}
 .unit.bad{border-color:var(--bad);background:var(--bad-bg)}
-.unit.selected{box-shadow:0 0 0 3px rgba(39,93,138,.45)}
-.unit.neighbor{box-shadow:0 0 0 2px rgba(31,111,91,.45)}
+.unit.selected{box-shadow:0 0 0 3px rgba(39,93,138,.48)}
+.unit.neighbor{box-shadow:0 0 0 2px rgba(31,111,91,.48)}
 .unit.dimmed{opacity:.24}
-.unit-title{font-weight:650;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-head{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.unit-title{font-weight:650;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.drill-btn{padding:1px 6px;font-size:10.5px;border-radius:4px;border:1px solid #bfd7ee;background:#eef5fc;color:var(--info);flex-shrink:0}
+.drill-btn:hover{background:#dcebfa}
 .unit-sub{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .unit-meta{display:flex;gap:4px;flex-wrap:wrap}
 .badge{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:#e8f0ec;color:#27473e}
@@ -142,11 +138,12 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   </div>
   <div class="toolbar">
     <input id="search" type="search" placeholder="筛选模块、文件或符号...">
+    <button id="auto-layout-btn" class="primary" type="button" title="按最小连线交叉重新排布当前视图节点">自动排布</button>
     <div class="zoom-group">
       <button id="zoom-out" type="button" title="缩小">−</button>
       <button id="zoom-reset" type="button" title="重置缩放">100%</button>
       <button id="zoom-in" type="button" title="放大">+</button>
-      <button id="zoom-fit" type="button" title="自适应宽度">自适应宽度</button>
+      <button id="zoom-fit" type="button" title="自适应宽度">自适应</button>
     </div>
     <label class="chk"><input id="show-infra" type="checkbox" checked> 显示基础设施依赖</label>
     <label class="chk"><input id="show-labels" type="checkbox"> 显示依赖标注</label>
@@ -156,16 +153,17 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 <main>
   <section id="metrics" aria-label="客观架构度量指标"></section>
   <div class="workspace">
-    <section class="canvas-shell" aria-label="架构依赖拓扑图">
+    <section class="canvas-shell" aria-label="自由可编辑架构画布">
       <div class="canvas-bar">
         <div class="breadcrumbs" id="breadcrumbs"></div>
         <span id="canvas-status"></span>
-        <span id="legend">🔒 已锁定契约 · ✨ 草案 · ❄️ 只读冻结 · 红/橙 = 违规或告警</span>
+        <span id="legend">拖拽节点自由布局 · 单击选中 · 双击/点「下钻」进入模块</span>
       </div>
       <div id="scene">
         <div id="drawing">
-          <svg id="edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-          <div id="stage"></div>
+          <div id="board">
+            <svg id="edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
         </div>
       </div>
     </section>
@@ -261,6 +259,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     getHost: () => window.ADH_HOST
   };
 
+  const CARD_W = 224;
+  const CARD_H = 84;
   const get = id => document.getElementById(id);
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -297,7 +297,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   const flagged = e => Array.isArray(e.issues) && e.issues.length > 0;
   const severe = e => Array.isArray(e.issues) && e.issues.some(i => i.severity === 'hard_block');
 
-  // Build hierarchical view model: group loose unowned root files by top-level folder so Level 0 shows largest modules.
   const childrenMap = new Map();
   for (const n of rawNodes) {
     if (n.parent) {
@@ -381,7 +380,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
   const infra = k => allNodesMap.get(k)?.module_role === 'infrastructure';
 
-  // Aggregate edges at top-level (for Level 0) and preserve child-level edges.
   function aggregateEdges(edgeList, mapFn) {
     const acc = new Map();
     for (const e of edgeList) {
@@ -411,26 +409,36 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   }
 
   const topEdges = aggregateEdges(rawEdges, rootOf);
-
   const fileEdgeMap = new Map();
-  for (const fe of rawFileEdges) {
-    fileEdgeMap.set(`${fe.source}->${fe.target}`, fe);
-  }
+  for (const fe of rawFileEdges) fileEdgeMap.set(`${fe.source}->${fe.target}`, fe);
 
   const state = {
     tab: 'inspect',
-    focusStack: [], // Array of module design_id; empty = Level 0 top-level overview
-    selectedNode: null, // Selected node or internal file path
+    focusStack: [],
+    selectedNode: null,
     selectedEdge: null,
     showInfra: true,
     showLabels: false,
     query: '',
     zoom: 1,
-    anchors: new Map(), // id -> HTMLElement
-    visibleEdges: [], // { source, target, edge, hitEl? }
+    anchors: new Map(),
+    positionsByView: new Map(), // viewKey -> Map<anchorId, {x, y}>
+    focusFrameEl: null,
+    focusSubKeys: [],
+    visibleEdges: [],
     lastPreview: null,
     lastCommit: null
   };
+
+  function currentViewKey() {
+    return state.focusStack.length ? state.focusStack.join('/') : '__root__';
+  }
+
+  function viewPosMap() {
+    const key = currentViewKey();
+    if (!state.positionsByView.has(key)) state.positionsByView.set(key, new Map());
+    return state.positionsByView.get(key);
+  }
 
   get('renderer-pill').textContent = '临时视图 · v' + (payload.schema_version || '1.0');
   const modePill = get('host-mode-pill');
@@ -564,24 +572,79 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       for (let li = ordered.length - 2; li >= 0; li--) sortCol(li, succs);
     }
 
+    // Exact permutation search for small columns (<= 6 nodes => <= 720 perms) + 2-opt swap for larger columns.
+    function permuteExact(col) {
+      const results = [];
+      const arr = col.slice().sort();
+      function build(start) {
+        if (start === arr.length) { results.push(arr.slice()); return; }
+        for (let i = start; i < arr.length; i++) {
+          const t = arr[start]; arr[start] = arr[i]; arr[i] = t;
+          build(start + 1);
+          arr[i] = arr[start]; arr[start] = t;
+        }
+      }
+      build(0);
+      return results;
+    }
+
     for (let pass = 0; pass < 4; pass++) {
       let improved = false;
       for (let li = 0; li < ordered.length; li++) {
         const col = ordered[li];
-        for (let i = 0; i + 1 < col.length; i++) {
-          const before = countCrossings(ordered, edgeList);
-          const tmp = col[i]; col[i] = col[i + 1]; col[i + 1] = tmp;
-          const after = countCrossings(ordered, edgeList);
-          if (after < before) {
-            improved = true;
-          } else {
-            col[i + 1] = col[i]; col[i] = tmp;
+        if (col.length <= 1) continue;
+        if (col.length <= 6) {
+          let bestCol = col.slice();
+          let bestCross = countCrossings(ordered, edgeList);
+          for (const cand of permuteExact(col)) {
+            ordered[li] = cand;
+            const c = countCrossings(ordered, edgeList);
+            if (c < bestCross) {
+              bestCross = c;
+              bestCol = cand.slice();
+              improved = true;
+            }
+          }
+          ordered[li] = bestCol;
+        } else {
+          for (let i = 0; i < col.length; i++) {
+            for (let j = i + 1; j < col.length; j++) {
+              const before = countCrossings(ordered, edgeList);
+              const tmp = col[i]; col[i] = col[j]; col[j] = tmp;
+              const after = countCrossings(ordered, edgeList);
+              if (after < before) improved = true;
+              else { col[j] = col[i]; col[i] = tmp; }
+            }
           }
         }
       }
       if (!improved) break;
     }
     return ordered;
+  }
+
+  function countGeometricCrossings(segments) {
+    const orient = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const samePt = (x1, y1, x2, y2) => Math.abs(x1 - x2) < 1 && Math.abs(y1 - y2) < 1;
+    const intersects = (s1, s2) => {
+      if (samePt(s1.x1, s1.y1, s2.x1, s2.y1) || samePt(s1.x1, s1.y1, s2.x2, s2.y2) ||
+          samePt(s1.x2, s1.y2, s2.x1, s2.y1) || samePt(s1.x2, s1.y2, s2.x2, s2.y2)) {
+        return false;
+      }
+      const o1 = orient(s1.x1, s1.y1, s1.x2, s1.y2, s2.x1, s2.y1);
+      const o2 = orient(s1.x1, s1.y1, s1.x2, s1.y2, s2.x2, s2.y2);
+      const o3 = orient(s2.x1, s2.y1, s2.x2, s2.y2, s1.x1, s1.y1);
+      const o4 = orient(s2.x1, s2.y1, s2.x2, s2.y2, s1.x2, s1.y2);
+      return (o1 * o2 < 0) && (o3 * o4 < 0);
+    };
+    let count = 0;
+    for (let i = 0; i < segments.length; i++) {
+      for (let j = i + 1; j < segments.length; j++) {
+        if (segments[i].src === segments[j].src && segments[i].dst === segments[j].dst) continue;
+        if (intersects(segments[i], segments[j])) count++;
+      }
+    }
+    return count;
   }
 
   function computeLayers(ids, edgeList) {
@@ -607,7 +670,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         if (indeg.get(v) === 0) queue.push(v);
       }
     }
-    // Place remaining cycle nodes in the middle-right layers deterministically.
     for (const id of ids) {
       if (!visited.has(id)) {
         let maxPred = 0;
@@ -629,6 +691,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   function unitCard(n, opts) {
     const o = opts || {};
     const k = n.design_id;
+    const anchorId = o.anchorId || k;
     const hits = problems.get(k) || [];
     const relEdges = (o.edges || []).filter(e => e.source === k || e.target === k);
     const isBad = relEdges.some(severe) || hits.some(h => h.severity === 'hard_block');
@@ -642,11 +705,23 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const lockCls = n.mutation_lock === 'frozen' ? 'frozen' : '';
     const sevCls = isBad ? 'bad' : isWarn ? 'warn' : '';
 
-    const btn = el('button', null, ['unit', statusCls, lockCls, sevCls].filter(Boolean).join(' '));
-    btn.type = 'button';
-    btn.title = k;
-    btn.append(el('div', lockPrefix + (n.name || k), 'unit-title'));
-    if (o.subtitle) btn.append(el('div', o.subtitle, 'unit-sub'));
+    const card = el('div', null, ['unit', statusCls, lockCls, sevCls].filter(Boolean).join(' '));
+    card.title = k;
+    card.tabIndex = 0;
+    card.dataset.anchor = anchorId;
+
+    const head = el('div', null, 'unit-head');
+    head.append(el('div', lockPrefix + (n.name || k), 'unit-title'));
+    if (o.canDrill && o.onDrill) {
+      const db = el('button', '下钻 ↘', 'drill-btn');
+      db.type = 'button';
+      db.title = '进入模块聚焦视图';
+      db.onpointerdown = ev => ev.stopPropagation();
+      db.onclick = ev => { ev.stopPropagation(); o.onDrill(); };
+      head.append(db);
+    }
+    card.append(head);
+    if (o.subtitle) card.append(el('div', o.subtitle, 'unit-sub'));
 
     const meta = el('div', null, 'unit-meta');
     if (n.language) meta.append(el('span', n.language.toUpperCase(), 'badge ' + (n.language === 'cpp' ? 'cpp' : '')));
@@ -659,16 +734,96 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (o.cyclic) meta.append(el('span', '双向循环', 'badge warn'));
     if (godSet.has(k)) meta.append(el('span', '高耦合热点', 'badge warn'));
     if (bridgeSet.has(k)) meta.append(el('span', '桥接节点', 'badge info'));
-    btn.append(meta);
-    btn.onclick = ev => { ev.stopPropagation(); if (o.onClick) o.onClick(); };
-    if (o.colIndex !== undefined) btn.dataset.col = String(o.colIndex);
-    state.anchors.set(o.anchorId || k, btn);
-    return btn;
+    card.append(meta);
+
+    attachDragHandlers(card, anchorId, o.onSelect, o.onDoubleClick || (o.canDrill ? o.onDrill : o.onSelect));
+    state.anchors.set(anchorId, card);
+    return card;
+  }
+
+  function updateBoardBounds() {
+    const board = get('board');
+    if (state.focusFrameEl && state.focusSubKeys.length) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const sk of state.focusSubKeys) {
+        const elSub = state.anchors.get(sk);
+        if (!elSub) continue;
+        minX = Math.min(minX, elSub.offsetLeft);
+        minY = Math.min(minY, elSub.offsetTop);
+        maxX = Math.max(maxX, elSub.offsetLeft + elSub.offsetWidth);
+        maxY = Math.max(maxY, elSub.offsetTop + elSub.offsetHeight);
+      }
+      if (Number.isFinite(minX)) {
+        const padX = 24, padTop = 58, padBot = 22;
+        state.focusFrameEl.style.left = Math.max(12, minX - padX) + 'px';
+        state.focusFrameEl.style.top = Math.max(12, minY - padTop) + 'px';
+        state.focusFrameEl.style.width = (maxX - minX + padX * 2) + 'px';
+        state.focusFrameEl.style.height = (maxY - minY + padTop + padBot) + 'px';
+      }
+    }
+    let w = 960, h = 520;
+    for (const elem of state.anchors.values()) {
+      w = Math.max(w, elem.offsetLeft + elem.offsetWidth + 80);
+      h = Math.max(h, elem.offsetTop + elem.offsetHeight + 80);
+    }
+    if (state.focusFrameEl) {
+      w = Math.max(w, state.focusFrameEl.offsetLeft + state.focusFrameEl.offsetWidth + 80);
+      h = Math.max(h, state.focusFrameEl.offsetTop + state.focusFrameEl.offsetHeight + 80);
+    }
+    board.style.width = w + 'px';
+    board.style.height = h + 'px';
+  }
+
+  function attachDragHandlers(card, anchorId, onSelect, onDoubleClick) {
+    let startX = 0, startY = 0, origLeft = 0, origTop = 0, dragging = false, active = false;
+    card.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 || ev.target.closest('button')) return;
+      ev.stopPropagation();
+      active = true;
+      dragging = false;
+      startX = ev.clientX;
+      startY = ev.clientY;
+      origLeft = card.offsetLeft;
+      origTop = card.offsetTop;
+      card.setPointerCapture(ev.pointerId);
+    });
+    card.addEventListener('pointermove', ev => {
+      if (!active) return;
+      const dx = (ev.clientX - startX) / state.zoom;
+      const dy = (ev.clientY - startY) / state.zoom;
+      if (!dragging && Math.hypot(dx, dy) > 4) {
+        dragging = true;
+        card.classList.add('dragging');
+      }
+      if (dragging) {
+        const nx = Math.max(16, Math.round(origLeft + dx));
+        const ny = Math.max(16, Math.round(origTop + dy));
+        card.style.left = nx + 'px';
+        card.style.top = ny + 'px';
+        viewPosMap().set(anchorId, { x: nx, y: ny });
+        updateBoardBounds();
+        drawEdges();
+      }
+    });
+    const finish = ev => {
+      if (!active) return;
+      active = false;
+      card.classList.remove('dragging');
+      if (card.hasPointerCapture && card.hasPointerCapture(ev.pointerId)) {
+        card.releasePointerCapture(ev.pointerId);
+      }
+      if (!dragging && onSelect) onSelect();
+    };
+    card.addEventListener('pointerup', finish);
+    card.addEventListener('pointercancel', finish);
+    card.addEventListener('dblclick', ev => {
+      ev.stopPropagation();
+      if (onDoubleClick) onDoubleClick();
+    });
   }
 
   function buildInternalModel(mod) {
     const k = mod.design_id;
-    // Case A: container with declared child modules
     if (childrenMap.has(k)) {
       const kids = childrenMap.get(k);
       const kidSet = new Set(kids.map(c => c.design_id));
@@ -677,10 +832,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         while (cur && !kidSet.has(cur)) cur = rawById.get(cur)?.parent || null;
         return cur;
       };
-      const internalEdges = aggregateEdges(rawEdges, mapChild);
-      return { kind: 'children', items: kids, edges: internalEdges };
+      return { kind: 'children', items: kids, edges: aggregateEdges(rawEdges, mapChild) };
     }
-    // Case B: synthetic directory group
     if (mod.isSyntheticGroup) {
       const kids = mod.syntheticChildren || [];
       const kidFiles = new Set(kids.map(c => c.design_id));
@@ -689,7 +842,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         .map(fe => ({ source: fe.source, target: fe.target, count: fe.count, modalities: fe.modalities, issues: [], payload_types: [], target_symbols: fe.target_symbols || [], observations: [] }));
       return { kind: 'children', items: kids, edges: internalEdges };
     }
-    // Case C: multi-file leaf module -> synthesize file submodules from members + file_edges
     const members = (mod.members || []).slice().sort();
     if (members.length > 1) {
       const mSet = new Set(members);
@@ -722,9 +874,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   }
 
   function enterFocus(modId) {
-    if (state.focusStack[state.focusStack.length - 1] !== modId) {
-      state.focusStack.push(modId);
-    }
+    if (state.focusStack[state.focusStack.length - 1] !== modId) state.focusStack.push(modId);
     state.selectedNode = modId;
     state.selectedEdge = null;
     state.tab = 'inspect';
@@ -766,11 +916,26 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     }
   }
 
-  function renderLevel0(stage) {
+  function layoutColumnsCoords(orderedCols, startX, startY, colGap, rowGap) {
+    const maxRows = Math.max(1, ...orderedCols.map(c => c.length));
+    const maxColH = maxRows * CARD_H + Math.max(0, maxRows - 1) * rowGap;
+    const coords = new Map();
+    orderedCols.forEach((colIds, cIdx) => {
+      const x = startX + cIdx * (CARD_W + colGap);
+      const colH = colIds.length * CARD_H + Math.max(0, colIds.length - 1) * rowGap;
+      const offsetY = Math.round((maxColH - colH) / 2);
+      colIds.forEach((id, rIdx) => {
+        coords.set(id, { x, y: startY + offsetY + rIdx * (CARD_H + rowGap) });
+      });
+    });
+    return coords;
+  }
+
+  function renderLevel0(board) {
     const layerOrder = Array.isArray(report.graph_layers) ? report.graph_layers : [];
     const activeEdges = topEdges.filter(e => state.showInfra || (!infra(e.source) && !infra(e.target)) || flagged(e));
     const visibleTop = topNodes.filter(n => matchesQuery(n));
-    const rawByIdTop = new Map(visibleTop.map(n => [n.design_id, n]));
+    const visibleMap = new Map(visibleTop.map(n => [n.design_id, n]));
 
     let colGroups = [];
     let colTitles = [];
@@ -787,44 +952,43 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       colTitles = colGroups.map((_, idx) => `拓扑层级 ${idx + 1}`);
     }
 
-    const orderedGroups = orderLayersMinCrossings(colGroups, activeEdges);
-    const colOf = new Map();
-    orderedGroups.forEach((colIds, cIdx) => colIds.forEach(id => colOf.set(id, cIdx)));
+    const orderedCols = orderLayersMinCrossings(colGroups, activeEdges);
+    const autoCoords = layoutColumnsCoords(orderedCols, 42, 54, 118, 28);
+    const saved = viewPosMap();
 
-    const lanesDiv = el('div');
-    lanesDiv.id = 'lanes';
-    orderedGroups.forEach((colIds, cIdx) => {
-      const col = el('section', null, 'lane');
-      col.dataset.col = String(cIdx);
-      const head = el('div', null, 'lane-head');
-      head.append(el('span', colTitles[cIdx] || `层级 ${cIdx + 1}`), el('span', String(colIds.length)));
-      col.append(head);
+    orderedCols.forEach((colIds, cIdx) => {
+      const lbl = el('div', colTitles[cIdx] || `层级 ${cIdx + 1}`, 'zone-label');
+      lbl.style.left = (42 + cIdx * (CARD_W + 118)) + 'px';
+      lbl.style.top = '16px';
+      board.append(lbl);
+
       for (const id of colIds) {
-        const n = rawByIdTop.get(id);
+        const n = visibleMap.get(id);
         if (!n) continue;
-        col.append(unitCard(n, {
+        const pos = saved.get(id) || autoCoords.get(id) || { x: 42, y: 54 };
+        if (!saved.has(id)) saved.set(id, { ...pos });
+        const card = unitCard(n, {
           edges: activeEdges,
-          colIndex: cIdx,
-          onClick: () => enterFocus(n.design_id)
-        }));
+          canDrill: true,
+          onSelect: () => { state.selectedNode = n.design_id; state.selectedEdge = null; state.tab = 'inspect'; renderAside(); updateHighlights(); },
+          onDrill: () => enterFocus(n.design_id)
+        });
+        card.style.left = pos.x + 'px';
+        card.style.top = pos.y + 'px';
+        board.append(card);
       }
-      lanesDiv.append(col);
     });
-    stage.append(lanesDiv);
 
     const visibleIds = new Set(visibleTop.map(n => n.design_id));
     state.visibleEdges = activeEdges
       .filter(e => visibleIds.has(e.source) && visibleIds.has(e.target))
-      .map(e => ({ source: e.source, target: e.target, edge: e, kind: 'top', colA: colOf.get(e.source) ?? 0, colB: colOf.get(e.target) ?? 0 }));
-    const crossings = countCrossings(orderedGroups, activeEdges);
-    get('canvas-status').textContent = `顶层视图：${visibleTop.length} 个模块 · ${state.visibleEdges.length} 条模块间依赖 · 连线交叉 ${crossings} 处（点击模块聚焦下钻）`;
+      .map(e => ({ source: e.source, target: e.target, edge: e, kind: 'top' }));
   }
 
-  function renderFocusMode(stage, focusId) {
+  function renderFocusMode(board, focusId) {
     const mod = allNodesMap.get(focusId);
     if (!mod) { exitToLevel(0); return; }
 
-    // Determine sibling scope for surrounding neighbors
     const parentId = mod.parent;
     let peerNodes = [];
     let peerEdges = [];
@@ -847,71 +1011,103 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const inIds = new Set(incoming.map(e => e.source));
     const outIds = new Set(outgoing.map(e => e.target));
 
-    const grid = el('div', null, 'focus-grid');
-
     const internal = buildInternalModel(mod);
+    const saved = viewPosMap();
     const nextVisibleEdges = [];
     const subPosY = new Map();
-    const subColOf = new Map();
+    state.focusSubKeys = [];
+
+    // Central Focus Frame
+    const frame = el('div', null, 'focus-frame ' + ((mod.contract_origin === 'human_pinned' || mod.status === 'pinned') ? 'pinned' : 'assumed'));
+    const fHead = el('div', null, 'focus-frame-head');
+    const lockPrefix = mod.isSyntheticGroup ? '📁 ' : mod.mutation_lock === 'frozen' ? '❄️ ' : (mod.status === 'pinned' ? '🔒 ' : '✨ ');
+    fHead.append(el('h2', lockPrefix + (mod.name || focusId)));
+    const inspectSelfBtn = el('button', '查看本模块详情');
+    inspectSelfBtn.type = 'button';
+    inspectSelfBtn.onclick = ev => {
+      ev.stopPropagation();
+      state.selectedNode = focusId;
+      state.selectedEdge = null;
+      state.tab = 'inspect';
+      renderAside();
+      updateHighlights();
+    };
+    fHead.append(inspectSelfBtn);
+    frame.append(fHead);
+    board.append(frame);
+    state.focusFrameEl = frame;
+    state.anchors.set(`center:${focusId}`, frame);
+
+    let frameLeft = 360, frameTop = 58, frameW = 320, frameH = 220;
 
     if (internal.kind === 'single') {
-      const infoRow = el('div', '本模块仅含单个源码文件：' + ((mod.members || [])[0] || focusId), 'subline');
-      center.append(infoRow);
+      const box = el('div');
+      box.style.padding = '12px 14px';
+      box.append(el('div', '本模块仅含单个源码文件：' + ((mod.members || [])[0] || focusId), 'subline'));
       for (const i of mod.interfaces || []) {
         const r = el('div', null, 'row ' + (i.verdict === 'MATCHED' ? '' : 'bad'));
         r.append(el('span', labelOf('verdict', i.verdict) + ' ', 'badge ' + (i.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', i.qualified_name + i.signature));
-        center.append(r);
+        box.append(r);
       }
-      for (const d of mod.data_types || []) {
-        const r = el('div', null, 'row ' + (d.verdict === 'MATCHED' ? '' : 'bad'));
-        r.append(el('span', labelOf('verdict', d.verdict) + ' ', 'badge ' + (d.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', `${d.name} (${Object.keys(d.fields || {}).length} 个字段)`));
-        center.append(r);
-      }
+      frame.append(box);
+      frameW = 360;
+      frameH = Math.max(150, 90 + (mod.interfaces || []).length * 36);
+      frame.style.left = frameLeft + 'px';
+      frame.style.top = frameTop + 'px';
+      frame.style.width = frameW + 'px';
+      frame.style.height = frameH + 'px';
     } else {
       const subItems = internal.items.filter(matchesQuery);
       const subIds = subItems.map(x => x.design_id);
       const subSet = new Set(subIds);
-      const rawLayers = computeLayers(subIds, internal.edges);
-      const layers = orderLayersMinCrossings(rawLayers, internal.edges);
-      const subLanes = el('div', null, 'sub-lanes');
       const itemById = new Map(subItems.map(x => [x.design_id, x]));
-      layers.forEach((colIds, colIdx) => {
+      const orderedCols = orderLayersMinCrossings(computeLayers(subIds, internal.edges), internal.edges);
+      const subCoords = layoutColumnsCoords(orderedCols, 384, 114, 92, 24);
+
+      orderedCols.forEach(colIds => {
         const denom = Math.max(1, colIds.length - 1);
-        const sc = el('div', null, 'sub-col');
-        sc.append(el('div', `内部层级 ${colIdx + 1}`, 'sub-col-head'));
         colIds.forEach((sid, rIdx) => {
           subPosY.set(sid, colIds.length === 1 ? 0.5 : rIdx / denom);
-          subColOf.set(sid, colIdx);
+          const anchorId = `sub:${sid}`;
+          state.focusSubKeys.push(anchorId);
           const item = itemById.get(sid);
+          const pos = saved.get(anchorId) || subCoords.get(sid) || { x: 384, y: 114 };
+          if (!saved.has(anchorId)) saved.set(anchorId, { ...pos });
           const canDrill = childrenMap.has(sid) || (item.members || []).length > 1;
-          sc.append(unitCard(item, {
-            anchorId: `sub:${sid}`,
+          const card = unitCard(item, {
+            anchorId,
             subtitle: item.subtitle,
             edges: internal.edges,
-            colIndex: colIdx,
-            onClick: () => {
-              if (canDrill) {
-                enterFocus(sid);
-              } else {
-                state.selectedNode = sid;
-                state.selectedEdge = null;
-                state.tab = 'inspect';
-                renderAside();
-                updateHighlights();
-              }
-            }
-          }));
+            canDrill,
+            onSelect: () => {
+              state.selectedNode = sid;
+              state.selectedEdge = null;
+              state.tab = 'inspect';
+              renderAside();
+              updateHighlights();
+            },
+            onDrill: () => enterFocus(sid)
+          });
+          card.style.left = pos.x + 'px';
+          card.style.top = pos.y + 'px';
+          board.append(card);
         });
-        subLanes.append(sc);
       });
-      center.append(subLanes);
+
+      let maxSubX = 384 + CARD_W, maxSubY = 114 + CARD_H;
+      for (const sk of state.focusSubKeys) {
+        const p = saved.get(sk);
+        if (p) {
+          maxSubX = Math.max(maxSubX, p.x + CARD_W);
+          maxSubY = Math.max(maxSubY, p.y + CARD_H);
+        }
+      }
+      frameW = Math.max(300, maxSubX - 384 + 48);
+      frameH = Math.max(180, maxSubY - 114 + 80);
 
       for (const ie of internal.edges) {
         if (subSet.has(ie.source) && subSet.has(ie.target)) {
-          nextVisibleEdges.push({
-            source: `sub:${ie.source}`, target: `sub:${ie.target}`, edge: ie, kind: 'internal',
-            colA: subColOf.get(ie.source) ?? 0, colB: subColOf.get(ie.target) ?? 0
-          });
+          nextVisibleEdges.push({ source: `sub:${ie.source}`, target: `sub:${ie.target}`, edge: ie, kind: 'internal' });
         }
       }
     }
@@ -937,73 +1133,86 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     incoming.sort((a, b) => (ringAlignScore(a.source, true) - ringAlignScore(b.source, true)) || (b.count - a.count) || a.source.localeCompare(b.source));
     outgoing.sort((a, b) => (ringAlignScore(a.target, false) - ringAlignScore(b.target, false)) || (b.count - a.count) || a.target.localeCompare(b.target));
 
-    // Left Ring: Upstream callers (sorted to align with internal target positions)
-    const leftCol = el('section', null, 'ring-col');
-    const lHead = el('div', null, 'ring-head');
-    lHead.append(el('span', '上游调用者（依赖本模块）'), el('span', String(incoming.length)));
-    leftCol.append(lHead);
-    if (!incoming.length) leftCol.append(el('div', '无上游调用模块', 'empty'));
-    for (const e of incoming) {
+    const leftLbl = el('div', `上游调用者 (${incoming.length})`, 'zone-label');
+    leftLbl.style.left = '36px'; leftLbl.style.top = '16px';
+    board.append(leftLbl);
+
+    incoming.forEach((e, idx) => {
       const peer = peerMap.get(e.source);
-      if (!peer) continue;
-      leftCol.append(unitCard(peer, {
-        anchorId: `in:${e.source}`,
+      if (!peer) return;
+      const anchorId = `in:${e.source}`;
+      const pos = saved.get(anchorId) || { x: 36, y: 58 + idx * (CARD_H + 24) };
+      if (!saved.has(anchorId)) saved.set(anchorId, { ...pos });
+      const card = unitCard(peer, {
+        anchorId,
         cyclic: outIds.has(e.source),
         edges: [e],
-        onClick: () => {
+        canDrill: true,
+        onSelect: () => { state.selectedNode = peer.design_id; state.selectedEdge = null; state.tab = 'inspect'; renderAside(); updateHighlights(); },
+        onDrill: () => {
           state.focusStack[state.focusStack.length - 1] = peer.design_id;
           state.selectedNode = peer.design_id;
           state.selectedEdge = null;
           renderAll();
         }
-      }));
-    }
+      });
+      card.style.left = pos.x + 'px';
+      card.style.top = pos.y + 'px';
+      board.append(card);
+      nextVisibleEdges.push({ source: anchorId, target: `center:${focusId}`, edge: e, kind: 'ring-in', peerId: e.source });
+    });
 
-    // Right Ring: Downstream dependencies (sorted to align with internal caller positions)
-    const rightCol = el('section', null, 'ring-col');
-    const rHead = el('div', null, 'ring-head');
-    rHead.append(el('span', '下游被依赖（本模块依赖）'), el('span', String(outgoing.length)));
-    rightCol.append(rHead);
-    if (!outgoing.length) rightCol.append(el('div', '无下游依赖模块', 'empty'));
-    for (const e of outgoing) {
+    const rightX = frameLeft + frameW + 105;
+    const rightLbl = el('div', `下游被依赖 (${outgoing.length})`, 'zone-label');
+    rightLbl.style.left = rightX + 'px'; rightLbl.style.top = '16px';
+    board.append(rightLbl);
+
+    outgoing.forEach((e, idx) => {
       const peer = peerMap.get(e.target);
-      if (!peer) continue;
-      rightCol.append(unitCard(peer, {
-        anchorId: `out:${e.target}`,
+      if (!peer) return;
+      const anchorId = `out:${e.target}`;
+      const pos = saved.get(anchorId) || { x: rightX, y: 58 + idx * (CARD_H + 24) };
+      if (!saved.has(anchorId)) saved.set(anchorId, { ...pos });
+      const card = unitCard(peer, {
+        anchorId,
         cyclic: inIds.has(e.target),
         edges: [e],
-        onClick: () => {
+        canDrill: true,
+        onSelect: () => { state.selectedNode = peer.design_id; state.selectedEdge = null; state.tab = 'inspect'; renderAside(); updateHighlights(); },
+        onDrill: () => {
           state.focusStack[state.focusStack.length - 1] = peer.design_id;
           state.selectedNode = peer.design_id;
           state.selectedEdge = null;
           renderAll();
         }
-      }));
-    }
+      });
+      card.style.left = pos.x + 'px';
+      card.style.top = pos.y + 'px';
+      board.append(card);
+      nextVisibleEdges.push({ source: `center:${focusId}`, target: anchorId, edge: e, kind: 'ring-out', peerId: e.target });
+    });
 
-    // Route external ring edges cleanly to center frame boundary (or specific internal file if selected)
-    for (const e of incoming) {
-      nextVisibleEdges.push({ source: `in:${e.source}`, target: `center:${focusId}`, edge: e, kind: 'ring-in', peerId: e.source });
-    }
-    for (const e of outgoing) {
-      nextVisibleEdges.push({ source: `center:${focusId}`, target: `out:${e.target}`, edge: e, kind: 'ring-out', peerId: e.target });
-    }
-
-    grid.append(leftCol, center, rightCol);
-    stage.append(grid);
     state.visibleEdges = nextVisibleEdges;
+  }
 
-    const internalCount = internal.items.length;
-    const internalEdgeCount = nextVisibleEdges.filter(x => x.kind === 'internal').length;
-    get('canvas-status').textContent = `聚焦「${mod.name || focusId}」：${incoming.length} 上游 · ${outgoing.length} 下游 · ${internalCount} 个子项 · ${internalEdgeCount} 条内部连线`;
+  function boxMetrics(elem) {
+    return {
+      left: elem.offsetLeft,
+      top: elem.offsetTop,
+      width: elem.offsetWidth || CARD_W,
+      height: elem.offsetHeight || CARD_H,
+      right: elem.offsetLeft + (elem.offsetWidth || CARD_W),
+      bottom: elem.offsetTop + (elem.offsetHeight || CARD_H),
+      cx: elem.offsetLeft + (elem.offsetWidth || CARD_W) / 2,
+      cy: elem.offsetTop + (elem.offsetHeight || CARD_H) / 2
+    };
   }
 
   function drawEdges() {
     const svg = get('edges-svg');
-    const drawing = get('drawing');
-    const box = drawing.getBoundingClientRect();
-    const w = Math.max(drawing.scrollWidth, 100);
-    const h = Math.max(drawing.scrollHeight, 100);
+    const board = get('board');
+    const w = Math.max(board.offsetWidth, 400);
+    const h = Math.max(board.offsetHeight, 400);
     svg.setAttribute('width', String(w));
     svg.setAttribute('height', String(h));
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -1020,45 +1229,43 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     }
     svg.append(defs);
 
-    const activeEdgeKey = state.selectedEdge ? `${state.selectedEdge.source}->${state.selectedEdge.target}` : null;
-    const rectCache = new Map();
-    const getRect = aid => {
-      if (!rectCache.has(aid)) {
-        const elem = state.anchors.get(aid);
-        rectCache.set(aid, elem ? elem.getBoundingClientRect() : null);
-      }
-      return rectCache.get(aid);
-    };
-
-    // Precompute port spreading offsets so multiple edges leaving/entering a card do not cross at the port.
     const portGroups = new Map();
     const segs = [];
     for (const item of state.visibleEdges) {
-      const a = getRect(item.source);
-      const b = getRect(item.target);
-      if (!a || !b) continue;
+      const aEl = state.anchors.get(item.source);
+      const bEl = state.anchors.get(item.target);
+      if (!aEl || !bEl) continue;
+      const a = boxMetrics(aEl);
+      const b = boxMetrics(bEl);
+
       let sideA = 'right', sideB = 'left', sameCol = false;
       if (item.kind !== 'ring-in' && item.kind !== 'ring-out') {
-        sameCol = Math.abs(b.left - a.left) < 8;
-        const right = b.left > a.left;
-        sideA = sameCol || right ? 'right' : 'left';
-        sideB = sameCol || !right ? 'right' : 'left';
+        const dxCenter = b.cx - a.cx;
+        const dyCenter = b.cy - a.cy;
+        if (Math.abs(b.left - a.left) < 40 && Math.abs(dyCenter) > 20) {
+          sameCol = true;
+          sideA = 'right'; sideB = 'right';
+        } else if (Math.abs(dxCenter) < 90 && Math.abs(dyCenter) > a.height + 16) {
+          sideA = dyCenter >= 0 ? 'bottom' : 'top';
+          sideB = dyCenter >= 0 ? 'top' : 'bottom';
+        } else {
+          sideA = dxCenter >= 0 ? 'right' : 'left';
+          sideB = dxCenter >= 0 ? 'left' : 'right';
+        }
       }
       const keyA = `${item.source}:${sideA}`;
       const keyB = `${item.target}:${sideB}`;
       if (!portGroups.has(keyA)) portGroups.set(keyA, []);
       if (!portGroups.has(keyB)) portGroups.set(keyB, []);
-      const cyA = (a.top + a.height / 2 - box.top) / state.zoom;
-      const cyB = (b.top + b.height / 2 - box.top) / state.zoom;
-      const rec = { item, a, b, sideA, sideB, sameCol, keyA, keyB, cyA, cyB };
-      portGroups.get(keyA).push({ rec, otherY: cyB, otherId: item.target });
-      portGroups.get(keyB).push({ rec, otherY: cyA, otherId: item.source });
+      const rec = { item, a, b, sideA, sideB, sameCol, keyA, keyB };
+      portGroups.get(keyA).push({ rec, coord: (sideA === 'top' || sideA === 'bottom') ? b.cx : b.cy, otherId: item.target });
+      portGroups.get(keyB).push({ rec, coord: (sideB === 'top' || sideB === 'bottom') ? a.cx : a.cy, otherId: item.source });
       segs.push(rec);
     }
 
     const portOffset = new Map();
     for (const [pkey, list] of portGroups) {
-      list.sort((u, v) => (u.otherY - v.otherY) || u.otherId.localeCompare(v.otherId));
+      list.sort((u, v) => (u.coord - v.coord) || u.otherId.localeCompare(v.otherId));
       const n = list.length;
       list.forEach((entry, idx) => {
         const norm = n === 1 ? 0 : (idx / (n - 1) - 0.5);
@@ -1069,66 +1276,63 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     let sameColSlot = 0;
     let bypassTopSlot = 0;
     let bypassBotSlot = 0;
+    const geomSegs = [];
+    const activeEdgeKey = state.selectedEdge ? `${state.selectedEdge.source}->${state.selectedEdge.target}` : null;
 
     for (const rec of segs) {
       const { item, a, b, sideA, sideB, sameCol, keyA, keyB } = rec;
       const e = item.edge;
       const offA = portOffset.get(`${keyA}->${item.source}->${item.target}`) || 0;
       const offB = portOffset.get(`${keyB}->${item.source}->${item.target}`) || 0;
-      const spreadA = Math.max(0, (a.height / state.zoom) - 22) * offA;
-      const spreadB = Math.max(0, (b.height / state.zoom) - 22) * offB;
 
-      let x1, y1, x2, y2;
+      const portXY = (box, side, norm) => {
+        if (side === 'left') return [box.left, box.cy + Math.max(0, box.height - 24) * norm];
+        if (side === 'right') return [box.right, box.cy + Math.max(0, box.height - 24) * norm];
+        if (side === 'top') return [box.cx + Math.max(0, box.width - 36) * norm, box.top];
+        return [box.cx + Math.max(0, box.width - 36) * norm, box.bottom];
+      };
+
+      let [x1, y1] = portXY(a, sideA, offA);
+      let [x2, y2] = portXY(b, sideB, offB);
       if (item.kind === 'ring-in') {
-        x1 = (a.right - box.left) / state.zoom;
-        y1 = (a.top + a.height / 2 - box.top) / state.zoom + spreadA;
-        x2 = (b.left - box.left) / state.zoom;
-        y2 = y1;
-        const topBound = (b.top + 28 - box.top) / state.zoom;
-        const botBound = (b.bottom - 20 - box.top) / state.zoom;
-        if (y2 < topBound) y2 = topBound;
-        if (y2 > botBound) y2 = botBound;
+        y2 = Math.max(b.top + 54, Math.min(b.bottom - 18, y1));
       } else if (item.kind === 'ring-out') {
-        x2 = (b.left - box.left) / state.zoom;
-        y2 = (b.top + b.height / 2 - box.top) / state.zoom + spreadB;
-        x1 = (a.right - box.left) / state.zoom;
-        y1 = y2;
-        const topBound = (a.top + 28 - box.top) / state.zoom;
-        const botBound = (a.bottom - 20 - box.top) / state.zoom;
-        if (y1 < topBound) y1 = topBound;
-        if (y1 > botBound) y1 = botBound;
-      } else {
-        x1 = ((sideA === 'right' ? a.right : a.left) - box.left) / state.zoom;
-        y1 = (a.top + a.height / 2 - box.top) / state.zoom + spreadA;
-        x2 = ((sideB === 'right' ? b.right : b.left) - box.left) / state.zoom;
-        y2 = (b.top + b.height / 2 - box.top) / state.zoom + spreadB;
+        y1 = Math.max(a.top + 54, Math.min(a.bottom - 18, y2));
       }
 
-      const colSpan = Math.abs((item.colB ?? 0) - (item.colA ?? 0));
+      geomSegs.push({ src: item.source, dst: item.target, x1, y1, x2, y2 });
+
       let d, lx, ly;
+      const horizDist = Math.abs(x2 - x1);
       if (sameCol) {
-        const dx = 28 + (sameColSlot++ % 5) * 12;
+        const dx = 30 + (sameColSlot++ % 5) * 14;
         const cx1 = x1 + dx, cx2 = x2 + dx;
         d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${y1.toFixed(1)}, ${cx2.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         lx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
         ly = (y1 + y2) / 2 - 4;
-      } else if (colSpan > 1 && item.kind !== 'ring-in' && item.kind !== 'ring-out') {
+      } else if (sideA === 'top' || sideA === 'bottom') {
+        const dy = Math.max(28, Math.abs(y2 - y1) * 0.45);
+        const dirY = y2 >= y1 ? 1 : -1;
+        const cy1 = y1 + dirY * dy, cy2 = y2 - dirY * dy;
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${cy1.toFixed(1)}, ${x2.toFixed(1)} ${cy2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + 3 * cy1 + 3 * cy2 + y2) / 8;
+      } else if (horizDist > (CARD_W + 170) && item.kind !== 'ring-in' && item.kind !== 'ring-out') {
         const midY = (y1 + y2) / 2;
         const goTop = midY < (h / 2);
         const bypassY = goTop
-          ? Math.max(12, Math.min(y1, y2) - 42 - (bypassTopSlot++ % 4) * 14)
-          : Math.min(h - 12, Math.max(y1, y2) + 42 + (bypassBotSlot++ % 4) * 14);
-        const dir = x2 >= x1 ? 1 : -1;
-        const cx1 = x1 + dir * 48;
-        const cx2 = x2 - dir * 48;
+          ? Math.max(18, Math.min(y1, y2) - 44 - (bypassTopSlot++ % 4) * 14)
+          : Math.min(h - 18, Math.max(y1, y2) + 44 + (bypassBotSlot++ % 4) * 14);
+        const dirX = x2 >= x1 ? 1 : -1;
+        const cx1 = x1 + dirX * 52, cx2 = x2 - dirX * 52;
         d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${bypassY.toFixed(1)}, ${cx2.toFixed(1)} ${bypassY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         lx = (x1 + x2) / 2;
         ly = (y1 + 6 * bypassY + y2) / 8 - 4;
       } else {
-        const dx = Math.max(28, Math.abs(x2 - x1) * 0.45);
-        const rightDir = x2 >= x1;
-        const cx1 = x1 + (rightDir ? dx : -dx);
-        const cx2 = x2 + (rightDir ? -dx : dx);
+        const dx = Math.max(28, horizDist * 0.45);
+        const dirX = sideA === 'right' ? 1 : -1;
+        const dirB = sideB === 'left' ? -1 : 1;
+        const cx1 = x1 + dirX * dx, cx2 = x2 + dirB * dx;
         d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${y1.toFixed(1)}, ${cx2.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         lx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
         ly = (y1 + y2) / 2 - 4;
@@ -1136,25 +1340,26 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
       const isEdgeSelected = activeEdgeKey === `${e.source}->${e.target}`;
       const selSub = state.selectedNode && state.anchors.has(`sub:${state.selectedNode}`);
+      const selTop = state.selectedNode && state.anchors.has(state.selectedNode);
       let related = isEdgeSelected;
       if (selSub) {
-        if (item.kind === 'internal') {
-          related = e.source === state.selectedNode || e.target === state.selectedNode;
-        } else if (item.kind === 'ring-in') {
+        if (item.kind === 'internal') related = e.source === state.selectedNode || e.target === state.selectedNode;
+        else if (item.kind === 'ring-in') {
           const peer = allNodesMap.get(item.peerId);
-          const peerFiles = peer?.members || [item.peerId];
-          related = peerFiles.some(pf => fileEdgeMap.has(`${pf}->${state.selectedNode}`));
+          related = (peer?.members || [item.peerId]).some(pf => fileEdgeMap.has(`${pf}->${state.selectedNode}`));
         } else if (item.kind === 'ring-out') {
           const peer = allNodesMap.get(item.peerId);
-          const peerFiles = peer?.members || [item.peerId];
-          related = peerFiles.some(pf => fileEdgeMap.has(`${state.selectedNode}->${pf}`));
+          related = (peer?.members || [item.peerId]).some(pf => fileEdgeMap.has(`${state.selectedNode}->${pf}`));
         }
+      } else if (selTop) {
+        related = e.source === state.selectedNode || e.target === state.selectedNode;
       }
-      const hasFilter = Boolean(selSub || activeEdgeKey);
-      const opacity = hasFilter ? (related ? 1 : 0.14) : 0.85;
+
+      const hasFilter = Boolean(selSub || selTop || activeEdgeKey);
+      const opacity = hasFilter ? (related ? 1 : 0.14) : 0.86;
       const tone = severe(e) ? 'bad' : flagged(e) ? 'warn' : (item.kind === 'ring-in' ? 'blue' : 'teal');
       const color = tone === 'bad' ? '#b0302a' : tone === 'warn' ? '#b37618' : tone === 'blue' ? '#275d8a' : '#3a7a6b';
-      const width = related ? 2.6 : (flagged(e) ? 2.1 : 1.45);
+      const width = related ? 2.6 : (flagged(e) ? 2.1 : 1.5);
 
       const path = svgEl('path', {
         d, fill: 'none', stroke: color, 'stroke-width': width,
@@ -1174,18 +1379,24 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         svg.append(lbl);
       }
     }
+
+    const geomCross = countGeometricCrossings(geomSegs);
+    const scopeText = state.focusStack.length
+      ? `聚焦「${allNodesMap.get(state.focusStack[state.focusStack.length - 1])?.name || ''}」`
+      : '顶层视图';
+    get('canvas-status').textContent = `${scopeText} · ${state.anchors.size} 个节点 · ${state.visibleEdges.length} 条连线 · 几何交叉 ${geomCross} 处`;
   }
 
   function updateHighlights() {
     const sel = state.selectedNode;
     const isSub = sel && state.anchors.has(`sub:${sel}`);
+    const isTop = sel && state.anchors.has(sel);
     const neigh = new Set();
     if (isSub) {
       neigh.add(`sub:${sel}`);
       for (const item of state.visibleEdges) {
         if (item.kind === 'internal' && (item.edge.source === sel || item.edge.target === sel)) {
-          neigh.add(item.source);
-          neigh.add(item.target);
+          neigh.add(item.source); neigh.add(item.target);
         } else if (item.kind === 'ring-in') {
           const peer = allNodesMap.get(item.peerId);
           if ((peer?.members || [item.peerId]).some(pf => fileEdgeMap.has(`${pf}->${sel}`))) neigh.add(item.source);
@@ -1194,27 +1405,36 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
           if ((peer?.members || [item.peerId]).some(pf => fileEdgeMap.has(`${sel}->${pf}`))) neigh.add(item.target);
         }
       }
+    } else if (isTop) {
+      neigh.add(sel);
+      for (const item of state.visibleEdges) {
+        if (item.edge.source === sel || item.edge.target === sel) {
+          neigh.add(item.source); neigh.add(item.target);
+        }
+      }
     }
+    const filtering = isSub || isTop;
     for (const [aid, elem] of state.anchors) {
       if (!elem.classList.contains('unit')) continue;
       const isSelected = aid === `sub:${sel}` || aid === sel;
       elem.classList.toggle('selected', isSelected);
-      elem.classList.toggle('neighbor', Boolean(isSub) && !isSelected && neigh.has(aid));
-      elem.classList.toggle('dimmed', Boolean(isSub) && !neigh.has(aid));
+      elem.classList.toggle('neighbor', filtering && !isSelected && neigh.has(aid));
+      elem.classList.toggle('dimmed', filtering && !neigh.has(aid));
     }
     drawEdges();
   }
 
   function renderCanvas() {
     state.anchors.clear();
-    const stage = get('stage');
-    stage.replaceChildren();
+    state.focusFrameEl = null;
+    state.focusSubKeys = [];
+    const board = get('board');
+    const svg = get('edges-svg');
+    board.replaceChildren(svg);
     renderBreadcrumbs();
-    if (state.focusStack.length === 0) {
-      renderLevel0(stage);
-    } else {
-      renderFocusMode(stage, state.focusStack[state.focusStack.length - 1]);
-    }
+    if (state.focusStack.length === 0) renderLevel0(board);
+    else renderFocusMode(board, state.focusStack[state.focusStack.length - 1]);
+    updateBoardBounds();
     requestAnimationFrame(updateHighlights);
   }
 
@@ -1230,7 +1450,6 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   function renderNodeInspector(box, k) {
     const n = allNodesMap.get(k);
     if (!n) {
-      // Internal file submodule inside a multi-file leaf module
       box.append(el('h2', k.split('/').pop() || k), el('code', k));
       const inEdges = rawFileEdges.filter(fe => fe.target === k);
       const outEdges = rawFileEdges.filter(fe => fe.source === k);
@@ -1502,7 +1721,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (state.tab === 'inspect') {
       if (state.selectedNode) renderNodeInspector(box, state.selectedNode);
       else if (state.selectedEdge) renderEdgeInspector(box, state.selectedEdge);
-      else box.append(el('div', '点击顶层模块可聚焦下钻并展示周围上下游依赖与内部子模块连线。', 'empty'));
+      else box.append(el('div', '拖拽画布上的模块可自由调整布局；单击查看详情，双击或点击「下钻」进入模块内部视图。', 'empty'));
     } else if (state.tab === 'overview') {
       renderOverview(box);
     } else {
@@ -1526,9 +1745,13 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     state.zoom = Math.max(0.35, Math.min(2.2, z));
     get('drawing').style.transform = `scale(${state.zoom})`;
     get('zoom-reset').textContent = Math.round(state.zoom * 100) + '%';
-    requestAnimationFrame(drawEdges);
+    drawEdges();
   }
 
+  get('auto-layout-btn').onclick = () => {
+    state.positionsByView.delete(currentViewKey());
+    renderCanvas();
+  };
   document.querySelectorAll('.tab').forEach(tab => {
     tab.onclick = () => {
       state.tab = tab.dataset.tab || 'inspect';
@@ -1544,8 +1767,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   get('zoom-reset').onclick = () => setZoom(1);
   get('zoom-fit').onclick = () => {
     const sc = get('scene');
-    const dr = get('drawing');
-    const w = dr.scrollWidth || 1;
+    const board = get('board');
+    const w = board.offsetWidth || 1;
     setZoom(Math.min(1, (sc.clientWidth - 24) / w));
   };
 
@@ -1556,7 +1779,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   const scene = get('scene');
   let panning = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
   scene.addEventListener('mousedown', e => {
-    if (e.target.closest('button') || e.target.classList.contains('edge-hit')) return;
+    if (e.target.closest('.unit') || e.target.closest('button') || e.target.classList.contains('edge-hit')) return;
     panning = true;
     scene.classList.add('panning');
     startX = e.clientX; startY = e.clientY;
@@ -1571,7 +1794,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (panning) { panning = false; scene.classList.remove('panning'); }
   });
   scene.addEventListener('click', e => {
-    if (e.target.closest('button') || e.target.classList.contains('edge-hit')) return;
+    if (e.target.closest('.unit') || e.target.closest('button') || e.target.classList.contains('edge-hit')) return;
     if (Math.abs(e.clientX - startX) > 4 || Math.abs(e.clientY - startY) > 4) return;
     state.selectedEdge = null;
     state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
