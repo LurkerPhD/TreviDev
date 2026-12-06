@@ -724,6 +724,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (o.subtitle) card.append(el('div', o.subtitle, 'unit-sub'));
 
     const meta = el('div', null, 'unit-meta');
+    if (n.lane && !n.isFileSubmodule) meta.append(el('span', n.lane, 'badge info'));
     if (n.language) meta.append(el('span', n.language.toUpperCase(), 'badge ' + (n.language === 'cpp' ? 'cpp' : '')));
     if (n.effect_purity === 'pure') meta.append(el('span', '无副作用', 'badge pure'));
     const fnCount = (n.interfaces || []).length;
@@ -932,40 +933,20 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   }
 
   function renderLevel0(board) {
-    const layerOrder = Array.isArray(report.graph_layers) ? report.graph_layers : [];
     const activeEdges = topEdges.filter(e => state.showInfra || (!infra(e.source) && !infra(e.target)) || flagged(e));
     const visibleTop = topNodes.filter(n => matchesQuery(n));
     const visibleMap = new Map(visibleTop.map(n => [n.design_id, n]));
 
-    let colGroups = [];
-    let colTitles = [];
-    if (layerOrder.length > 0) {
-      const lanes = [...new Set(visibleTop.map(n => n.lane || '未分层'))].sort((a, b) => {
-        const ia = layerOrder.indexOf(a);
-        const ib = layerOrder.indexOf(b);
-        return (ia === -1 ? 1e9 : ia) - (ib === -1 ? 1e9 : ib) || a.localeCompare(b);
-      });
-      colTitles = lanes;
-      colGroups = lanes.map(lane => visibleTop.filter(n => (n.lane || '未分层') === lane).map(n => n.design_id));
-    } else {
-      colGroups = computeLayers(visibleTop.map(n => n.design_id), activeEdges);
-      colTitles = colGroups.map((_, idx) => `拓扑层级 ${idx + 1}`);
-    }
-
+    const colGroups = computeLayers(visibleTop.map(n => n.design_id), activeEdges);
     const orderedCols = orderLayersMinCrossings(colGroups, activeEdges);
-    const autoCoords = layoutColumnsCoords(orderedCols, 42, 54, 118, 28);
+    const autoCoords = layoutColumnsCoords(orderedCols, 42, 68, 118, 28);
     const saved = viewPosMap();
 
     orderedCols.forEach((colIds, cIdx) => {
-      const lbl = el('div', colTitles[cIdx] || `层级 ${cIdx + 1}`, 'zone-label');
-      lbl.style.left = (42 + cIdx * (CARD_W + 118)) + 'px';
-      lbl.style.top = '16px';
-      board.append(lbl);
-
       for (const id of colIds) {
         const n = visibleMap.get(id);
         if (!n) continue;
-        const pos = saved.get(id) || autoCoords.get(id) || { x: 42, y: 54 };
+        const pos = saved.get(id) || autoCoords.get(id) || { x: 42, y: 68 };
         if (!saved.has(id)) saved.set(id, { ...pos });
         const card = unitCard(n, {
           edges: activeEdges,
@@ -1318,11 +1299,31 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         lx = (x1 + x2) / 2;
         ly = (y1 + 3 * cy1 + 3 * cy2 + y2) / 8;
       } else if (horizDist > (CARD_W + 170) && item.kind !== 'ring-in' && item.kind !== 'ring-out') {
+        const minX = Math.min(x1, x2) + 8;
+        const maxX = Math.max(x1, x2) - 8;
+        let obsMinTop = Infinity, obsMaxBot = -Infinity;
+        for (const [aid, elem] of state.anchors) {
+          if (aid === item.source || aid === item.target || !elem.classList.contains('unit')) continue;
+          const m = boxMetrics(elem);
+          if (m.cx > minX && m.cx < maxX) {
+            obsMinTop = Math.min(obsMinTop, m.top);
+            obsMaxBot = Math.max(obsMaxBot, m.bottom);
+          }
+        }
         const midY = (y1 + y2) / 2;
-        const goTop = midY < (h / 2);
-        const bypassY = goTop
-          ? Math.max(18, Math.min(y1, y2) - 44 - (bypassTopSlot++ % 4) * 14)
-          : Math.min(h - 18, Math.max(y1, y2) + 44 + (bypassBotSlot++ % 4) * 14);
+        let bypassY;
+        if (Number.isFinite(obsMinTop)) {
+          const topCand = Math.max(12, obsMinTop - 28 - (bypassTopSlot % 4) * 14);
+          const botCand = obsMaxBot + 28 + (bypassBotSlot % 4) * 14;
+          const goTop = Math.abs(midY - topCand) <= Math.abs(botCand - midY);
+          if (goTop) { bypassTopSlot++; bypassY = topCand; }
+          else { bypassBotSlot++; bypassY = botCand; }
+        } else {
+          const goTop = midY < (h / 2);
+          bypassY = goTop
+            ? Math.max(12, Math.min(y1, y2) - 42 - (bypassTopSlot++ % 4) * 14)
+            : Math.max(y1, y2) + 42 + (bypassBotSlot++ % 4) * 14;
+        }
         const dirX = x2 >= x1 ? 1 : -1;
         const cx1 = x1 + dirX * 52, cx2 = x2 - dirX * 52;
         d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${bypassY.toFixed(1)}, ${cx2.toFixed(1)} ${bypassY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
