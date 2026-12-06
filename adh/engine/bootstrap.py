@@ -1,8 +1,9 @@
 """Assemble an observed ContractGraph baseline from static observations."""
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
 
 from adh.contracts.models import ContractGraph, Module, ObservationIR, Relation
 from adh.engine.dependencies import lca_siblings
@@ -10,26 +11,30 @@ from adh.engine.topology import topology
 
 
 def _is_ignored(path: str) -> bool:
-    parts = path.split("/")
-    leaf = parts[-1]
-    return ("tests" in parts or ".github" in parts or leaf == "conftest.py"
-            or leaf.startswith("test_") or leaf.endswith("_test.py"))
-
-
-_CPP_EXTS = (".cpp", ".cc", ".cxx", ".c", ".hpp", ".hh", ".hxx", ".h")
+    p = PurePosixPath(path)
+    parts = p.parts
+    stem = p.stem
+    return ("tests" in parts or ".github" in parts or stem == "conftest"
+            or stem.startswith("test_") or stem.endswith("_test"))
 
 
 def _scoped_files(ir: ObservationIR, scope_paths: list[str] | None) -> list[str]:
-    files = [p for p in sorted(ir.files) if (p.endswith(".py") or p.endswith(_CPP_EXTS)) and not _is_ignored(p)]
+    files = [p for p in sorted(ir.files) if not _is_ignored(p)]
     if scope_paths:
         files = [p for p in files if any(fnmatchcase(p, pat) for pat in scope_paths)]
     return files
 
 
+def _majority_language(members: list[str], file_languages: dict[str, str]) -> str:
+    counts = Counter(file_languages[p] for p in members if p in file_languages)
+    if not counts:
+        return "unknown"
+    return min(counts, key=lambda lang: (-counts[lang], lang))
+
+
 def _leaf(design_id: str, name: str, members: list[str], target_path: str,
-          parent: str | None = None) -> Module:
-    cpp_count = sum(1 for p in members if p.endswith(_CPP_EXTS))
-    lang = "cpp" if members and cpp_count * 2 >= len(members) else "python"
+          file_languages: dict[str, str], parent: str | None = None) -> Module:
+    lang = _majority_language(members, file_languages)
     return Module(
         design_id=design_id, name=name, parent=parent, members=sorted(members),
         target_path=target_path, language=lang, module_role="domain",
@@ -38,7 +43,7 @@ def _leaf(design_id: str, name: str, members: list[str], target_path: str,
     )
 
 
-def _single_root_modules(root: str, files: list[str]) -> list[Module]:
+def _single_root_modules(root: str, files: list[str], file_languages: dict[str, str]) -> list[Module]:
     by_sub: dict[str, list[str]] = defaultdict(list)
     direct: list[str] = []
     for path in files:
@@ -47,13 +52,13 @@ def _single_root_modules(root: str, files: list[str]) -> list[Module]:
             by_sub[parts[1]].append(path)
         else:
             direct.append(path)
-    modules = [_leaf(f"{root}.{sub}", sub, members, f"{root}/{sub}") for sub, members in sorted(by_sub.items())]
+    modules = [_leaf(f"{root}.{sub}", sub, members, f"{root}/{sub}", file_languages) for sub, members in sorted(by_sub.items())]
     if direct:
-        modules.append(_leaf(f"{root}.core", f"{root} core", direct, root))
+        modules.append(_leaf(f"{root}.core", f"{root} core", direct, root, file_languages))
     return modules
 
 
-def _multi_root_modules(files: list[str]) -> list[Module]:
+def _multi_root_modules(files: list[str], file_languages: dict[str, str]) -> list[Module]:
     by_root: dict[str, list[str]] = defaultdict(list)
     root_files: list[str] = []
     for path in files:
@@ -65,14 +70,14 @@ def _multi_root_modules(files: list[str]) -> list[Module]:
     for root, members in sorted(by_root.items()):
         subs = [p for p in members if p.count("/") >= 2]
         if subs:
-            modules.append(_leaf(root, root, [], root))
-            for child in _single_root_modules(root, members):
+            modules.append(_leaf(root, root, [], root, file_languages))
+            for child in _single_root_modules(root, members, file_languages):
                 child.parent = root
                 modules.append(child)
         else:
-            modules.append(_leaf(root, root, members, root))
+            modules.append(_leaf(root, root, members, root, file_languages))
     if root_files:
-        modules.append(_leaf("root", "root", root_files, "root"))
+        modules.append(_leaf("root", "root", root_files, "root", file_languages))
     return modules
 
 
@@ -82,17 +87,17 @@ def _cluster_fallback(files: list[str], ir: ObservationIR) -> list[Module]:
              if e.target_file in file_set and e.file in file_set and e.file != e.target_file]
     communities = topology(files, pairs, set())["communities"]
     if len(communities) <= 1:
-        return [_leaf("core", "core", files, "core")]
-    return [_leaf(f"cluster.{idx}", f"cluster {idx}", group, f"cluster_{idx}")
+        return [_leaf("core", "core", files, "core", ir.file_languages)]
+    return [_leaf(f"cluster.{idx}", f"cluster {idx}", group, f"cluster_{idx}", ir.file_languages)
             for idx, group in enumerate(communities)]
 
 
 def _build_modules(files: list[str], ir: ObservationIR) -> list[Module]:
     roots = {p.split("/", 1)[0] for p in files if "/" in p}
     if len(roots) == 1 and all("/" in p for p in files) and any(p.count("/") >= 2 for p in files):
-        modules = _single_root_modules(next(iter(roots)), files)
+        modules = _single_root_modules(next(iter(roots)), files, ir.file_languages)
     else:
-        modules = _multi_root_modules(files)
+        modules = _multi_root_modules(files, ir.file_languages)
     if len(modules) == 1 and len(files) >= 8:
         return _cluster_fallback(files, ir)
     return modules

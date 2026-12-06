@@ -1,6 +1,6 @@
 {
   "source": "docs/glossary.yaml",
-  "source_hash": "sha256:12abc6f321235545",
+  "source_hash": "sha256:51c7d0441898050c",
   "hld_version": "2.0",
   "enums": {
     "relation_kind": [
@@ -18,10 +18,6 @@
       "draft",
       "pinned",
       "pending_delete"
-    ],
-    "contract_language": [
-      "python",
-      "cpp"
     ],
     "module_role": [
       "domain_core",
@@ -166,7 +162,8 @@
     "Test Oracle",
     "Semantic Skew",
     "Ghost Implementation",
-    "DesignChangeRequest"
+    "DesignChangeRequest",
+    "ContractLanguage"
   ],
   "deprecated_aliases": {
     "effective_input_hash": "input_closure_hash",

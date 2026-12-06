@@ -87,7 +87,7 @@ def _shape(item: DataType | PublicInterface, symbol: ObservedSymbol, graph: Cont
 def _lookup(item: DataType | PublicInterface, module: Module, graph: ContractGraph, index: SymbolIndex) -> list:
     if item.qualified_name:
         matches = index.names.get(item.qualified_name, [])
-        if (module.language == "cpp" and isinstance(item, PublicInterface) and len(matches) > 1):
+        if isinstance(item, PublicInterface) and len(matches) > 1:
             exact = [s for s in matches if s.signature == item.signature]
             if len(exact) == 1:
                 return exact

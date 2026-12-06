@@ -143,7 +143,12 @@ def observe(snapshot_identity: str, files: dict[str, bytes], cache: FactCache | 
     """Read blob bytes only. Cached facts contain no module or snapshot identities."""
     hashes = {path: hashlib.sha256(raw).hexdigest() for path, raw in sorted(files.items())}
     pyfiles = [path for path in hashes if path.endswith(".py")]
-    report = ObservationIR(snapshot_identity=snapshot_identity, files=pyfiles, file_hashes=hashes)
+    report = ObservationIR(
+        snapshot_identity=snapshot_identity,
+        files=pyfiles,
+        file_hashes=hashes,
+        file_languages={path: "python" for path in pyfiles},
+    )
     config = hashlib.sha256(b"source-roots=.,src;profiles=explicit-imports,nominal-types")
     if "pyproject.toml" in files:
         config.update(files["pyproject.toml"])

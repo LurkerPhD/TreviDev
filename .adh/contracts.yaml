@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 12
+spec_revision: 13
 layers:
 - Host
 - Analysis
@@ -736,6 +736,57 @@ interfaces:
   signature: '(languages: list[ContractLanguage] | None=None) -> dict[str, dict[str,
     str | None]]'
   language: null
+- design_id: adapters.cpp_observe
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: adh.adapters.cpp.observe
+  signature: '(snapshot_identity: str, files: dict[str, bytes], cache: FactCache |
+    None=None) -> ObservationIR'
+  language: null
+- design_id: adapters.register_frontend
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: adh.adapters.registry.register_frontend
+  signature: '(frontend: LanguageFrontend) -> None'
+  language: null
+- design_id: adapters.unregister_frontend
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: adh.adapters.registry.unregister_frontend
+  signature: '(language: ContractLanguage) -> None'
+  language: null
+- design_id: adapters.registered_frontends
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: adh.adapters.registry.registered_frontends
+  signature: '() -> tuple[LanguageFrontend, ...]'
+  language: null
+- design_id: adapters.merge_observations
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: adh.adapters.registry.merge_observations
+  signature: '(oid: str, items: list[ObservationIR]) -> ObservationIR'
+  language: null
 - design_id: rules.test_path
   status: pinned
   contract_origin: human_pinned
@@ -857,6 +908,8 @@ data_types:
     snapshot_identity: str
     files: list[str]
     file_hashes: dict[str, str]
+    file_languages: dict[str, str]
+    linkable_languages: list[str]
     symbols: list[ObservedSymbol]
     edges: list[ObservedEdge]
     errors: dict[str, str]
@@ -1043,6 +1096,24 @@ data_types:
   qualified_name: adh.adapters.LanguageAdapter
   kind: class
   fields: {}
+  language: null
+- design_id: adapters.LanguageFrontend
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  name: LanguageFrontend
+  qualified_name: adh.adapters.registry.LanguageFrontend
+  kind: class
+  fields:
+    language: ContractLanguage
+    extensions: tuple[str, ...]
+    config_files: tuple[str, ...]
+    load_observer: Callable[[], LanguageAdapter]
+    probe: Callable[[], dict[str, str | None]]
+    linkable: bool
   language: null
 - design_id: storage.Store
   status: pinned

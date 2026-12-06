@@ -46,10 +46,10 @@ def _node_contracts(graph: ContractGraph, mappings: list[dict], oracles: list[di
 
 
 def _node(key: str, module: Module | None, layout: dict, graph: ContractGraph | None = None,
-          extras: dict | None = None) -> dict:
+          extras: dict | None = None, file_languages: dict[str, str] | None = None) -> dict:
     info = extras or {"interfaces": [], "data_types": [], "oracles": []}
     if module is None:
-        lang = "cpp" if key.endswith((".cpp", ".cc", ".cxx", ".h", ".hpp")) else "python"
+        lang = (file_languages or {}).get(key, "unknown")
         return {
             "design_id": key, "name": key, "module_role": "domain", "lane": "Observed files",
             "parent": None, "members": [key], "contract_origin": None, "status": "observed",
@@ -71,10 +71,21 @@ MAX_CHANNEL_SAMPLES = 50
 MAX_BLIND_SPOT_SAMPLES = 200
 
 
-def _channel(pair: tuple[str, str], observations: list[ObservedEdge], markers: list[dict], payload: list[str]) -> dict:
+def _channel(pair: tuple[str, str], observations: list[ObservedEdge], markers: list[dict],
+             payload: list[str], type_identities: dict[str, str]) -> dict:
+    mod_counts = Counter(e.relation_modality for e in observations)
+    target_symbols = sorted({e.target_symbol for e in observations if e.target_symbol})
+    inferred_types = {type_identities[sym] for sym in target_symbols if sym in type_identities}
+    merged_payload = sorted(set(payload) | inferred_types) if (payload or inferred_types) else []
     return {
         "source": pair[0], "target": pair[1], "count": len(observations), "issues": markers,
-        "payload_types": payload,
+        "modalities": {
+            "must": mod_counts.get("must", 0),
+            "may": mod_counts.get("may", 0),
+            "unknown": mod_counts.get("unknown", 0),
+        },
+        "target_symbols": target_symbols,
+        "payload_types": merged_payload,
         "observations": [e.model_dump(mode="json") for e in observations[:MAX_CHANNEL_SAMPLES]],
     }
 
@@ -98,12 +109,24 @@ def _nodes(graph: ContractGraph, ir: ObservationIR, arcs: dict, layout: dict,
     unowned = sorted(set(ir.files) - assigned)
     ids = set(modules) | set(unowned) | {end for pair in arcs for end in pair}
     extras = contracts_map or {}
-    return [_node(key, modules.get(key), layout, graph, extras.get(key)) for key in sorted(ids)], ids, unowned
+    return [_node(key, modules.get(key), layout, graph, extras.get(key), ir.file_languages) for key in sorted(ids)], ids, unowned
 
 
-def _channels(graph: ContractGraph, arcs: dict, markers: dict) -> list[dict]:
+def _type_identities(graph: ContractGraph, ir: ObservationIR) -> dict[str, str]:
+    identities: dict[str, str] = {}
+    for sym in ir.symbols:
+        if sym.signature is None:
+            identities[sym.symbol_identity] = sym.symbol_identity
+    for dt in graph.data_types:
+        if dt.qualified_name:
+            identities[dt.qualified_name] = dt.design_id
+    return identities
+
+
+def _channels(graph: ContractGraph, ir: ObservationIR, arcs: dict, markers: dict) -> list[dict]:
     payloads = {(r.source, r.target): r.payload_types for r in graph.relations if r.payload_types}
-    return [_channel(pair, observations, markers.get(pair, []), payloads.get(pair, []))
+    type_identities = _type_identities(graph, ir)
+    return [_channel(pair, observations, markers.get(pair, []), payloads.get(pair, []), type_identities)
             for pair, observations in sorted(arcs.items())]
 
 
@@ -160,7 +183,8 @@ def _slice_leaves(graph: ContractGraph) -> tuple[dict[str, Module], dict[str, se
     return modules, leaves
 
 
-def _slice_dependencies(graph: ContractGraph, leaves: dict[str, set[str]]) -> dict[tuple[str, str], str]:
+def _slice_dependencies(graph: ContractGraph, leaves: dict[str, set[str]],
+                        linkable_languages: set[str]) -> dict[tuple[str, str], str]:
     oracles = {leaf for oracle in graph.oracles if effective_status(graph, oracle) == "pinned"
                for target in oracle.targets for leaf in leaves.get(target, ())}
     modules = {m.design_id: m for m in graph.modules}
@@ -171,14 +195,14 @@ def _slice_dependencies(graph: ContractGraph, leaves: dict[str, set[str]]) -> di
         for src in leaves.get(rel.source, ()):
             for dst in leaves.get(rel.target, ()):
                 if src != dst:
-                    edges[src, dst] = _milestone(modules[dst], dst in oracles)
+                    edges[src, dst] = _milestone(modules[dst], dst in oracles, linkable_languages)
     return edges
 
 
-def _milestone(module: Module, protected: bool) -> str:
+def _milestone(module: Module, protected: bool, linkable_languages: set[str]) -> str:
     if protected:
         return "BEHAVIOR_VERIFIED"
-    if module.language == "cpp":
+    if module.language in linkable_languages:
         return "LINKABLE_AVAILABLE"
     if not module.members:
         return "CONTRACT_APPROVED"
@@ -195,9 +219,9 @@ def _slice_details(graph: ContractGraph, modules: dict[str, Module], group: list
             "write_scope": sorted(p for p in scope - protected if not p.startswith("tests/protected/"))}
 
 
-def _work_slices(graph: ContractGraph, mappings: list[dict]) -> list[dict[str, object]]:
+def _work_slices(graph: ContractGraph, mappings: list[dict], linkable_languages: set[str]) -> list[dict[str, object]]:
     modules, leaves = _slice_leaves(graph)
-    edges = _slice_dependencies(graph, leaves)
+    edges = _slice_dependencies(graph, leaves, linkable_languages)
     ids: set[str] = set().union(*leaves.values())
     groups = topology(ids, edges, set())["components"]
     keys = {m: f"v{graph.spec_revision}/" + ",".join(f"{len(k)}-{k}" for k in group)
@@ -228,10 +252,10 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     return {
         "snapshot_identity": ir.snapshot_identity, "baseline_snapshot": base_ir.snapshot_identity if base_ir else None,
         "graph_layers": list(graph.layers),
-        "nodes": nodes, "edges": _channels(graph, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
+        "nodes": nodes, "edges": _channels(graph, ir, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
-        "oracles": oracles, "slices": _work_slices(graph, mappings),
+        "oracles": oracles, "slices": _work_slices(graph, mappings, set(ir.linkable_languages)),
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
         "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
         "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"][:MAX_BLIND_SPOT_SAMPLES],

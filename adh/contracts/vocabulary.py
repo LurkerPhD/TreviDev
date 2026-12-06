@@ -1,10 +1,11 @@
-"""Closed vocabularies bound to docs/glossary.yaml by Gate 4."""
-from typing import Literal
+"""Closed vocabularies bound to docs/glossary.yaml by Gate 4, plus open ContractLanguage."""
+from typing import Annotated, Literal
+from pydantic import StringConstraints
 
 RelationKind = Literal["depends_on", "produces", "consumes", "forbidden_dependency"]
 ObservationKind = Literal["import", "call"]
 ContractStatus = Literal["observed", "draft", "pinned", "pending_delete"]
-ContractLanguage = Literal["python", "cpp"]
+ContractLanguage = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_+-]*$")]
 ModuleRole = Literal["domain_core", "domain", "infrastructure"]
 EffectPurity = Literal["pure", "effectful"]
 ContractOrigin = Literal["human_pinned", "agent_assumed"]

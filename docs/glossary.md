@@ -1,8 +1,8 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:12abc6f321235545 | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:51c7d0441898050c | DO NOT EDIT DIRECTLY -->
 
 # ADH 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:12abc6f321235545`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:51c7d0441898050c`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
@@ -49,6 +49,7 @@
 | `Semantic Skew` | 语义偏斜 | `verification` | 文本合并零冲突、但两分支对同一契约的语义假设已经不一致的偏离（如签名已改而未被改动的调用方仍依赖旧签名） | §11.1 |
 | `Ghost Implementation` | 幽灵实现 | `control_plane` | 已写完整类与自测、但未被任何真实入口或公开导出可达的悬空模块（Host Guardrail Pack 规则 6） | §5.3 |
 | `DesignChangeRequest` | 设计变更请求 | `governance` | 当实现不可避免地触碰已锁定 human_pinned 契约时生成的结构化审批提案 | §2.2 |
+| `ContractLanguage` | 契约语言标识 | `governance` | 模块或接口声明的规范化小写源码语言标识符（^[a-z][a-z0-9_+-]*$）；图协议不绑定闭合语言枚举，运行时支持的语言由 LanguageFrontend 注册表决定 | §4.1, §4.2 |
 
 ## 二、受控枚举（Authoritative Enums）
 
@@ -57,7 +58,6 @@
 | `relation_kind` | `depends_on`, `produces`, `consumes`, `forbidden_dependency` | `adh/contracts/vocabulary.py:RelationKind` |
 | `observation_kind` | `import`, `call` | `adh/contracts/vocabulary.py:ObservationKind` |
 | `contract_status` | `observed`, `draft`, `pinned`, `pending_delete` | `adh/contracts/vocabulary.py:ContractStatus` |
-| `contract_language` | `python`, `cpp` | `adh/contracts/vocabulary.py:ContractLanguage` |
 | `module_role` | `domain_core`, `domain`, `infrastructure` | `adh/contracts/vocabulary.py:ModuleRole` |
 | `effect_purity` | `pure`, `effectful` | `adh/contracts/vocabulary.py:EffectPurity` |
 | `contract_origin` | `human_pinned`, `agent_assumed` | `adh/contracts/vocabulary.py:ContractOrigin` |

@@ -179,12 +179,12 @@ flowchart LR
 
 因此，HLD v2.0 正式废除易于滑向伪代码明细的“执行级内部步骤设计”概念，将结构化设计中间表示（**`Design IR`**）明确收敛并具象为 **`Contract Graph`（边界与接口契约声明图）**。它**只建模以下四类边界资产**，严禁侵入函数体内部实现逻辑（**多级递归接口协议规则**：在任意层级上，图协议永远只精确到该层模块的公开接口；唯有当某个大模块/子系统体量或复杂度超出单层认知/配额上限时，才在其内部向下递归派生一层**子级图协议**以声明子模块边界与子模块间公开接口，叶子模块内部私有实现始终保持 `observed_post_hoc` 自治）：
 
-1. **模块边界（`Module`）**：逻辑模块标识、可选父容器标识（`parent`，严格纯容器树：仅叶子模块挂文件级 `members`，父容器 `members` 为空并通过 **`exports`** 暴露对外出口，支持升层/降层/`reparent`）、显式逻辑成员表（**`members`**：严格文件级仓库相对路径列表，1 个文件最多归属 1 个叶子模块，硬门禁实时按 `members` 判归属）、可选期望物理目录（**`target_path`**：供独立目录整理 Skill 按需迁移文件与重写 import；目录通配符 `paths` 仅作逻辑与物理目录一致时的简写）、源码语言标签（`contract_language`：`python | cpp`）、架构角色（`module_role`）、副作用纯度（`effect_purity`）、治理准入层级（`onboarding_tier`）与固定可视化泳道（`lane`，可由顶层有序 `layers` 声明层序）。
+1. **模块边界（`Module`）**：逻辑模块标识、可选父容器标识（`parent`，严格纯容器树：仅叶子模块挂文件级 `members`，父容器 `members` 为空并通过 **`exports`** 暴露对外出口，支持升层/降层/`reparent`）、显式逻辑成员表（**`members`**：严格文件级仓库相对路径列表，1 个文件最多归属 1 个叶子模块，硬门禁实时按 `members` 判归属）、可选期望物理目录（**`target_path`**：供独立目录整理 Skill 按需迁移文件与重写 import；目录通配符 `paths` 仅作逻辑与物理目录一致时的简写）、源码语言标签（`ContractLanguage`：规范小写标识符 `^[a-z][a-z0-9_+-]*$`，由 `LanguageFrontend` 注册表决定支持的语言）、架构角色（`module_role`）、副作用纯度（`effect_purity`）、治理准入层级（`onboarding_tier`）与固定可视化泳道（`lane`，可由顶层有序 `layers` 声明层序）。
 2. **跨边界数据类型（`DataType`）**：在模块之间作为输入或输出流转的核心结构体 / `@dataclass` / `Pydantic` 模型 / 联合类型定义及关键字段契约。
 3. **公开接口签名（`PublicInterface`）**：模块对外暴露的函数、类方法或抽象门面，包含规范化参数列表、强类型参数注解与返回类型（存语言原生单行规范化签名，由对应 `LanguageAdapter` 校验与比对；跨模块引用已 `pinned` 的 `glass_box_strict` 模块符号时，必须命中显式登记的 `PublicInterface` 或 `DataType`，否则拦截）。
 4. **允许依赖、边界禁令与受保护测试绑定（`Relation` & `oracles`）**：同层业务模块采用**闭合白名单**（`depends_on` / `produces` / `consumes`；`infrastructure` 默认单向下沉免连线；`forbidden_dependency` 作带理由的永久红线；跨父容器边按 LCA 同层兄弟上卷并校验 `exports`）；`oracles` 绑定无 `import` 的黑盒端到端受保护测试至目标模块（`tests/protected/**` 白盒单测自动按静态引用关联，所有受保护测试默认 `frozen`）。
 
-Phase 1–2 中，关系种类由词表的 `relation_kind` 绑定，取值为 `depends_on`、`produces`、`consumes`、`forbidden_dependency`；契约审批生命周期由 `contract_status` 绑定（`observed | draft | pinned | pending_delete`），语言标签由 `contract_language` 绑定（`python | cpp`）。完整图协议规范见 [contract-graph-protocol.md](../specs/contract-graph-protocol.md)。
+Phase 1–2 中，关系种类由词表的 `relation_kind` 绑定，取值为 `depends_on`、`produces`、`consumes`、`forbidden_dependency`；契约审批生命周期由 `contract_status` 绑定（`observed | draft | pinned | pending_delete`），语言标签由开放的 `ContractLanguage` 标识符绑定（内置支持 `python`、`cpp`，运行时由 `LanguageFrontend` 注册表扩展）。完整图协议规范见 [contract-graph-protocol.md](../specs/contract-graph-protocol.md)。
 
 ## 4.2 正交治理与模块语义属性
 
@@ -196,7 +196,7 @@ Phase 1–2 中，关系种类由词表的 `relation_kind` 绑定，取值为 `d
 | **`effect_purity`** | `pure \| effectful` | 声明模块是否允许接触 I/O、文件系统、网络、子进程、环境变量或全局系统状态；`pure` 模块受第 5.2 节静态物理隔离 |
 | **`contract_origin`** | `human_pinned \| agent_assumed` | 区分人类已拍板锁定的红线契约与本轮 Agent 自行脑补的草稿假设（在图协议 v2.1 中统一投影为四态 `contract_status`） |
 | **`contract_status`** | `observed \| draft \| pinned \| pending_delete` | 图协议审批生命周期：`observed`（存量扫描基线）、`draft`（待审草稿）、`pinned`（人已拍板锁定，具阻断权且防篡改）、`pending_delete`（提议删除，确认后移除） |
-| **`contract_language`** | `python \| cpp` | 模块声明的源码语言标签，接口签名校验与比对下沉至对应 `LanguageAdapter` |
+| **`ContractLanguage`** | `^[a-z][a-z0-9_+-]*$`（内置 `python`、`cpp`） | 模块声明的源码语言标识符，不绑定闭合枚举；接口签名校验与观察下沉至对应 `LanguageFrontend` |
 | **`onboarding_tier`** | `observed_legacy \| glass_box_strict` | 老仓库引入硬门禁按**模块级波次重构 + 棘轮门禁**执行：`observed_legacy` 用于尚未纳入当前重构清单的历史模块（挂棘轮门禁禁止新增违规边/文件继续膨胀）；一旦圈入重构波次或任何新建模块，立即切至 `glass_box_strict`（全量强制执行第 5 章约束） |
 | **`mutation_lock`** | `unlocked \| contract_pinned \| append_only \| frozen` | `unlocked` 允许探索期自由修改；`contract_pinned` **锁壳不锁芯**（锁死公开签名与依赖边界，允许修内部实现）；`append_only` **只增不改**（用于迁移/注册表/公开协议）；`frozen` **字节级全冻结**（禁改一字，适用于已验收核/测试集/无关模块禁区） |
 | **`governance_coverage`** | `required_upfront \| optional \| observed_post_hoc` | 默认政策“契约从严、内部从宽”：模块边界、跨边界 `DataType` 与 `PublicInterface` 默认 `required_upfront`（先声明后施工）；私有辅助函数默认 `observed_post_hoc`（自由拆分、仅对跨模块调用边做上卷监督）；特定过渡符号可按需标为 `optional` |

@@ -251,12 +251,17 @@ terms:
     category: governance
     definition: "当实现不可避免地触碰已锁定 human_pinned 契约时生成的结构化审批提案"
     hld_ref: "§2.2"
+  - id: gov.contract_language
+    canonical: ContractLanguage
+    zh: 契约语言标识
+    category: governance
+    definition: "模块或接口声明的规范化小写源码语言标识符（^[a-z][a-z0-9_+-]*$）；图协议不绑定闭合语言枚举，运行时支持的语言由 LanguageFrontend 注册表决定"
+    hld_ref: "§4.1, §4.2"
 
 enums:
   relation_kind: [depends_on, produces, consumes, forbidden_dependency]
   observation_kind: [import, call]
   contract_status: [observed, draft, pinned, pending_delete]
-  contract_language: [python, cpp]
   module_role:
     - domain_core
     - domain
@@ -365,7 +370,6 @@ code_bindings:
   - {file: adh/contracts/vocabulary.py, symbol: RelationKind, kind: literal, enum: relation_kind}
   - {file: adh/contracts/vocabulary.py, symbol: ObservationKind, kind: literal, enum: observation_kind}
   - {file: adh/contracts/vocabulary.py, symbol: ContractStatus, kind: literal, enum: contract_status}
-  - {file: adh/contracts/vocabulary.py, symbol: ContractLanguage, kind: literal, enum: contract_language}
   - {file: adh/contracts/vocabulary.py, symbol: ModuleRole, kind: literal, enum: module_role}
   - {file: adh/contracts/vocabulary.py, symbol: EffectPurity, kind: literal, enum: effect_purity}
   - {file: adh/contracts/vocabulary.py, symbol: ContractOrigin, kind: literal, enum: contract_origin}

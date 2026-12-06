@@ -280,6 +280,8 @@ class ObservationIR(Record):
     snapshot_identity: str
     files: list[str] = Field(default_factory=list)
     file_hashes: dict[str, str] = Field(default_factory=dict)
+    file_languages: dict[str, str] = Field(default_factory=dict)
+    linkable_languages: list[str] = Field(default_factory=list)
     symbols: list[ObservedSymbol] = Field(default_factory=list)
     edges: list[ObservedEdge] = Field(default_factory=list)
     errors: dict[str, str] = Field(default_factory=dict)

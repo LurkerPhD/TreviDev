@@ -10,7 +10,7 @@ from pathlib import Path
 
 from adh.adapters import LanguageAdapter, git
 from adh.adapters.python import observe
-from adh.adapters.registry import observe_languages
+from adh.adapters.registry import observe_languages, registered_frontends
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
@@ -42,10 +42,11 @@ def observation(store: Store | None, oid: str, files: dict[str, bytes], rules: G
     if adapter is observe:
         result = observe_languages(oid, files, rules, store)
     else:
-        scoped = {p: data for p, data in files.items() if p.endswith(".py") and
-                  any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
-        if "pyproject.toml" in files:
-            scoped["pyproject.toml"] = files["pyproject.toml"]
+        scoped = {p: data for p, data in files.items() if any(fnmatchcase(p, pattern) for pattern in rules.scan_paths)}
+        for fe in registered_frontends():
+            for cfg in fe.config_files:
+                if cfg in files:
+                    scoped[cfg] = files[cfg]
         result = adapter(oid, scoped, store)
     if result.snapshot_identity != oid:
         raise ValueError("language adapter returned an observation for another snapshot")

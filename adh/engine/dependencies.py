@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import PurePosixPath
 
 from adh.contracts.models import ContractGraph, Module, ObservationIR, ObservedEdge, Relation
 from adh.contracts.ownership import effective_status, owner
@@ -27,7 +28,9 @@ def _hidden(name: str) -> bool:
 
 
 def _file_mod(path: str) -> str:
-    clean = path.removesuffix(".py").removesuffix("/__init__")
+    p = PurePosixPath(path)
+    stem = p.with_suffix("")
+    clean = p.parent.as_posix() if stem.name == "__init__" and p.parent.as_posix() != "." else stem.as_posix()
     return clean.replace("/", ".")
 
 
@@ -36,9 +39,9 @@ def _private(edge: ObservedEdge, ir: ObservationIR) -> bool:
         return False
     parts = edge.target_symbol.split(".")
     leaf = parts[-1]
-    basename = edge.target_file.removesuffix(".py").rsplit("/", 1)[-1]
-    if basename == "__init__":
-        basename = edge.target_file.rpartition("/")[0].rsplit("/", 1)[-1]
+    p = PurePosixPath(edge.target_file)
+    stem = p.with_suffix("")
+    basename = p.parent.name if stem.name == "__init__" and p.parent.name else stem.name
     if any(_hidden(s) for s in parts[:-1]):
         return True
     if basename != leaf and edge.target_file in ir.explicit_exports:

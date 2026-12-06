@@ -93,7 +93,11 @@ def test_cpp_oracle_skips_target_main_and_link_artifact_handles_header_only():
 
 
 def test_bootstrap_graph_discovers_cpp_modules():
-    ir = ObservationIR(snapshot_identity="s", files=["src/core.cpp", "src/core.hpp", "cli/main.py"])
+    ir = ObservationIR(
+        snapshot_identity="s",
+        files=["src/core.cpp", "src/core.hpp", "cli/main.py"],
+        file_languages={"src/core.cpp": "cpp", "src/core.hpp": "cpp", "cli/main.py": "python"},
+    )
     graph = bootstrap_graph(ir, "main")
     by_id = {m.design_id: m for m in graph.modules}
     assert by_id["src"].language == "cpp"

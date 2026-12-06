@@ -324,6 +324,9 @@ def observe_cpp(report: ObservationIR, files: dict[str, bytes], database: bytes 
                 cache: FactCache | None = None) -> None:
     report.files = sorted(set(report.files) | files.keys())
     report.file_hashes.update({p: hashlib.sha256(blob).hexdigest() for p, blob in files.items()})
+    report.file_languages.update({p: "cpp" for p in files})
+    if "cpp" not in report.linkable_languages:
+        report.linkable_languages.append("cpp")
     try:
         from clang import cindex
     except ImportError:
@@ -333,3 +336,12 @@ def observe_cpp(report: ObservationIR, files: dict[str, bytes], database: bytes 
         analyze(report, files, cindex, database, cache)
     except (cindex.LibclangError, OSError, ValueError, KeyError, TypeError) as exc:
         report.errors.update(dict.fromkeys(files, str(exc)))
+
+
+def observe(snapshot_identity: str, files: dict[str, bytes], cache: FactCache | None = None) -> ObservationIR:
+    """Observe immutable C/C++ snapshot blobs as a standalone LanguageAdapter."""
+    cpp_files = {p: blob for p, blob in sorted(files.items()) if p.endswith(EXTENSIONS)}
+    report = ObservationIR(snapshot_identity=snapshot_identity, linkable_languages=["cpp"])
+    if cpp_files:
+        observe_cpp(report, cpp_files, files.get("compile_commands.json"), cache)
+    return ObservationIR.model_validate(report.model_dump())

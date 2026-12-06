@@ -9,4 +9,4 @@
 ## Invariants
 - `subprocess` and `tempfile` are restricted to `.adh/rules/guardrails.yaml` `capability_whitelist` (`git.py`, `type_sampling.py`, `cpp.py`, `oracles.py`).
 - Optional toolchains (`clang.cindex`, `pyright`, compilers) MUST be lazily imported/probed so runs on other languages never fail when unused toolchains are absent.
-- Language frontends operate over immutable snapshot `files: dict[str, bytes]` and emit honest `analysis_method`, `soundness`, `modality`, `exports`, and `unattributed_syntax`, merged deterministically via `registry.py`.
+- Language frontends implement `LanguageFrontend` (`language`, `extensions`, `config_files`, `load_observer`, `probe`, `linkable`), operate over immutable snapshot `files: dict[str, bytes]` (e.g. `python.observe`, `cpp.observe`), emit honest `analysis_method`, `soundness`, `modality`, `exports`, `file_languages`, and `linkable_languages`, and merge deterministically via `registry.py` (`register_frontend`, `merge_observations`, `observe_languages`; first-registered wins on extension collision).
