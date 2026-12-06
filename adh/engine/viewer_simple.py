@@ -17,11 +17,11 @@ class SimpleViewerRenderer:
 
 
 _PAGE = r"""<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADH · Architecture Viewer</title>
+<title>ADH · 架构视图</title>
 <style>
 :root{
   --bg:#f4f7f5;--surface:#ffffff;--surface-alt:#f8fbf9;--border:#d4e0d9;--border-strong:#a9bdb2;
@@ -125,33 +125,33 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 <header>
   <div class="brand">
     <div class="brand-row">
-      <h1>ADH · Architecture Viewer</h1>
-      <span class="pill temp" id="renderer-pill">simple · v1</span>
-      <span class="pill" id="host-mode-pill">offline stub</span>
+      <h1>架构视图</h1>
+      <span class="pill temp" id="renderer-pill">临时视图 v1</span>
+      <span class="pill" id="host-mode-pill">离线导出模式</span>
     </div>
     <div class="subline" id="snapshot-meta"></div>
   </div>
   <div class="toolbar">
-    <input id="search" type="search" placeholder="Filter modules, files, symbols...">
+    <input id="search" type="search" placeholder="筛选模块、文件或符号...">
     <div class="zoom-group">
-      <button id="zoom-out" type="button" title="Zoom out">−</button>
-      <button id="zoom-reset" type="button" title="Reset zoom">100%</button>
-      <button id="zoom-in" type="button" title="Zoom in">+</button>
-      <button id="zoom-fit" type="button" title="Fit width">Fit</button>
+      <button id="zoom-out" type="button" title="缩小">−</button>
+      <button id="zoom-reset" type="button" title="重置缩放">100%</button>
+      <button id="zoom-in" type="button" title="放大">+</button>
+      <button id="zoom-fit" type="button" title="自适应宽度">自适应宽度</button>
     </div>
-    <label class="chk"><input id="show-all" type="checkbox"> Show all</label>
-    <label class="chk"><input id="show-infra" type="checkbox"> Infra edges</label>
-    <label class="chk"><input id="show-labels" type="checkbox"> Edge labels</label>
-    <button id="delta-tab-btn" type="button">Draft Delta (<span id="delta-count">0</span>)</button>
+    <label class="chk"><input id="show-all" type="checkbox"> 展开全部模块</label>
+    <label class="chk"><input id="show-infra" type="checkbox"> 显示基础设施依赖</label>
+    <label class="chk"><input id="show-labels" type="checkbox"> 显示依赖标注</label>
+    <button id="delta-tab-btn" type="button">待提交变更 (<span id="delta-count">0</span>)</button>
   </div>
 </header>
 <main>
-  <section id="metrics" aria-label="Objective snapshot measurements"></section>
+  <section id="metrics" aria-label="客观架构度量指标"></section>
   <div class="workspace">
-    <section class="canvas-shell" aria-label="Architecture projection">
+    <section class="canvas-shell" aria-label="架构依赖拓扑图">
       <div class="canvas-bar">
-        <span id="canvas-status">Click a module or edge to inspect. Drag background to pan.</span>
-        <span id="legend">🔒 pinned · ✨ draft · ❄️ frozen · red/amber = drift or guardrail</span>
+        <span id="canvas-status">点击模块或依赖连线查看详情，拖拽空白区域平移画布</span>
+        <span id="legend">🔒 已锁定契约 · ✨ 草案 · ❄️ 只读冻结 · 红/橙 = 违规或告警</span>
       </div>
       <div id="scene">
         <div id="drawing">
@@ -164,9 +164,9 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     </section>
     <aside aria-live="polite">
       <div class="tabs">
-        <button class="tab active" data-tab="inspect" type="button">Inspect</button>
-        <button class="tab" data-tab="overview" type="button">Overview &amp; SAR</button>
-        <button class="tab" data-tab="delta" type="button">Draft Delta</button>
+        <button class="tab active" data-tab="inspect" type="button">详情检查</button>
+        <button class="tab" data-tab="overview" type="button">架构总览与聚类</button>
+        <button class="tab" data-tab="delta" type="button">变更草案</button>
       </div>
       <div class="aside-body" id="aside-body"></div>
     </aside>
@@ -215,7 +215,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
           mode: 'offline_stub',
           operations: list,
           summary: { count: list.length, ops: list.map(o => o.op) },
-          message: 'Offline stub preview: export delta.json and run adh graph apply-delta --approve to validate and commit.'
+          message: '离线模式预览：导出 delta.json 后在终端执行 adh graph apply-delta delta.json --approve 完成校验与提交。'
         };
       },
       async commitDelta(ops) {
@@ -227,7 +227,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
           operations: list,
           delta_json: deltaJson,
           cli_command: 'adh graph apply-delta delta.json --approve',
-          message: 'Generated declarative GraphOp[] delta for offline CLI application.'
+          message: '已生成标准 GraphOp[] 变更文件，可通过终端命令提交给后端校验落盘。'
         };
       },
       subscribe() { return () => {}; },
@@ -236,7 +236,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
           ok: false,
           mode: 'offline_stub',
           action,
-          message: 'Governance actions require live workbench host or CLI.'
+          message: '治理审批操作需在在线工作台或终端 CLI 中执行。'
         };
       }
     };
@@ -345,27 +345,36 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
   };
   get('show-all').checked = state.showAll;
 
-  get('renderer-pill').textContent = (payload.renderer || 'simple') + ' · v' + (payload.schema_version || '1.0');
+  const LABELS = {
+    status: { pinned: '已锁定', draft: '草案', observed: '已观测', pending_delete: '待删除' },
+    lock: { unlocked: '未加锁', contract_pinned: '接口锁定', append_only: '仅追加', frozen: '只读冻结' },
+    verdict: { MATCHED: '已匹配', MISMATCHED: '不匹配', MISSING: '缺失', EXTRA: '多余', UNKNOWN: '未知' },
+    severity: { hard_block: '阻断级错误', visual_warning: '架构告警' },
+    purity: { pure: '无副作用', effectful: '含副作用' }
+  };
+  const labelOf = (group, key, fallback) => (LABELS[group] && LABELS[group][key]) || fallback || key;
+
+  get('renderer-pill').textContent = '临时视图 · v' + (payload.schema_version || '1.0');
   const modePill = get('host-mode-pill');
   const isLive = host.capabilities?.mode === 'live';
-  modePill.textContent = isLive ? 'live workbench' : 'offline stub';
+  modePill.textContent = isLive ? '在线工作台模式' : '离线导出模式';
   if (isLive) modePill.classList.add('live');
 
-  const metaParts = ['Snapshot ' + String(report.snapshot_identity || 'unknown').slice(0, 12)];
-  if (report.baseline_ref) metaParts.push('Branch ' + report.baseline_ref);
-  if (report.spec_revision !== undefined) metaParts.push('spec_rev ' + report.spec_revision);
+  const metaParts = ['快照 ' + String(report.snapshot_identity || '未知').slice(0, 12)];
+  if (report.baseline_ref) metaParts.push('分支 ' + report.baseline_ref);
+  if (report.spec_revision !== undefined) metaParts.push('契约版本 ' + report.spec_revision);
   get('snapshot-meta').textContent = metaParts.join(' · ');
 
   function renderMetrics() {
     const prog = report.progress || {};
     const mods = report.modalities || {};
     const cards = [
-      ['Contracts', `${prog.matched ?? 0} / ${prog.total ?? 0}`, ''],
-      ['Forbidden Edges', String(prog.forbidden_edges ?? 0), (prog.forbidden_edges || 0) > 0 ? 'bad' : ''],
-      ['Unowned Files', String(prog.unowned_files ?? 0), (prog.unowned_files || 0) > 0 ? 'warn' : ''],
-      ['Cycles (SCC)', String(cycles.length), cycles.length > 0 ? 'warn' : ''],
-      ['Unknown Modalities', String(mods.unknown ?? 0), (mods.unknown || 0) > 0 ? 'warn' : ''],
-      ['SAR TurboMQ', sar.turbo_mq !== undefined ? Number(sar.turbo_mq).toFixed(3) : 'n/a', '']
+      ['契约匹配度', `${prog.matched ?? 0} / ${prog.total ?? 0}`, ''],
+      ['违规依赖', String(prog.forbidden_edges ?? 0), (prog.forbidden_edges || 0) > 0 ? 'bad' : ''],
+      ['未归属文件', String(prog.unowned_files ?? 0), (prog.unowned_files || 0) > 0 ? 'warn' : ''],
+      ['循环依赖（强连通分量）', String(cycles.length), cycles.length > 0 ? 'warn' : ''],
+      ['未解析调用', String(mods.unknown ?? 0), (mods.unknown || 0) > 0 ? 'warn' : ''],
+      ['模块化质量 (MQ)', sar.turbo_mq !== undefined ? Number(sar.turbo_mq).toFixed(3) : '无', '']
     ];
     const box = get('metrics');
     box.replaceChildren();
@@ -419,13 +428,13 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
     const meta = el('div', null, 'unit-meta');
     meta.append(el('span', (n.language || 'py').toUpperCase(), 'badge ' + (n.language === 'cpp' ? 'cpp' : '')));
-    if (n.effect_purity === 'pure') meta.append(el('span', 'pure', 'badge pure'));
+    if (n.effect_purity === 'pure') meta.append(el('span', '无副作用', 'badge pure'));
     const fnCount = (n.interfaces || []).length;
     const dtCount = (n.data_types || []).length;
-    if (fnCount || dtCount) meta.append(el('span', `${fnCount}fn ${dtCount}dt`, 'badge'));
-    meta.append(el('span', `${(n.members || []).length}f`, 'badge'));
-    if (godSet.has(k)) meta.append(el('span', 'god', 'badge warn'));
-    if (bridgeSet.has(k)) meta.append(el('span', 'bridge', 'badge info'));
+    if (fnCount || dtCount) meta.append(el('span', `${fnCount}接口 ${dtCount}类型`, 'badge'));
+    meta.append(el('span', `${(n.members || []).length}文件`, 'badge'));
+    if (godSet.has(k)) meta.append(el('span', '高耦合热点', 'badge warn'));
+    if (bridgeSet.has(k)) meta.append(el('span', '桥接节点', 'badge info'));
     btn.append(meta);
     btn.onclick = () => selectNode(k);
     state.buttons.set(k, btn);
@@ -530,7 +539,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     get('lanes').replaceChildren();
     get('capsules').replaceChildren();
     const dock = get('dock');
-    dock.replaceChildren(el('h3', 'Infrastructure & Support Base'));
+    dock.replaceChildren(el('h3', '基础设施层（公共底层组件）'));
     const dockItems = el('div', null, 'items');
     dockItems.id = 'dock-items';
     dock.append(dockItems);
@@ -604,7 +613,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     else dock.hidden = false;
 
     for (const [groupKey, ids] of hidden) {
-      const cap = el('button', `+ ${ids.length} hidden in ${groupKey}`);
+      const cap = el('button', `+ 展开 ${groupKey} 中隐藏的 ${ids.length} 个模块`);
       cap.type = 'button';
       cap.onclick = () => {
         for (const id of ids) expanded.add(id);
@@ -614,7 +623,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     }
 
     state.visibleEdges = activeEdges().filter(e => state.buttons.has(e.source) && state.buttons.has(e.target));
-    get('canvas-status').textContent = `${state.buttons.size} visible modules · ${state.visibleEdges.length} visible edges`;
+    get('canvas-status').textContent = `当前显示 ${state.buttons.size} 个模块 · ${state.visibleEdges.length} 条依赖边`;
     requestAnimationFrame(updateHighlights);
   }
 
@@ -634,32 +643,32 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const meta = el('div', null, 'unit-meta');
     meta.style.margin = '6px 0';
     for (const [txt, cls] of [
-      [n.status || 'observed', n.status === 'pinned' ? 'ok' : ''],
+      [labelOf('status', n.status || 'observed'), n.status === 'pinned' ? 'ok' : ''],
       [(n.language || 'python').toUpperCase(), n.language === 'cpp' ? 'cpp' : ''],
-      [n.effect_purity || 'effectful', n.effect_purity === 'pure' ? 'pure' : ''],
-      [n.mutation_lock || 'unlocked', ''],
-      [`coh ${n.cohesion ?? 1.0}`, 'info']
+      [labelOf('purity', n.effect_purity || 'effectful'), n.effect_purity === 'pure' ? 'pure' : ''],
+      [labelOf('lock', n.mutation_lock || 'unlocked'), ''],
+      [`内聚度 ${n.cohesion ?? 1.0}`, 'info']
     ]) {
       meta.append(el('span', txt, 'badge ' + cls));
     }
     box.append(meta);
-    if (n.target_path) box.append(el('div', 'Target path: ' + n.target_path, 'subline'));
+    if (n.target_path) box.append(el('div', '目标目录: ' + n.target_path, 'subline'));
 
     const actions = el('div', null, 'action-box');
-    actions.append(el('h3', 'Declarative Contract Actions (GraphOp[])'));
+    actions.append(el('h3', '契约变更操作'));
     const row1 = el('div', null, 'action-row');
-    const pinBtn = el('button', n.status === 'pinned' ? 'Already pinned' : 'Stage Pin Module', 'primary');
+    const pinBtn = el('button', n.status === 'pinned' ? '已锁定' : '加入锁定操作', 'primary');
     pinBtn.type = 'button';
     pinBtn.disabled = n.status === 'pinned';
     pinBtn.onclick = () => stageAndRefresh({ op: 'pin', design_id: k, actor: 'viewer' });
     const lockSel = el('select');
     for (const lv of ['unlocked', 'contract_pinned', 'append_only', 'frozen']) {
-      const opt = el('option', lv);
+      const opt = el('option', labelOf('lock', lv));
       opt.value = lv;
       if (lv === n.mutation_lock) opt.selected = true;
       lockSel.append(opt);
     }
-    const lockBtn = el('button', 'Stage Lock');
+    const lockBtn = el('button', '设置写保护');
     lockBtn.type = 'button';
     lockBtn.onclick = () => stageAndRefresh({ op: 'set_lock', design_id: k, lock: lockSel.value });
     row1.append(pinBtn, lockSel, lockBtn);
@@ -674,17 +683,17 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       }
     }
     const edgeKind = el('select');
-    for (const ek of ['add_edge', 'forbid_edge']) {
-      const opt = el('option', ek);
+    for (const [ek, ekLabel] of [['add_edge', '允许依赖'], ['forbid_edge', '禁止依赖']]) {
+      const opt = el('option', ekLabel);
       opt.value = ek;
       edgeKind.append(opt);
     }
-    const edgeBtn = el('button', 'Stage Edge');
+    const edgeBtn = el('button', '加入依赖规则');
     edgeBtn.type = 'button';
     edgeBtn.disabled = !targetSel.options.length;
     edgeBtn.onclick = () => {
       const op = edgeKind.value === 'forbid_edge'
-        ? { op: 'forbid_edge', source: k, target: targetSel.value, rationale: 'Declared via viewer' }
+        ? { op: 'forbid_edge', source: k, target: targetSel.value, rationale: '通过架构视图声明' }
         : { op: 'add_edge', source: k, target: targetSel.value, kind: 'depends_on' };
       stageAndRefresh(op);
     };
@@ -698,43 +707,43 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       s.append(el('h3', `${title} (${items.length})`), ...items);
       box.append(s);
     };
-    sec('Exports', (n.exports || []).map(x => el('div', x, 'row')));
-    sec('Public Interfaces', (n.interfaces || []).map(i => {
+    sec('对外导出符号', (n.exports || []).map(x => el('div', x, 'row')));
+    sec('公开接口', (n.interfaces || []).map(i => {
       const r = el('div', null, 'row ' + (i.verdict === 'MATCHED' ? '' : 'bad'));
-      r.append(el('span', i.verdict + ' ', 'badge ' + (i.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', i.qualified_name + i.signature));
+      r.append(el('span', labelOf('verdict', i.verdict) + ' ', 'badge ' + (i.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', i.qualified_name + i.signature));
       return r;
     }));
-    sec('Data Types', (n.data_types || []).map(d => {
+    sec('数据结构', (n.data_types || []).map(d => {
       const r = el('div', null, 'row ' + (d.verdict === 'MATCHED' ? '' : 'bad'));
-      r.append(el('span', d.verdict + ' ', 'badge ' + (d.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', `${d.name} (${Object.keys(d.fields || {}).length} fields)`));
+      r.append(el('span', labelOf('verdict', d.verdict) + ' ', 'badge ' + (d.verdict === 'MATCHED' ? 'ok' : 'bad')), el('code', `${d.name} (${Object.keys(d.fields || {}).length} 个字段)`));
       return r;
     }));
-    sec('Members', (n.members || []).map(m => el('div', m, 'row')));
+    sec('包含文件', (n.members || []).map(m => el('div', m, 'row')));
     const hits = problems.get(k) || [];
-    sec('Diagnostics', hits.map(f => el('div', `${f.severity} · ${f.file}:${f.line} · ${f.message}`, 'row ' + (f.severity === 'hard_block' ? 'bad' : 'warn'))));
+    sec('静态检查结果', hits.map(f => el('div', `${labelOf('severity', f.severity)} · ${f.file}:${f.line} · ${f.message}`, 'row ' + (f.severity === 'hard_block' ? 'bad' : 'warn'))));
     const depEdges = edges.filter(e => e.source === k || e.target === k);
-    sec('Dependencies', depEdges.map(channelRow));
+    sec('模块依赖', depEdges.map(channelRow));
   }
 
   function renderEdgeInspector(box, e) {
-    box.append(el('h2', `${e.source} → ${e.target}`), el('div', `Observed references: ${e.count}`, 'subline'));
+    box.append(el('h2', `${e.source} → ${e.target}`), el('div', `静态引用次数: ${e.count}`, 'subline'));
     const mods = e.modalities || {};
     const badges = el('div', null, 'unit-meta');
     badges.style.margin = '6px 0';
     badges.append(
-      el('span', `must ${mods.must ?? 0}`, 'badge ok'),
-      el('span', `may ${mods.may ?? 0}`, 'badge info'),
-      el('span', `unknown ${mods.unknown ?? 0}`, 'badge ' + ((mods.unknown || 0) > 0 ? 'warn' : ''))
+      el('span', `确定依赖 ${mods.must ?? 0}`, 'badge ok'),
+      el('span', `条件依赖 ${mods.may ?? 0}`, 'badge info'),
+      el('span', `未解析调用 ${mods.unknown ?? 0}`, 'badge ' + ((mods.unknown || 0) > 0 ? 'warn' : ''))
     );
     box.append(badges);
 
     const actions = el('div', null, 'action-box');
-    actions.append(el('h3', 'Edge Contract Actions'));
+    actions.append(el('h3', '依赖约束操作'));
     const row = el('div', null, 'action-row');
-    const forbidBtn = el('button', 'Stage forbid_edge', 'danger');
+    const forbidBtn = el('button', '加入禁止依赖', 'danger');
     forbidBtn.type = 'button';
-    forbidBtn.onclick = () => stageAndRefresh({ op: 'forbid_edge', source: e.source, target: e.target, rationale: 'Flagged in viewer' });
-    const allowBtn = el('button', 'Stage add_edge');
+    forbidBtn.onclick = () => stageAndRefresh({ op: 'forbid_edge', source: e.source, target: e.target, rationale: '在架构视图中标记禁止' });
+    const allowBtn = el('button', '加入允许依赖');
     allowBtn.type = 'button';
     allowBtn.onclick = () => stageAndRefresh({ op: 'add_edge', source: e.source, target: e.target, kind: 'depends_on' });
     row.append(forbidBtn, allowBtn);
@@ -747,18 +756,18 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       s.append(el('h3', `${title} (${items.length})`), ...items);
       box.append(s);
     };
-    sec('Issues', (e.issues || []).map(i => el('div', `${i.severity || 'warning'} · ${i.message || i.reason || JSON.stringify(i)}`, 'row ' + (i.severity === 'hard_block' ? 'bad' : 'warn'))));
-    sec('Payload Types', (e.payload_types || []).map(p => el('div', p, 'row')));
-    sec('Target Symbols', (e.target_symbols || []).map(s => el('div', s, 'row')));
-    sec('Sample Observations', (e.observations || []).map(o => el('div', `${o.source_file}:${o.line} → ${o.target_symbol || o.target_file} (${o.relation_modality})`, 'row')));
+    sec('违规与告警', (e.issues || []).map(i => el('div', `${labelOf('severity', i.severity || 'visual_warning')} · ${i.message || i.reason || JSON.stringify(i)}`, 'row ' + (i.severity === 'hard_block' ? 'bad' : 'warn'))));
+    sec('跨模块传递类型', (e.payload_types || []).map(p => el('div', p, 'row')));
+    sec('目标符号', (e.target_symbols || []).map(s => el('div', s, 'row')));
+    sec('源码引用位置', (e.observations || []).map(o => el('div', `${o.source_file}:${o.line} → ${o.target_symbol || o.target_file} (${o.relation_modality === 'must' ? '确定依赖' : o.relation_modality === 'may' ? '条件依赖' : '未解析调用'})`, 'row')));
   }
 
   function renderOverview(box) {
-    box.append(el('h2', 'Architecture Overview & SAR'));
+    box.append(el('h2', '架构总览与模块聚类'));
     const addList = (title, items, onClick) => {
       const s = el('div', null, 'section');
       s.append(el('h3', `${title} (${items.length})`));
-      if (!items.length) s.append(el('div', 'None', 'empty'));
+      if (!items.length) s.append(el('div', '无', 'empty'));
       for (const item of items) {
         const b = el('button', item.label, 'channel-btn ' + (item.cls || ''));
         b.type = 'button';
@@ -767,40 +776,40 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       }
       box.append(s);
     };
-    addList('Cycles (SCC)', cycles.map(c => ({ label: c.join(' ↔ '), value: c[0], cls: 'warn' })), id => selectNode(id));
-    addList('God Nodes', godNodes.map(id => ({ label: id, value: id, cls: 'warn' })), id => selectNode(id));
+    addList('循环依赖（强连通分量）', cycles.map(c => ({ label: c.join(' ↔ '), value: c[0], cls: 'warn' })), id => selectNode(id));
+    addList('高耦合模块', godNodes.map(id => ({ label: id, value: id, cls: 'warn' })), id => selectNode(id));
     const sarSec = el('div', null, 'section');
-    sarSec.append(el('h3', 'SAR Clustering Summary'));
+    sarSec.append(el('h3', '静态模块聚类摘要'));
     sarSec.append(el('pre', JSON.stringify({
-      turbo_mq: sar.turbo_mq ?? null,
-      clusters: Array.isArray(sar.clusters) ? sar.clusters.length : 0,
-      support_base: sar.support_base || [],
-      bridge_nodes: sar.bridge_nodes || [],
-      surprising_edges: sar.surprising_edges || []
+      模块化质量_MQ: sar.turbo_mq ?? null,
+      聚类模块数: Array.isArray(sar.clusters) ? sar.clusters.length : 0,
+      基础设施候选: sar.support_base || [],
+      桥接节点: sar.bridge_nodes || [],
+      异常跨层依赖: sar.surprising_edges || []
     }, null, 2), 'code-box'));
     box.append(sarSec);
 
     const diagSec = el('div', null, 'section');
-    diagSec.append(el('h3', `Diagnostics (${findings.length})`));
-    if (!findings.length) diagSec.append(el('div', 'No guardrail or contract findings.', 'empty'));
+    diagSec.append(el('h3', `静态检查问题 (${findings.length})`));
+    if (!findings.length) diagSec.append(el('div', '无护栏或契约违规问题。', 'empty'));
     for (const f of findings.slice(0, 60)) {
-      diagSec.append(el('div', `${f.severity} · ${f.rule_id} · ${f.file}:${f.line} — ${f.message}`, 'row ' + (f.severity === 'hard_block' ? 'bad' : 'warn')));
+      diagSec.append(el('div', `${labelOf('severity', f.severity)} · ${f.rule_id} · ${f.file}:${f.line} — ${f.message}`, 'row ' + (f.severity === 'hard_block' ? 'bad' : 'warn')));
     }
     box.append(diagSec);
   }
 
   function renderDeltaTab(box) {
-    box.append(el('h2', 'Declarative Draft Delta (GraphOp[])'));
+    box.append(el('h2', '待提交契约变更'));
     const ops = host.getStagedOps();
-    const hint = el('div', isLive ? 'Live mode: preview & commit through window.ADH_HOST.' : 'Offline stub mode: edits stay in browser memory until you export delta.json.', 'subline');
+    const hint = el('div', isLive ? '在线模式：通过工作台接口预览并提交契约变更。' : '离线模式：编辑暂存于浏览器内存，导出 delta.json 后由终端命令提交。', 'subline');
     box.append(hint);
 
     const toolbar = el('div', null, 'action-box');
     const row = el('div', null, 'action-row');
-    const pinAll = el('button', 'Stage Pin All Drafts');
+    const pinAll = el('button', '锁定全部草案');
     pinAll.type = 'button';
     pinAll.onclick = () => stageAndRefresh({ op: 'pin', actor: 'viewer' });
-    const clearBtn = el('button', 'Clear');
+    const clearBtn = el('button', '清空');
     clearBtn.type = 'button';
     clearBtn.disabled = !ops.length;
     clearBtn.onclick = () => {
@@ -810,14 +819,14 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
       get('delta-count').textContent = '0';
       renderAside();
     };
-    const previewBtn = el('button', 'Preview Delta');
+    const previewBtn = el('button', '变更预览');
     previewBtn.type = 'button';
     previewBtn.disabled = !ops.length;
     previewBtn.onclick = async () => {
       state.lastPreview = await host.previewDelta(host.getStagedOps());
       renderAside();
     };
-    const commitBtn = el('button', isLive ? 'Commit Delta' : 'Export delta.json', 'primary');
+    const commitBtn = el('button', isLive ? '提交变更' : '导出变更文件 (delta.json)', 'primary');
     commitBtn.type = 'button';
     commitBtn.disabled = !ops.length;
     commitBtn.onclick = async () => {
@@ -839,8 +848,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     box.append(toolbar);
 
     const listSec = el('div', null, 'section');
-    listSec.append(el('h3', `Staged Operations (${ops.length})`));
-    if (!ops.length) listSec.append(el('div', 'No operations staged yet. Select a module or edge in Inspect to stage changes.', 'empty'));
+    listSec.append(el('h3', `已暂存操作 (${ops.length})`));
+    if (!ops.length) listSec.append(el('div', '暂无待提交操作。请在画布中选择模块或连线添加契约变更。', 'empty'));
     ops.forEach((op, idx) => {
       const r = el('div', null, 'row');
       r.style.display = 'flex';
@@ -862,19 +871,19 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
 
     if (state.lastPreview) {
       const pSec = el('div', null, 'section');
-      pSec.append(el('h3', 'Preview Result'), el('pre', JSON.stringify(state.lastPreview, null, 2), 'code-box'));
+      pSec.append(el('h3', '预览结果'), el('pre', JSON.stringify(state.lastPreview, null, 2), 'code-box'));
       box.append(pSec);
     }
     if (state.lastCommit) {
       const cSec = el('div', null, 'section');
-      cSec.append(el('h3', 'Output Result'));
-      if (state.lastCommit.cli_command) cSec.append(el('div', 'Run: ' + state.lastCommit.cli_command, 'row'));
+      cSec.append(el('h3', '导出结果'));
+      if (state.lastCommit.cli_command) cSec.append(el('div', '请在终端执行: ' + state.lastCommit.cli_command, 'row'));
       cSec.append(el('pre', state.lastCommit.delta_json || JSON.stringify(state.lastCommit, null, 2), 'code-box'));
       box.append(cSec);
     }
 
     const capSec = el('div', null, 'section');
-    capSec.append(el('h3', 'Host Bridge Capabilities (window.ADH_HOST)'));
+    capSec.append(el('h3', '宿主接口能力 (window.ADH_HOST)'));
     capSec.append(el('pre', JSON.stringify(host.capabilities || {}, null, 2), 'code-box'));
     box.append(capSec);
   }
@@ -886,7 +895,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     if (state.tab === 'inspect') {
       if (state.selectedNode) renderNodeInspector(box, state.selectedNode);
       else if (state.selectedEdge) renderEdgeInspector(box, state.selectedEdge);
-      else box.append(el('div', 'Select any module card or dependency curve on the canvas to inspect its contracts and stage GraphOp[] edits.', 'empty'));
+      else box.append(el('div', '点击画布中的任意模块或依赖连线，可查看契约详情并暂存变更操作。', 'empty'));
     } else if (state.tab === 'overview') {
       renderOverview(box);
     } else {
