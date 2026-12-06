@@ -17,6 +17,7 @@ from adh.engine.analysis import analyze
 from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
+from adh.engine.report_md import render_report_markdown
 from adh.interfaces.verification import evidence, strict_type_findings
 from adh.rules import evaluate
 from adh.storage import config
@@ -292,7 +293,8 @@ def inspect_readonly(repo: Path, base: str | None = None, contract_path: Path | 
 
 
 def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
-                     out_contract: Path | None = None, out_html: Path | None = None) -> dict:
+                     out_contract: Path | None = None, out_html: Path | None = None,
+                     out_report: Path | None = None) -> dict:
     ref = git.branch(repo)
     head_tree = git.tree(repo)
     oid = git.capture_from_tree(repo, head_tree, staged=False)
@@ -312,6 +314,8 @@ def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
         report["contract_file"] = str(out_contract)
     if out_html is not None:
         export_html(repo, report, "architecture.html", out=out_html)
+    if out_report is not None:
+        export_report(repo, report, out=out_report)
     return report
 
 
@@ -407,3 +411,10 @@ def export_html(repo: Path, report: dict, name: str, out: Path | None = None) ->
     path = out if out is not None else repo / ".adh/out" / name
     config.atomic_write(path, render_html(report))
     report["html"] = str(path)
+
+
+def export_report(repo: Path, report: dict, out: Path | None = None) -> Path:
+    path = out if out is not None else repo / ".adh/out/report.md"
+    config.atomic_write(path, render_report_markdown(report))
+    report["report_markdown"] = str(path)
+    return path

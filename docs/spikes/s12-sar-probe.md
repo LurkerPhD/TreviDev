@@ -53,3 +53,17 @@
 | `nested_block_binding` | 28 | 16 | 29 | **105** | **高**：收集 `if`/`with`/`try`/`for` 块内 `AnnAssign` 与 `with ... as x:` 注解 |
 | `unannotated_param` | 16 | 23 | 31 | 53 | 诚实保留为 `unknown`（严禁猜测） |
 | `union_or_generic_annotation` | 11 | 3 | 8 | 28 | **高**：在 `type_hint()` 中解包 `X \| None`、`Optional[X]`、`list[X]`、`Self` |
+
+---
+
+## 4. M2/M3 盲区修复回测与 `httpx`（`0.27.2 -> 0.28.1`）跨版本改图 Diff 验收
+
+1. **M2 静态解析与 `must`-边校准回测（全仓耗时 `< 0.9s`，`max_cluster_size <= 12`）**：
+   - **ADH**（53 文件）：`0.329s`，`unknown = 345/2266 (15.23%)`，`clusters = 13`，`max_cluster_size = 8`，`support_base = ['adh/contracts/models.py']`。
+   - **encode/httpx**（23 文件）：`0.140s`，`unknown` 由 `25.0%` 降至 **`21.11%`**（`221/1047`），`clusters = 5`，`max_cluster_size = 5`，`support_base = ['httpx/_exceptions.py', 'httpx/_types.py', 'httpx/_utils.py']`。
+   - **Textualize/rich**（77 文件，`dir_affinity = 0.0` 蒙眼模式）：`0.378s`，`unknown` 由 `27.7%` 降至 **`24.19%`**（`943/3899`），`clusters = 26`，`max_cluster_size = 6`（消除原 `TYPE_CHECKING` 导致的 53 文件假 SCC），`support_base = ['rich/measure.py']`。
+   - **pdm-project/pdm**（136 文件）：`0.825s`，`unknown` 由 `30.0%` 降至 **`23.06%`**（`1455/6309`），`clusters = 32`，`max_cluster_size = 12`（消除原 `TYPE_CHECKING` 导致的 63 文件假 SCC），`support_base` 包含 `exceptions.py`、`markers.py`、`termui.py`、`utils.py` 等 7 个底座文件。
+2. **`httpx 0.27.2 -> 0.28.1` 真实跨版本改图与 `diff` 验收**：
+   - 在 `0.27.2` 上自动生成基线（6 模块，31 接口，44 数据类型，10 边）并经 `apply_delta` 重命名/加禁边/钉死后，于 `0.28.1` 上运行 `analyze` + `render_report_markdown`：
+   - **已钉死 `ContractGraph` 零自动覆写**；精确检出 `removed_files: ['httpx/_compat.py']`、15 个 `modified_files`（含 `httpx/_client.py`、`httpx/_models.py` 等）、`removed_edges: [['httpx.core._types', 'httpx.core._decoders']]` 及对应接口/导出漂移。
+3. **持久化回归**：4 仓清单与阈值已固化于 `tests/benchmarks/corpus.yaml`，由 `tests/test_benchmark_corpus.py` 自动化回归。

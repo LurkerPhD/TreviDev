@@ -120,15 +120,15 @@ class SnapshotIndex:
                 break
         return Binding("", False)
 
-    def lookup(self, mod: str, scope: str, name: str) -> Binding:
+    def lookup(self, mod: str, scope: str, name: str, depth: int = 0) -> Binding:
         # A value parameter may shadow an import in the same module.
         file = self.facts[self.modules[mod]]
         parts = scope.split(".") if scope else []
-        for depth in range(len(parts), -1, -1):
-            parent = ".".join(parts[:depth])
+        for idx in range(len(parts), -1, -1):
+            parent = ".".join(parts[:idx])
             locals_ = file.locals.get(parent, {})
             if name in locals_:
-                return self._resolve_value_hint(mod, parent, locals_[name], "")
+                return self._resolve_value_hint(mod, parent, locals_[name], "", depth)
             alias = self.aliases.get((mod, parent, name))
             if alias:
                 return self.follow(alias.name, alias.certain)
@@ -285,7 +285,7 @@ class SnapshotIndex:
                 if binding.name:
                     return binding
             return Binding("", False)
-        binding = self.lookup(mod, scope, chain[0])
+        binding = self.lookup(mod, scope, chain[0], depth)
         for token in chain[1:]:
             binding = self._step_chain(binding, token, depth)
             if not binding.name:

@@ -1,0 +1,69 @@
+schema_version: "1.0"
+entries:
+  - id: adh
+    local: true
+    repo_url: "local"
+    pinned_commit_sha: "HEAD"
+    subdir: "adh"
+    exclude_parts: []
+    blind_mode: false
+    expected_support_base:
+      - "adh/contracts/models.py"
+    expected_colocated_groups:
+      - ["adh/adapters/python.py", "adh/adapters/python_facts.py", "adh/adapters/python_index.py"]
+    max_cluster_size: 12
+    max_unknown_ratio: 0.18
+    max_runtime_sec: 5.0
+
+  - id: httpx
+    local: false
+    repo_url: "https://github.com/encode/httpx.git"
+    pinned_commit_sha: "e347fb5e93b91f7cf63a575f595f33db8d90fe20"
+    base_commit_sha: "609df7ecc0f7cb10a1c998aa9c269bba77337c5f"
+    target_commit_sha: "26d48e0634e6ee9cdc0533996db289ce4b430177"
+    subdir: "httpx"
+    exclude_parts: []
+    blind_mode: true
+    expected_support_base:
+      - "httpx/_exceptions.py"
+      - "httpx/_types.py"
+      - "httpx/_utils.py"
+    expected_colocated_groups:
+      - ["httpx/_urls.py", "httpx/_urlparse.py"]
+      - ["httpx/_models.py", "httpx/_content.py"]
+    max_cluster_size: 12
+    max_unknown_ratio: 0.24
+    max_runtime_sec: 5.0
+
+  - id: rich
+    local: false
+    repo_url: "https://github.com/Textualize/rich.git"
+    pinned_commit_sha: "3a109ccdffe5b2d0e30684a304fbd388e99ce57b"
+    subdir: "rich"
+    exclude_parts: ["_unicode_data"]
+    blind_mode: true
+    expected_support_base:
+      - "rich/measure.py"
+    expected_colocated_groups:
+      - ["rich/emoji.py", "rich/_emoji_replace.py"]
+      - ["rich/logging.py", "rich/_log_render.py"]
+    max_cluster_size: 12
+    max_unknown_ratio: 0.27
+    max_runtime_sec: 5.0
+
+  - id: pdm
+    local: false
+    repo_url: "https://github.com/pdm-project/pdm.git"
+    pinned_commit_sha: "c19b6f77d46ea8a7236e70618b202f6d2e85a68a"
+    subdir: "src/pdm"
+    exclude_parts: []
+    blind_mode: false
+    expected_support_base:
+      - "src/pdm/exceptions.py"
+      - "src/pdm/termui.py"
+      - "src/pdm/utils.py"
+    expected_colocated_groups:
+      - ["src/pdm/builders/base.py", "src/pdm/builders/wheel.py", "src/pdm/builders/sdist.py"]
+    max_cluster_size: 12
+    max_unknown_ratio: 0.26
+    max_runtime_sec: 5.0

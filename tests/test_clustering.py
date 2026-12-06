@@ -142,3 +142,19 @@ def test_bootstrap_d4_cross_module_draft_interfaces_datatypes_and_exports() -> N
     assert all(d.status == "draft" for d in g_sar.data_types)
     rel = next(r for r in g_sar.relations if r.source == "pkg.app" and r.target == "pkg.core")
     assert rel.payload_types == ["pkg.core.Packet"]
+
+
+def test_cyclic_local_call_bindings_terminate_without_recursion_error() -> None:
+    files = {
+        "cyc.py": (
+            "class Node:\n"
+            "    def step(self) -> 'Node':\n"
+            "        return self\n"
+            "def f():\n"
+            "    a = f()\n"
+            "    x = x.step()\n"
+            "    return a.step()\n"
+        ).encode(),
+    }
+    ir = observe("cyc", files)
+    assert ir.errors == {}

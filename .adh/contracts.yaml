@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 14
+spec_revision: 15
 layers:
 - Host
 - Analysis
@@ -47,6 +47,7 @@ modules:
   - adh/engine/mutations.py
   - adh/engine/projection.py
   - adh/engine/reconciliation.py
+  - adh/engine/report_md.py
   - adh/engine/sar_metrics.py
   - adh/engine/topology.py
   - adh/engine/folders.py
@@ -269,6 +270,16 @@ interfaces:
   module: engine
   qualified_name: adh.engine.clustering.format_sar_markdown
   signature: '(sar: dict[str, object]) -> str'
+  language: null
+- design_id: engine.render_report_markdown
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M3 dogfooding
+  module: engine
+  qualified_name: adh.engine.report_md.render_report_markdown
+  signature: '(report: dict[str, object]) -> str'
   language: null
 - design_id: engine.render_html
   status: pinned
