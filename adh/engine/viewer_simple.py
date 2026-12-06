@@ -82,7 +82,7 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .focus-frame.assumed{border-style:dashed;border-color:var(--assumed)}
 .focus-frame-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.78);border-radius:10px 10px 0 0}
 .focus-frame-head h2{font-size:15.5px;margin:0}
-.unit{position:absolute;width:224px;display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;padding:8px 10px;border-radius:8px;background:var(--surface);border:1.5px solid var(--border-strong);z-index:3;cursor:grab;user-select:none;box-shadow:0 2px 6px rgba(22,38,33,.05);transition:box-shadow .12s,opacity .12s}
+.unit{position:absolute;width:240px;display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;padding:8px 10px;border-radius:8px;background:var(--surface);border:1.5px solid var(--border-strong);z-index:3;cursor:grab;user-select:none;box-shadow:0 2px 6px rgba(22,38,33,.05);transition:box-shadow .12s,opacity .12s}
 .unit:hover{box-shadow:0 4px 12px rgba(22,38,33,.1)}
 .unit.dragging{cursor:grabbing;z-index:10;box-shadow:0 10px 26px rgba(22,38,33,.18)}
 .unit.pinned{border:2px solid var(--pinned)}
@@ -96,6 +96,7 @@ main{max-width:1760px;margin:0 auto;padding:14px 20px 24px}
 .unit-head{display:flex;justify-content:space-between;align-items:center;gap:4px}
 .unit-title{font-weight:650;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .unit-sub{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-summary{font-size:11.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.38}
 .unit-meta{display:flex;gap:4px;flex-wrap:wrap}
 .badge{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10.5px;font-weight:600;background:#e8f0ec;color:#27473e}
 .badge.cpp{background:#e6ecf8;color:#26427a}
@@ -257,8 +258,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     getHost: () => window.ADH_HOST
   };
 
-  const CARD_W = 224;
-  const CARD_H = 84;
+  const CARD_W = 240;
+  const CARD_H = 104;
   const get = id => document.getElementById(id);
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -711,20 +712,21 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const head = el('div', null, 'unit-head');
     head.append(el('div', lockPrefix + (n.name || k), 'unit-title'));
     card.append(head);
-    if (o.subtitle) card.append(el('div', o.subtitle, 'unit-sub'));
+    const summaryText = (n.summary && n.summary.trim()) ? n.summary.trim() : '作用：无';
+    card.append(el('div', summaryText, 'unit-summary'));
+    if (o.subtitle && o.subtitle !== summaryText) card.append(el('div', o.subtitle, 'unit-sub'));
 
     const meta = el('div', null, 'unit-meta');
-    if (n.lane && !n.isFileSubmodule) meta.append(el('span', n.lane, 'badge info'));
-    if (n.language) meta.append(el('span', n.language.toUpperCase(), 'badge ' + (n.language === 'cpp' ? 'cpp' : '')));
     if (n.effect_purity === 'pure') meta.append(el('span', '无副作用', 'badge pure'));
     const fnCount = (n.interfaces || []).length;
     const dtCount = (n.data_types || []).length;
-    if (fnCount || dtCount) meta.append(el('span', `${fnCount}接口 ${dtCount}类型`, 'badge'));
+    if (fnCount) meta.append(el('span', `${fnCount}接口`, 'badge'));
+    if (dtCount) meta.append(el('span', `${dtCount}类型`, 'badge'));
     const subCount = childrenMap.has(k) ? childrenMap.get(k).length : (n.members || []).length;
     if (subCount > 0) meta.append(el('span', childrenMap.has(k) ? `${subCount}子模块` : `${subCount}文件`, 'badge'));
     if (o.cyclic) meta.append(el('span', '双向循环', 'badge warn'));
-    if (godSet.has(k)) meta.append(el('span', '高耦合热点', 'badge warn'));
-    if (bridgeSet.has(k)) meta.append(el('span', '桥接节点', 'badge info'));
+    if (isBad) meta.append(el('span', '阻断违规', 'badge bad'));
+    else if (isWarn) meta.append(el('span', '告警', 'badge warn'));
     card.append(meta);
 
     attachDragHandlers(card, anchorId, o.onSelect, o.onDoubleClick || (o.canDrill ? o.onDrill : o.onSelect));
@@ -990,7 +992,12 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const frame = el('div', null, 'focus-frame ' + ((mod.contract_origin === 'human_pinned' || mod.status === 'pinned') ? 'pinned' : 'assumed'));
     const fHead = el('div', null, 'focus-frame-head');
     const lockPrefix = mod.isSyntheticGroup ? '📁 ' : mod.mutation_lock === 'frozen' ? '❄️ ' : (mod.status === 'pinned' ? '🔒 ' : '✨ ');
-    fHead.append(el('h2', lockPrefix + (mod.name || focusId)));
+    const fTitle = el('div');
+    fTitle.append(
+      el('h2', lockPrefix + (mod.name || focusId)),
+      el('div', (mod.summary && mod.summary.trim()) ? mod.summary.trim() : '作用：无', 'subline')
+    );
+    fHead.append(fTitle);
     const inspectSelfBtn = el('button', '查看本模块详情');
     inspectSelfBtn.type = 'button';
     inspectSelfBtn.onclick = ev => {
@@ -1451,6 +1458,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     }
 
     box.append(el('h2', n.name || k), el('code', k));
+    box.append(el('div', '作用：' + ((n.summary && n.summary.trim()) ? n.summary.trim() : '无'), 'row'));
     const meta = el('div', null, 'unit-meta');
     meta.style.margin = '6px 0';
     for (const [txt, cls] of [
@@ -1510,7 +1518,20 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         stageAndRefresh(op);
       };
       row2.append(edgeKind, targetSel, edgeBtn);
-      actions.append(row1, row2);
+      const row3 = el('div', null, 'action-row');
+      const nameInput = el('input');
+      nameInput.placeholder = '模块名称';
+      nameInput.value = n.name || '';
+      nameInput.style.flex = '1';
+      const sumInput = el('input');
+      sumInput.placeholder = '模块作用描述（由 Agent 或人工填写）';
+      sumInput.value = n.summary || '';
+      sumInput.style.flex = '2';
+      const descBtn = el('button', '保存描述');
+      descBtn.type = 'button';
+      descBtn.onclick = () => stageAndRefresh({ op: 'set_description', design_id: k, name: nameInput.value, summary: sumInput.value });
+      row3.append(nameInput, sumInput, descBtn);
+      actions.append(row1, row2, row3);
       box.append(actions);
     }
 

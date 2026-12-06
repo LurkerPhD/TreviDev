@@ -139,6 +139,13 @@ def lock(design_id: str, lock: str = "frozen", json: bool = False) -> None:
     mutation("set_lock", json, True, design_id=design_id, lock=lock)
 
 
+@app.command("set-description")
+@protected
+def set_description(design_id: str, summary: str | None = None, name: str | None = None,
+                    approve: bool = False, json: bool = False) -> None:
+    mutation("set_description", json, approve, design_id=design_id, summary=summary, name=name)
+
+
 @app.command()
 @protected
 def pin(design_id: str | None = typer.Argument(None), actor: str = "human", json: bool = False) -> None:

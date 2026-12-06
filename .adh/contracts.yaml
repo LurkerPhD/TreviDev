@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 16
+spec_revision: 17
 layers:
 - Host
 - Analysis
@@ -15,6 +15,7 @@ modules:
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
   name: Domain contracts
+  summary: 定义全系统共享的纯 Pydantic 契约模型、闭合词表与模块归属解析规则。
   parent: null
   members:
   - adh/contracts/__init__.py
@@ -36,6 +37,7 @@ modules:
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
   name: Graph engine
+  summary: 执行语言无关的图码差分、拓扑分层、模块聚类、变更原语与视图投影。
   parent: null
   members:
   - adh/engine/__init__.py
@@ -70,6 +72,7 @@ modules:
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
   name: Host guardrails
+  summary: 执行静态写保护锁、Python 严类型与反糊弄检查以及副作用隔离门禁。
   parent: null
   members:
   - adh/rules/__init__.py
@@ -93,6 +96,7 @@ modules:
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
   name: Git and Python adapters
+  summary: 封装 Git 不可变快照捕获、多语言静态符号提取、Pyright 检查与测试执行器。
   parent: null
   members:
   - adh/adapters/__init__.py
@@ -121,6 +125,7 @@ modules:
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
   name: Local state
+  summary: 负责 .adh/ 配置文件原子读写与 SQLite WAL 状态及防篡改摘要持久化。
   parent: null
   members:
   - adh/storage/__init__.py
@@ -141,6 +146,7 @@ modules:
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
   name: CLI and host hooks
+  summary: 提供 CLI 命令、工作流编排、Agent 钩子、MCP 协作接口与本地工作台服务。
   parent: null
   members:
   - adh/__init__.py
@@ -949,6 +955,7 @@ data_types:
   kind: class
   fields:
     name: str
+    summary: str
     parent: str | None
     members: list[str]
     exports: list[str]

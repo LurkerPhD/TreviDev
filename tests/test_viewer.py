@@ -289,3 +289,27 @@ def test_simple_crossing_minimization_algorithm_with_node() -> None:
     assert res["ordered1"] == res["ordered2"]
     assert res["geomCross"] == 1
     assert res["geomParallel"] == 0
+
+
+def test_module_summary_and_set_description_seam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    report = _sample_report()
+    app_node = next(n for n in report["nodes"] if n["design_id"] == "app")  # type: ignore[index]
+    assert app_node["summary"] == ""
+
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    (tmp_path / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+    update_graph(tmp_path, [{"op": "create_module", "design_id": "app", "name": "app", "members": ["app.py"]}])
+
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        ["graph", "set-description", "app", "--name", "应用入口", "--summary", "负责请求路由与流程编排", "--json"],
+        catch_exceptions=False,
+    )
+    assert res.exit_code == 0
+    data = json.loads(res.stdout)
+    mod = next(m for m in data["graph"]["modules"] if m["design_id"] == "app")
+    assert mod["name"] == "应用入口"
+    assert mod["summary"] == "负责请求路由与流程编排"

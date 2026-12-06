@@ -64,7 +64,7 @@ def _node(key: str, module: Module | None, layout: dict, graph: ContractGraph | 
         lang = (file_languages or {}).get(key, "unknown")
         coh = _module_cohesion([key], fg) if fg is not None else 1.0
         return {
-            "design_id": key, "name": key, "module_role": "domain", "lane": "Observed files",
+            "design_id": key, "name": key, "summary": "", "module_role": "domain", "lane": "Observed files",
             "parent": None, "members": [key], "contract_origin": None, "status": "observed",
             "language": lang, "effect_purity": "effectful", "onboarding_tier": "observed_legacy",
             "target_path": None, "exports": [], "mutation_lock": "unlocked",
@@ -76,7 +76,7 @@ def _node(key: str, module: Module | None, layout: dict, graph: ContractGraph | 
         module.module_role != "domain_core" and bool(set(module.members) & sfiles)
     )
     return {
-        "design_id": key, "name": module.name or key, "module_role": module.module_role, "lane": module.lane,
+        "design_id": key, "name": module.name or key, "summary": module.summary, "module_role": module.module_role, "lane": module.lane,
         "parent": module.parent, "members": module.members, "contract_origin": module.contract_origin,
         "status": effective_status(graph, module) if graph else module.status,
         "language": module.language, "effect_purity": module.effect_purity,

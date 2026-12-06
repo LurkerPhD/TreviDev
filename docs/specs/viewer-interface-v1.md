@@ -39,7 +39,8 @@ Embedded inside `<script type="application/json" id="adh-viewer-payload">` (and 
 }
 ```
 
-- `report`: Preserves lossless `nodes` (including `exports`, `interfaces`, `data_types`, `cohesion`, `is_support_base`), `edges` (including `modalities`, `target_symbols`, `payload_types`, `issues`, `observations`), `mappings`, `findings`, `delta`, `progress`, `burn_down`, `oracles`, `slices`, `sar`, `cycles`, `god_nodes`, and `layers`.
+- `report`: Preserves lossless `nodes` (including `summary`, `exports`, `interfaces`, `data_types`, `cohesion`, `is_support_base`), `edges` (including `modalities`, `target_symbols`, `payload_types`, `issues`, `observations`), `file_edges`, `mappings`, `findings`, `delta`, `progress`, `burn_down`, `oracles`, `slices`, `sar`, `cycles`, `god_nodes`, and `layers`.
+- **Agent/LLM Enrichment Seam**: `Module.summary` carries an optional responsibility summary (default `""`, rendered as `作用：无` when no Agent/human has filled it), updated declaratively via `{"op": "set_description", "design_id": ..., "name": ..., "summary": ...}` or `adh graph set-description`.
 - `layout`: Reserved `null` in Phase 1; Phase 2 deterministic Sugiyama `LayoutScene` coordinates populate this field without breaking `schema_version: "1.0"` renderers.
 
 ---

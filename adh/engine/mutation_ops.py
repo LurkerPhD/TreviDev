@@ -207,6 +207,14 @@ def op_lock(graph: ContractGraph, design_id: str, lock: str) -> None:
     module(graph, design_id).mutation_lock = cast(MutationLock, lock)
 
 
+def op_describe(graph: ContractGraph, design_id: str, summary: str | None = None, name: str | None = None) -> None:
+    target = module(graph, design_id)
+    if name is not None:
+        target.name = name.strip()
+    if summary is not None:
+        target.summary = summary.strip()
+
+
 def op_mark_delete(graph: ContractGraph, design_id: str) -> None:
     item = node(graph, design_id)
     item.status = "pending_delete"

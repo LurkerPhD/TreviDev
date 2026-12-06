@@ -10,4 +10,5 @@
 - All `Record` models enforce `extra="forbid"`.
 - Closed enums in `vocabulary.py` are AST-checked by `tools/glossary_sync.py` Gate 4; any enum/term change requires updating `docs/glossary.yaml` + `docs/architecture/hld.md` + running `python3 tools/glossary_sync.py --generate` in the same commit.
 - `ContractGraph` MUST stay language-agnostic: `ContractLanguage` is an open validated lowercase identifier (`^[a-z][a-z0-9_+-]*$`), and `ObservationIR` carries `file_languages` + `linkable_languages` so downstream analysis needs no language hardcoding.
+- `Module.summary` stores an optional concise responsibility description (populated by an Agent/LLM or human via `set_description`; empty `""` by default in zero-LLM mode).
 - Changing pinned public models or `owner`, `effective_status`, or `relative_path` signatures requires explicit contract approval.

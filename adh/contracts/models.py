@@ -73,6 +73,7 @@ class Managed(Record):
 
 class Module(Managed):
     name: str = ""
+    summary: str = ""
     parent: str | None = None
     members: list[str] = Field(default_factory=list)
     exports: list[str] = Field(default_factory=list)

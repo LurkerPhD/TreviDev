@@ -16,7 +16,7 @@ _OPERATIONS = {
     "set_datatype": ops.op_datatype, "remove_datatype": ops.op_remove_datatype,
     "add_edge": ops.op_edge, "forbid_edge": ops.op_forbid, "remove_edge": ops.op_remove_edge,
     "set_oracle": ops.op_oracle, "remove_oracle": ops.op_remove_oracle,
-    "set_lock": ops.op_lock, "mark_delete": ops.op_mark_delete, "pin": ops.op_pin,
+    "set_lock": ops.op_lock, "set_description": ops.op_describe, "mark_delete": ops.op_mark_delete, "pin": ops.op_pin,
 }
 
 
@@ -163,6 +163,11 @@ def remove_oracle(graph: ContractGraph, design_id: str, *, approved: bool = Fals
 
 def set_lock(graph: ContractGraph, design_id: str, lock: str, *, approved: bool = False) -> ContractGraph:
     return _one(graph, "set_lock", approved, design_id=design_id, lock=lock)
+
+
+def set_description(graph: ContractGraph, design_id: str, summary: str | None = None,
+                    name: str | None = None, *, approved: bool = False) -> ContractGraph:
+    return _one(graph, "set_description", approved, design_id=design_id, summary=summary, name=name)
 
 
 def mark_delete(graph: ContractGraph, design_id: str, *, approved: bool = False) -> ContractGraph:
