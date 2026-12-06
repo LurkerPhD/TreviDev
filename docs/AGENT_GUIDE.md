@@ -1,0 +1,121 @@
+# ADH Agent 使用与大模型接入指南
+
+本文档面向接入 ADH 受管仓库的 Coding Agent（如 Claude Code、OpenCode、Codex、Copilot 等），说明**如何配置统一的大语言模型调用口**，以及**如何由 Agent 自主填写模块名称与职责说明**。
+
+---
+
+## 1. 核心原则与控制边界
+
+- **确定性内核零 LLM 依赖**：静态观测（`observe`）、图码差分（`diff`）、护栏校验（`lint` / `check`）与模块聚类（SAR）100% 确定性执行，不依赖任何大模型。
+- **Agent 只产出声明式契约变更**：任何对模块名称、职责说明、边界、接口或依赖的修改，**必须**通过 `adh graph` 原语或 `adh graph apply-delta` 提交；**严禁**直接手改受 `policy_digest` 保护的 `.adh/contracts.yaml`（`status: pinned` 条目）或 `.adh/rules/guardrails.yaml`。
+
+---
+
+## 2. 统一大模型调用口配置（`adh/adapters/agent_runner.py`）
+
+ADH 参照 `deepf2c` 的 Profile 模式提供统一的大模型 CLI 调用接口，支持在配置文件与命令行之间无缝切换后端。
+
+### 2.1 配置加载优先级（从高到低）
+1. **显式配置文件路径**（`config_path` 参数）；
+2. **环境变量 `ADH_AGENT_CMD`**：例如 `export ADH_AGENT_CMD="claude -p --output-format json"`（适合 CI 或临时覆盖）；
+3. **仓库级配置**：`.adh/agents.yaml` 或 `.adh/agents.json`；
+4. **用户全局配置**：`~/.adh/agents.yaml`；
+5. **内置默认 Profile**：依次探测 `claude`、`opencode`、`codex`、`copilot`（自动选用本机 `PATH` 中第一个可用的可执行文件）。
+
+### 2.2 配置文件示例（`.adh/agents.yaml`）
+
+```yaml
+default_agent: claude
+timeout_seconds: 120
+agents:
+  - name: claude
+    args: ["claude", "-p", "--output-format", "json"]
+    input_mode: stdin          # 通过标准输入传长提示词，避免命令行参数长度上限
+    timeout_seconds: 180
+
+  - name: opencode
+    args: ["opencode", "run", "{prompt}", "--auto"]
+    input_mode: arg
+
+  - name: codex
+    args: ["codex", "exec", "{prompt}", "--sandbox", "workspace-write"]
+    input_mode: arg
+
+  - name: copilot
+    args: ["copilot", "-p", "{prompt}", "--model", "auto"]
+    input_mode: arg
+```
+
+> 兼容 `deepf2c` 的 `{"agent": [...]}` JSON 格式；`{continue}` 占位符会在续接会话时自动展开为 `--continue`。
+
+### 2.3 自检与错误语义
+- 查看当前可用后端：
+  ```bash
+  adh agent list --json
+  adh agent check --json
+  ```
+- 调用口严格区分两类失败：
+  - **`AgentUnavailable`**：命令未安装、超时（杀掉整棵进程组）或返回非零退出码。非严格模式下（如 `adh observe --describe`）会优雅降级，模块保留为空描述（视图显示 `作用：无`）。
+  - **`SeamFailed`**：模型返回了内容，但 `stdout` 不是合法 JSON 或未通过 Pydantic 契约校验（仅解析 `stdout`，自动剥离 `stderr` 告警日志与 Markdown 代码块围栏）。原始输入输出会留档至 `.adh/out/agent_logs/` 便于排查。
+
+---
+
+## 3. 由 Agent 自己填写模块名称与职责说明
+
+所有模块卡片在架构视图中只展示**模块名称（`name`）**、**职责说明（`summary`）**以及客观度量（`无副作用`、接口数、文件数、异常角标）。当还没有填过描述时，视图默认显示 `作用：无`。
+
+Agent 可通过以下**两条标准路径**补齐描述：
+
+### 路径 A：通过统一大模型口自动批量填充（带 SQLite 缓存）
+- **存量冷启动同时生成描述并导出视图**：
+  ```bash
+  adh observe --describe --html --out .adh/out/architecture.html --json
+  ```
+- **为当前 `.adh/contracts.yaml` 中缺少描述的模块批量补全**：
+  ```bash
+  adh graph describe --json                 # 默认仅补全 summary 为空的草案模块
+  adh graph describe --force --approve      # 强制重新生成并提交（touches pinned 时需 --approve）
+  ```
+- 结果按模块内容签名缓存在 `.adh/state.db`，模块代码与接口未变时重复运行零额外调用。
+
+### 路径 B：由当前会话中的 Coding Agent 直接读代码后填写
+当你（当前正在工作的 Coding Agent）已经阅读过模块源码与接口时，可以直接通过结构化命令或 `delta.json` 写入：
+
+- **单模块更新**：
+  ```bash
+  adh graph set-description <design_id> --name "<权威中文模块名>" --summary "<不超过40字的职责说明>" --json
+  ```
+  > 若该模块已 `pinned`，追加 `--approve`。
+
+- **多模块批量更新（推荐）**：生成 `delta.json` 并一次原子提交：
+  ```json
+  [
+    {
+      "op": "set_description",
+      "design_id": "engine",
+      "name": "图分析引擎",
+      "summary": "执行语言无关的图码差分、拓扑分层、模块聚类与视图投影。"
+    }
+  ]
+  ```
+  ```bash
+  adh graph apply-delta delta.json --approve --json
+  ```
+
+### 命名与描述编写规范
+1. **必须使用软件工程权威中文术语**（如“控制台渲染引擎”“传输层实现”“静态检查门禁”），禁止生造词；
+2. **`summary` 控制在 1 句话（40 字以内）**，只陈述客观职责边界，不写夸大或模糊措辞；
+3. **严格基于真实代码**：必须核对模块的 `members` 文件与 `interfaces` / `data_types` 后再填写。
+
+---
+
+## 4. 日常受控开发常用命令速查
+
+| 命令 | 用途 |
+|---|---|
+| `adh init --install-hooks` | 初始化 `.adh/` 并自动注入宿主 Hooks、`.mcp.json` 与 `.claude/skills/` |
+| `adh xray --html` | 基于当前快照导出自包含 HTML 架构视图（含左侧模块树与最小交叉自由画布） |
+| `adh diff HEAD --html` | 对比当前工作区与基线的结构差异并导出视图 |
+| `adh check --staged` | 提交前强制门禁校验（图码对齐、严类型、纯度隔离、防篡改） |
+| `adh ui` | 启动本地工作台（`/?renderer=simple` 接入新版交互视图） |
+| `adh mcp` | 启动本地 MCP 协作服务 |

@@ -4,6 +4,7 @@
 - `glossary.yaml`: **Single Source of Truth (SSOT)** for canonical terms, enums, `code_bindings`, `deprecated_aliases`, and `judgments`.
 - `glossary.md` & `../schemas/vocabulary.json`: **Generated** from `glossary.yaml` (hash-locked; never edit by hand — run `python3 tools/glossary_sync.py --generate`).
 - `architecture/hld.md`: Authoritative High-Level Design (HLD v2.0 Candidate Baseline); checked by Gate 5 for enum coverage and scanned by Gate 3.
+- `AGENT_GUIDE.md`: Coding Agent usage guide covering unified `agent_runner` configuration (`.adh/agents.yaml`, `ADH_AGENT_CMD`) and module description workflows (`adh graph describe`, `adh graph set-description`); scanned by Gate 3.
 - `specs/*.md`: Normative LLDs (`phase1-backend-lld.md`, `sar-and-layout-lld.md`, `viewer-interface-v1.md`, `contract-graph-protocol.md`, `gates.md`, `requirements.md`); scanned by Gate 3.
 - `spikes/*.md`: Empirical Stage 0 / Wave 1–3 spike reports; scanned by Gate 3.
 - `plan/`: Gitignored local execution plans — never commit.

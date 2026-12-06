@@ -111,11 +111,11 @@ def install(repo: Path) -> None:
     if shared:
         git.git(repo, "config", "--local", "core.hooksPath", hook.parent.resolve().as_posix())
     config.atomic_write(path, json.dumps(settings, indent=2) + "\n")
-    relative = Path("adh-folder-sync/SKILL.md")
-    skill = repo / ".claude/skills" / relative
-    if not skill.exists():
-        source = Path(__file__).parent / "skills" / relative
-        config.atomic_write(skill, source.read_text(encoding="utf8"))
+    for relative in (Path("adh-folder-sync/SKILL.md"), Path("adh-agent-guide/SKILL.md")):
+        skill = repo / ".claude/skills" / relative
+        if not skill.exists():
+            source = Path(__file__).parent / "skills" / relative
+            config.atomic_write(skill, source.read_text(encoding="utf8"))
     mcp = repo / ".mcp.json"
     document = json.loads(mcp.read_bytes()) if mcp.exists() else {}
     servers = document.setdefault("mcpServers", {})

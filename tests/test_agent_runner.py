@@ -169,3 +169,15 @@ def test_cli_agent_list_graph_describe_and_observe_describe(tmp_path: Path, monk
     obs_res = runner.invoke(app, ["observe", "--repo", str(ext), "--describe", "--json"], catch_exceptions=False)
     assert obs_res.exit_code == 0
     assert json.loads(obs_res.stdout)["semantic_enrichment"]["status"] == "unavailable"
+
+
+def test_hooks_install_adds_adh_agent_guide_skill(tmp_path: Path) -> None:
+    from adh.interfaces import hooks
+
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    hooks.install(tmp_path)
+    skill = tmp_path / ".claude/skills/adh-agent-guide/SKILL.md"
+    assert skill.is_file()
+    text = skill.read_text(encoding="utf-8")
+    assert ".adh/agents.yaml" in text and "set-description" in text
