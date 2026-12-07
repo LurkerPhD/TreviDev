@@ -137,7 +137,7 @@ def test_cli_agent_list_graph_describe_and_observe_describe(tmp_path: Path, monk
 
     stub_script = (
         "import json, sys; _ = sys.stdin.read(); "
-        "print(json.dumps({'modules': [{'design_id': 'app', 'name': '应用入口', 'summary': '处理主程序启动入口。'}]}))"
+        "print(json.dumps({'modules': [{'design_id': 'app', 'name': '应用入口', 'summary': '处理主程序启动入口。', 'member_summaries': {'app.py': '定义应用入口函数'}}]}))"
     )
     _write_agent_cfg(tmp_path, stub_script, mode="stdin")
     monkeypatch.delenv("ADH_AGENT_CMD", raising=False)
@@ -157,6 +157,7 @@ def test_cli_agent_list_graph_describe_and_observe_describe(tmp_path: Path, monk
     app_mod = next(m for m in desc_data["graph"]["modules"] if m["design_id"] == "app")
     assert app_mod["name"] == "应用入口"
     assert app_mod["summary"] == "处理主程序启动入口。"
+    assert app_mod["member_summaries"] == {"app.py": "定义应用入口函数"}
 
     # observe --describe gracefully works with external repo too
     ext = tmp_path / "ext"

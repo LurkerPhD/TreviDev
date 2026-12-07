@@ -135,6 +135,8 @@ def extract_html_metrics(html_path: Path) -> dict[str, object]:
         return {
             "modules_total": 0,
             "described_modules": 0,
+            "files_total": 0,
+            "described_files": 0,
             "matched": 0,
             "total": 0,
             "forbidden_edges": 0,
@@ -148,10 +150,19 @@ def extract_html_metrics(html_path: Path) -> dict[str, object]:
     nodes = report.get("nodes") if isinstance(report.get("nodes"), list) else []
     arch_nodes = [n for n in nodes if isinstance(n, dict) and not _is_loose_file_node(n)]
     described = sum(1 for n in arch_nodes if str(n.get("summary") or "").strip())
+    files_total = 0
+    described_files = 0
+    for n in arch_nodes:
+        members = n.get("members") if isinstance(n.get("members"), list) else []
+        msum = n.get("member_summaries") if isinstance(n.get("member_summaries"), dict) else {}
+        files_total += len(members)
+        described_files += sum(1 for p in members if str(msum.get(str(p)) or "").strip())
     prog = report.get("progress") if isinstance(report.get("progress"), dict) else {}
     return {
         "modules_total": len(arch_nodes),
         "described_modules": described,
+        "files_total": files_total,
+        "described_files": described_files,
         "matched": int(prog.get("matched") or 0),
         "total": int(prog.get("total") or 0),
         "forbidden_edges": int(prog.get("forbidden_edges") or 0),
@@ -244,6 +255,8 @@ def render_index_html(samples: list[dict[str, object]]) -> str:
         m: dict[str, object] = metrics if isinstance(metrics, dict) else {}
         mods = int(m.get("modules_total") or 0)
         described = int(m.get("described_modules") or 0)
+        files_total = int(m.get("files_total") or 0)
+        described_files = int(m.get("described_files") or 0)
         matched = int(m.get("matched") or 0)
         total = int(m.get("total") or 0)
         forbidden = int(m.get("forbidden_edges") or 0)
@@ -253,7 +266,8 @@ def render_index_html(samples: list[dict[str, object]]) -> str:
         forb_cls = " bad" if forbidden > 0 else ""
         badges = (
             f'<span class="badge">架构模块 {mods}</span>'
-            f'<span class="badge">已填职责 {described}/{mods}</span>'
+            f'<span class="badge">模块职责 {described}/{mods}</span>'
+            f'<span class="badge">文件职责 {described_files}/{files_total}</span>'
             f'<span class="badge">契约匹配 {matched}/{total}</span>'
             f'<span class="badge{forb_cls}">违规依赖 {forbidden}</span>'
             f'<span class="badge">未归属文件 {unowned}</span>'

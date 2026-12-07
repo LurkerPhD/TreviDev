@@ -74,6 +74,7 @@ class Managed(Record):
 class Module(Managed):
     name: str = ""
     summary: str = ""
+    member_summaries: dict[str, str] = Field(default_factory=dict)
     parent: str | None = None
     members: list[str] = Field(default_factory=list)
     exports: list[str] = Field(default_factory=list)
@@ -99,6 +100,13 @@ class Module(Managed):
     @classmethod
     def validate_target(cls, target: str | None) -> str | None:
         return relative_path(target) if target is not None else None
+
+    @field_validator("member_summaries")
+    @classmethod
+    def validate_member_summaries(cls, member_summaries: dict[str, str]) -> dict[str, str]:
+        for path in member_summaries:
+            relative_path(path)
+        return member_summaries
 
 
 class PublicInterface(Managed):

@@ -381,6 +381,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const groupNode = {
       design_id: gid,
       name: `${dir}/`,
+      summary: `未归属目录（${dir}/，共 ${items.length} 个未纳入契约的文件）`,
       module_role: 'domain',
       lane: '未归属目录',
       parent: null,
@@ -895,7 +896,8 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const head = el('div', null, 'unit-head');
     head.append(el('div', lockPrefix + (n.name || k), 'unit-title'));
     card.append(head);
-    const summaryText = (n.summary && n.summary.trim()) ? n.summary.trim() : '作用：无';
+    const defaultSummary = isLooseFileNode(n) ? '未归属源码文件（尚未纳入架构模块）' : '作用：无';
+    const summaryText = (n.summary && n.summary.trim()) ? n.summary.trim() : defaultSummary;
     card.append(el('div', summaryText, 'unit-summary'));
     if (o.subtitle && o.subtitle !== summaryText) card.append(el('div', o.subtitle, 'unit-sub'));
 
@@ -1021,6 +1023,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
     const members = (mod.members || []).slice().sort();
     if (members.length > 1) {
       const mSet = new Set(members);
+      const memberSummaries = (mod.member_summaries && typeof mod.member_summaries === 'object') ? mod.member_summaries : {};
       const commonPrefix = members[0].includes('/') ? members[0].slice(0, members[0].lastIndexOf('/') + 1) : '';
       const items = members.map(path => {
         const shortName = commonPrefix && path.startsWith(commonPrefix) ? path.slice(commonPrefix.length) : path;
@@ -1028,6 +1031,7 @@ aside{background:var(--surface);border:1px solid var(--border);border-radius:9px
         return {
           design_id: path,
           name: shortName,
+          summary: memberSummaries[path] || '',
           subtitle: path,
           members: [path],
           language: mod.language,

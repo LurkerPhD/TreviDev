@@ -207,12 +207,24 @@ def op_lock(graph: ContractGraph, design_id: str, lock: str) -> None:
     module(graph, design_id).mutation_lock = cast(MutationLock, lock)
 
 
-def op_describe(graph: ContractGraph, design_id: str, summary: str | None = None, name: str | None = None) -> None:
+def op_describe(
+    graph: ContractGraph,
+    design_id: str,
+    summary: str | None = None,
+    name: str | None = None,
+    member_summaries: dict[str, str] | None = None,
+) -> None:
     target = module(graph, design_id)
     if name is not None:
         target.name = name.strip()
     if summary is not None:
         target.summary = summary.strip()
+    if member_summaries is not None:
+        allowed = set(target.members)
+        for path, desc in member_summaries.items():
+            cleaned = desc.strip()
+            if path in allowed and cleaned:
+                target.member_summaries[path] = cleaned
 
 
 def op_mark_delete(graph: ContractGraph, design_id: str) -> None:

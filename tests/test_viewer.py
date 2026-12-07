@@ -367,6 +367,8 @@ def test_simple_tree_sidebar_contains_architecture_modules_only(tmp_path: Path) 
     tree_fn_m = re.search(r"function renderModuleTree\(\) \{(.*?)function currentViewKey\(\)", html, re.S)
     assert tree_fn_m is not None
     assert "for (const fid of state.focusStack)" not in tree_fn_m.group(1)
+    assert "memberSummaries[path]" in html
+    assert "未归属源码文件" in html
 
     node_bin = shutil.which("node")
     if node_bin is not None:

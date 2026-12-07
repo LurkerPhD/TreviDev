@@ -32,6 +32,8 @@ def test_render_index_html_escapes_and_includes_metrics_without_showcase() -> No
             "metrics": {
                 "modules_total": 6,
                 "described_modules": 4,
+                "files_total": 10,
+                "described_files": 8,
                 "matched": 10,
                 "total": 12,
                 "forbidden_edges": 1,
@@ -45,7 +47,8 @@ def test_render_index_html_escapes_and_includes_metrics_without_showcase() -> No
     assert "showcase.html" not in rendered
     assert 'href="demo.html"' in rendered
     assert "架构模块 6" in rendered
-    assert "已填职责 4/6" in rendered
+    assert "模块职责 4/6" in rendered
+    assert "文件职责 8/10" in rendered
     assert "契约匹配 10/12" in rendered
     assert "违规依赖 1" in rendered
     assert "基线 abcdef12" in rendered

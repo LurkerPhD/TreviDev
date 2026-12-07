@@ -1,6 +1,6 @@
 schema_version: '2.1'
-baseline_ref: main
-spec_revision: 18
+baseline_ref: feat/member-file-summaries
+spec_revision: 20
 layers:
 - Host
 - Analysis
@@ -14,8 +14,13 @@ modules:
   governance_coverage: required_upfront
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
-  name: Domain contracts
-  summary: 定义全系统共享的纯 Pydantic 契约模型、闭合词表与模块归属解析规则。
+  name: 领域契约模型
+  summary: 定义纯 Pydantic 契约模型、状态词汇与逻辑所有权解析。
+  member_summaries:
+    adh/contracts/__init__.py: 聚合导出共享契约的包初始化入口。
+    adh/contracts/models.py: 定义契约图、模块、接口与观测等核心数据模型。
+    adh/contracts/ownership.py: 依据设计契约解析文件与符号的逻辑归属模块。
+    adh/contracts/vocabulary.py: 提供受词汇表约束的封闭状态与关系类型定义。
   parent: null
   members:
   - adh/contracts/__init__.py
@@ -36,8 +41,26 @@ modules:
   governance_coverage: required_upfront
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
-  name: Graph engine
-  summary: 执行语言无关的图码差分、拓扑分层、模块聚类、变更原语与视图投影。
+  name: 图分析引擎
+  summary: 以纯函数完成契约图协调、SAR 聚类、拓扑测量与无损投影。
+  member_summaries:
+    adh/engine/__init__.py: 纯契约图与观测变换引擎的包入口。
+    adh/engine/analysis.py: 执行快照协调并计算客观 X-Ray 结构度量。
+    adh/engine/bootstrap.py: 从静态观测装配观测态契约图基线。
+    adh/engine/clustering.py: 实现确定性的四阶段 SAR 聚类流水线。
+    adh/engine/dependencies.py: 经 LCA 兄弟聚合检查导出、符号与依赖债。
+    adh/engine/evidence.py: 从不可变候选与钉定预言机推导验证输入闭包。
+    adh/engine/folders.py: 依逻辑归属规划物理迁移并重写静态导入。
+    adh/engine/hardening.py: 生成仅注解编辑并证明可执行 AST 等价。
+    adh/engine/mutation_ops.py: 实现契约图协议 v2.1 的纯图变更原语。
+    adh/engine/mutations.py: 提供原子图变更 API，无效批量即抛错。
+    adh/engine/projection.py: 将 CLI 报告离线只读投影为 HTML。
+    adh/engine/reconciliation.py: 不猜测身份地匹配声明边界与公开符号。
+    adh/engine/report_md.py: 确定性渲染 Markdown 架构简报。
+    adh/engine/sar_metrics.py: 计算 SAR 聚类的确定性结构度量与诊断。
+    adh/engine/topology.py: 对观测模块依赖做确定性结构测量。
+    adh/engine/viewer.py: 定义可替换的纯可视化契约与渲染器注册表。
+    adh/engine/viewer_simple.py: 实现自包含 HTML 的简单渲染器。
   parent: null
   members:
   - adh/engine/__init__.py
@@ -71,8 +94,15 @@ modules:
   governance_coverage: required_upfront
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
-  name: Host guardrails
-  summary: 执行静态写保护锁、Python 严类型与反糊弄检查以及副作用隔离门禁。
+  name: 主机护栏规则
+  summary: 以纯函数实现变更锁、Python 策略与启发式告警护栏。
+  member_summaries:
+    adh/rules/__init__.py: 导出纯宿主护栏的包入口。
+    adh/rules/boundaries.py: 实施修改锁与第三方依赖声明校验。
+    adh/rules/evaluate.py: 对比候选与基线字节并汇总显式规则输入。
+    adh/rules/python_policy.py: 执行候选侧确定性 Python 策略检查。
+    adh/rules/source.py: 从不可变 Python 字节提取事实，不执行导入。
+    adh/rules/warnings.py: 产出启发式诊断，不授予或拒绝提交。
   parent: null
   members:
   - adh/rules/__init__.py
@@ -95,8 +125,21 @@ modules:
   governance_coverage: required_upfront
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
-  name: Git and Python adapters
-  summary: 封装 Git 不可变快照捕获、多语言静态符号提取、Pyright 检查与测试执行器。
+  name: Git 与语言前端适配器层
+  summary: 封装 Git 快照捕获、语言前端解析与测试/构建预言机。
+  member_summaries:
+    adh/adapters/__init__.py: 定义快照缓存与语言适配器协议接口。
+    adh/adapters/agent_runner.py: 统一配置驱动的 CLI LLM/Agent 调用适配器。
+    adh/adapters/cpp.py: 基于 libclang 解析 C++ 并生成规范签名与 USR。
+    adh/adapters/cpp_build.py: 将编译数据库参数转换为私有快照树编译命令。
+    adh/adapters/git.py: 捕获不可变 Git 树并按树批量读取 blob。
+    adh/adapters/oracles.py: 在全新快照目录内以有界方式重放受保护测试。
+    adh/adapters/python.py: 面向不可变快照内容的 Python 语言适配器。
+    adh/adapters/python_facts.py: 在绑定项目名之前提取单文件可缓存词法事实。
+    adh/adapters/python_index.py: 将逐文件事实绑定到单一快照的模块表。
+    adh/adapters/registry.py: 惰性语言前端注册、确定性合并与工具探测。
+    adh/adapters/sampling_worker.py: 在隔离测试进程及其子进程中采样类型信息。
+    adh/adapters/type_sampling.py: 在隔离物化的快照字节中运行测试与 Pyright。
   parent: null
   members:
   - adh/adapters/__init__.py
@@ -125,8 +168,12 @@ modules:
   governance_coverage: required_upfront
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
-  name: Local state
-  summary: 负责 .adh/ 配置文件原子读写与 SQLite WAL 状态及防篡改摘要持久化。
+  name: 本地配置与状态存储层
+  summary: 原子写入 Git 托管配置，并提供分支围栏的 SQLite 状态与缓存。
+  member_summaries:
+    adh/storage/__init__.py: 本地控制面持久化包初始化。
+    adh/storage/config.py: 原子读写 Git 托管的契约与守护配置文件。
+    adh/storage/state.py: 分支作用域分析围栏与内容寻址语法缓存。
   parent: null
   members:
   - adh/storage/__init__.py
@@ -146,8 +193,24 @@ modules:
   governance_coverage: required_upfront
   change_authority: human_approval
   confirmed_by: Phase 1 task / HLD section 10.2
-  name: CLI and host hooks
-  summary: 提供 CLI 命令、工作流编排、Agent 钩子、MCP 协作接口与本地工作台服务。
+  name: CLI 与宿主集成接口层
+  summary: 提供 CLI、宿主钩子、MCP、工作台与快照工作流编排。
+  member_summaries:
+    adh/__init__.py: 面向不可变 Git 快照的架构监督包入口。
+    adh/__main__.py: 以模块方式启动 ADH 命令行主入口。
+    adh/interfaces/__init__.py: 命令行与宿主入口包初始化。
+    adh/interfaces/cli.py: 观察并门禁 Git 仓库的 ADH 命令集合。
+    adh/interfaces/folder_sync.py: 在写锁下预览并应用快照绑定的目录计划。
+    adh/interfaces/graph.py: 图变更 API 的 Typer 命令界面。
+    adh/interfaces/harden.py: 协调注解提案、独立函数体锁与发布流程。
+    adh/interfaces/hooks.py: 安装增量钩子配置并处理宿主 JSON 事件。
+    adh/interfaces/mcp.py: 基于换行分隔标准输入输出的 MCP 查询与草稿工具。
+    adh/interfaces/output.py: 共享输出格式与命令错误处理。
+    adh/interfaces/semantics.py: 基于统一 agent_runner 的结构化语义增强接缝。
+    adh/interfaces/verification.py: 缓存验证证据并仅结算可信不可变候选。
+    adh/interfaces/workbench.py: 本地 FastAPI 工作台，以离线投影为唯一画布。
+    adh/interfaces/workbench_page.py: 为实时 X-Ray 渲染器添加图编辑控件。
+    adh/interfaces/workflow.py: 为 CLI 与宿主门禁编排同一不可变分析。
   parent: null
   members:
   - adh/__init__.py
@@ -309,7 +372,7 @@ interfaces:
   confirmed_by: Phase 1 viewer interface v1
   module: engine
   qualified_name: adh.engine.viewer.offline_capabilities
-  signature: '() -> ViewerCapabilities'
+  signature: () -> ViewerCapabilities
   language: null
 - design_id: engine.live_capabilities
   status: pinned
@@ -339,7 +402,7 @@ interfaces:
   confirmed_by: Phase 1 viewer interface v1
   module: engine
   qualified_name: adh.engine.viewer.available_renderers
-  signature: '() -> tuple[str, ...]'
+  signature: () -> tuple[str, ...]
   language: null
 - design_id: engine.get_renderer
   status: pinned
@@ -359,7 +422,8 @@ interfaces:
   confirmed_by: Phase 1 viewer interface v1
   module: engine
   qualified_name: adh.engine.viewer.build_viewer_payload
-  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str, object] | None=None, capabilities: ViewerCapabilities | None=None) -> ViewerPayload'
+  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str,
+    object] | None=None, capabilities: ViewerCapabilities | None=None) -> ViewerPayload'
   language: null
 - design_id: engine.render_viewer_html
   status: pinned
@@ -369,7 +433,8 @@ interfaces:
   confirmed_by: Phase 1 viewer interface v1
   module: engine
   qualified_name: adh.engine.viewer.render_viewer_html
-  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str, object] | None=None, capabilities: ViewerCapabilities | None=None) -> str'
+  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str,
+    object] | None=None, capabilities: ViewerCapabilities | None=None) -> str'
   language: null
 - design_id: rules.preflight
   status: pinned
@@ -901,7 +966,7 @@ interfaces:
   confirmed_by: M0 dogfooding
   module: adapters
   qualified_name: adh.adapters.registry.registered_frontends
-  signature: '() -> tuple[LanguageFrontend, ...]'
+  signature: () -> tuple[LanguageFrontend, ...]
   language: null
 - design_id: adapters.merge_observations
   status: pinned
@@ -921,7 +986,8 @@ interfaces:
   confirmed_by: Unified agent_runner seam
   module: adapters
   qualified_name: adh.adapters.agent_runner.list_profiles
-  signature: '(repo: Path | None=None, config_path: Path | None=None) -> list[dict[str, object]]'
+  signature: '(repo: Path | None=None, config_path: Path | None=None) -> list[dict[str,
+    object]]'
   language: null
 - design_id: adapters.resolve_profile
   status: pinned
@@ -931,7 +997,8 @@ interfaces:
   confirmed_by: Unified agent_runner seam
   module: adapters
   qualified_name: adh.adapters.agent_runner.resolve_profile
-  signature: '(name: str | None=None, repo: Path | None=None, config_path: Path | None=None) -> AgentProfile'
+  signature: '(name: str | None=None, repo: Path | None=None, config_path: Path |
+    None=None) -> AgentProfile'
   language: null
 - design_id: adapters.run_agent
   status: pinned
@@ -941,7 +1008,10 @@ interfaces:
   confirmed_by: Unified agent_runner seam
   module: adapters
   qualified_name: adh.adapters.agent_runner.run_agent
-  signature: '(prompt: str, *, agent: str | None=None, cwd: Path | None=None, continue_session: bool=False, timeout_seconds: float | None=None, env: dict[str, str] | None=None, log_dir: Path | None=None, seam: str=''generic'', signature: str='''', repo: Path | None=None, config_path: Path | None=None) -> AgentResult'
+  signature: '(prompt: str, *, agent: str | None=None, cwd: Path | None=None, continue_session:
+    bool=False, timeout_seconds: float | None=None, env: dict[str, str] | None=None,
+    log_dir: Path | None=None, seam: str=''generic'', signature: str='''', repo: Path
+    | None=None, config_path: Path | None=None) -> AgentResult'
   language: null
 - design_id: adapters.extract_json_payload
   status: pinned
@@ -1009,6 +1079,7 @@ data_types:
     mutation_lock: MutationLock
     lane: str
     status: ContractStatus | None
+    member_summaries: dict[str, str]
   language: null
 - design_id: contracts.PublicInterface
   status: pinned
