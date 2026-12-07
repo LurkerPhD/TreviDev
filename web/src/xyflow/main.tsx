@@ -6,6 +6,7 @@ import {
   BaseEdge,
   Controls,
   EdgeLabelRenderer,
+  getSmoothStepPath,
   Handle,
   MarkerType,
   MiniMap,
@@ -25,7 +26,15 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { createRoot } from 'react-dom/client';
 import { mountWorkbenchShell } from '../shared/chrome';
 import { assignNodeColors, colorForNode, type NodePaletteColor } from '../shared/colors';
-import { CARD_H, CARD_W, computeEdgeCurveOffsets, layoutFlatGraph, type EdgeCurveOffset } from '../shared/elk';
+import {
+  CARD_H,
+  CARD_W,
+  computeEdgeCurveOffsets,
+  layoutAdaptiveGraph,
+  layoutFlatGraph,
+  type EdgeCurveOffset,
+  type Point,
+} from '../shared/elk';
 import { ensureHost, readPayload } from '../shared/host';
 import { buildArchModel, flaggedEdge, severeEdge, type ArchModel } from '../shared/model';
 import type { ReportEdge, ReportNode } from '../shared/types';
@@ -41,6 +50,7 @@ type FlowModuleData = {
   dimmed: boolean;
   externalMuted?: boolean;
   isInner?: boolean;
+  vertical?: boolean;
   expandable: boolean;
   childCount: number;
   onExpand?: () => void;
@@ -51,6 +61,7 @@ type FlowGroupData = {
   item: ReportNode;
   childCount: number;
   kindLabel: string;
+  depth: number;
   selected: boolean;
   accent: NodePaletteColor;
   onCollapse: () => void;
@@ -111,7 +122,7 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
       >
         <Handle
           type="target"
-          position={Position.Left}
+          position={data.vertical ? Position.Top : Position.Left}
           className="rf-handle"
           style={{ background: accentStroke }}
         />
@@ -148,7 +159,7 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
         <div className="rf-card-summary">{sum}</div>
         <Handle
           type="source"
-          position={Position.Right}
+          position={data.vertical ? Position.Bottom : Position.Right}
           className="rf-handle"
           style={{ background: accentStroke }}
         />
@@ -189,7 +200,7 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
             data.onCollapse();
           }}
         >
-          收起 ✕
+          {data.depth > 1 ? '返回上一层 ↩' : '收起 ✕'}
         </button>
       </div>
       <Handle
@@ -204,41 +215,158 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
 
 const nodeTypes = { module: ModuleCardNode, groupBox: ExpandedGroupNode };
 
+function pointsToRoundedSvgPath(pts: Point[], radius = 12): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  if (pts.length === 2) return `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y}`;
+  const parts: string[] = [`M ${pts[0].x} ${pts[0].y}`];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+    const v1x = curr.x - prev.x;
+    const v1y = curr.y - prev.y;
+    const v2x = next.x - curr.x;
+    const v2y = next.y - curr.y;
+    const len1 = Math.hypot(v1x, v1y);
+    const len2 = Math.hypot(v2x, v2y);
+    if (len1 < 1 || len2 < 1) {
+      parts.push(`L ${curr.x} ${curr.y}`);
+      continue;
+    }
+    const r = Math.min(radius, len1 / 2, len2 / 2);
+    const p1x = curr.x - (v1x / len1) * r;
+    const p1y = curr.y - (v1y / len1) * r;
+    const p2x = curr.x + (v2x / len2) * r;
+    const p2y = curr.y + (v2y / len2) * r;
+    parts.push(`L ${p1x.toFixed(1)} ${p1y.toFixed(1)} Q ${curr.x} ${curr.y} ${p2x.toFixed(1)} ${p2y.toFixed(1)}`);
+  }
+  const last = pts[pts.length - 1];
+  parts.push(`L ${last.x} ${last.y}`);
+  return parts.join(' ');
+}
+
+function polylineMidpoint(pts: Point[]): Point {
+  if (pts.length === 0) return { x: 0, y: 0 };
+  if (pts.length === 1) return pts[0];
+  let total = 0;
+  const segs: number[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    segs.push(d);
+    total += d;
+  }
+  if (total === 0) return pts[0];
+  let target = total * 0.5;
+  for (let i = 0; i < segs.length; i++) {
+    if (target <= segs[i]) {
+      const t = segs[i] === 0 ? 0 : target / segs[i];
+      return {
+        x: pts[i].x + (pts[i + 1].x - pts[i].x) * t,
+        y: pts[i].y + (pts[i + 1].y - pts[i].y) * t,
+      };
+    }
+    target -= segs[i];
+  }
+  return pts[pts.length - 1];
+}
+
+function deformOrthogonalPath(pts: Point[], dSrc: Point, dDst: Point): Point[] {
+  if (
+    Math.abs(dSrc.x) < 0.01 &&
+    Math.abs(dSrc.y) < 0.01 &&
+    Math.abs(dDst.x) < 0.01 &&
+    Math.abs(dDst.y) < 0.01
+  ) {
+    return pts;
+  }
+  if (pts.length === 2) {
+    const q0 = { x: pts[0].x + dSrc.x, y: pts[0].y + dSrc.y };
+    const q1 = { x: pts[1].x + dDst.x, y: pts[1].y + dDst.y };
+    const isH = Math.abs(pts[1].y - pts[0].y) <= Math.abs(pts[1].x - pts[0].x);
+    if (isH) {
+      if (Math.abs(q0.y - q1.y) < 0.5) return [q0, q1];
+      const midX = (q0.x + q1.x) / 2;
+      return [q0, { x: midX, y: q0.y }, { x: midX, y: q1.y }, q1];
+    }
+    if (Math.abs(q0.x - q1.x) < 0.5) return [q0, q1];
+    const midY = (q0.y + q1.y) / 2;
+    return [q0, { x: q0.x, y: midY }, { x: q1.x, y: midY }, q1];
+  }
+
+  const m = pts.length - 1;
+  const isH: boolean[] = [];
+  const rail: number[] = [];
+  for (let s = 0; s < m; s++) {
+    const horiz = Math.abs(pts[s + 1].y - pts[s].y) <= Math.abs(pts[s + 1].x - pts[s].x);
+    isH.push(horiz);
+    const w = m <= 1 ? 0.5 : s / (m - 1);
+    rail.push(
+      horiz
+        ? pts[s].y + (1 - w) * dSrc.y + w * dDst.y
+        : pts[s].x + (1 - w) * dSrc.x + w * dDst.x,
+    );
+  }
+
+  const out: Point[] = [{ x: pts[0].x + dSrc.x, y: pts[0].y + dSrc.y }];
+  for (let i = 1; i < pts.length - 1; i++) {
+    out.push(isH[i - 1] ? { x: rail[i], y: rail[i - 1] } : { x: rail[i - 1], y: rail[i] });
+  }
+  out.push({ x: pts[pts.length - 1].x + dDst.x, y: pts[pts.length - 1].y + dDst.y });
+  return out;
+}
+
 function CurvedEdge({
   id,
   sourceX,
   sourceY,
   targetX,
   targetY,
+  sourcePosition,
+  targetPosition,
   label,
   style,
   markerEnd,
   data,
 }: EdgeProps) {
-  const offset = (data as { offset?: EdgeCurveOffset } | undefined)?.offset || { srcDy: 0, dstDy: 0, bow: 0 };
-  const sx = sourceX;
-  const sy = sourceY + offset.srcDy;
-  const tx = targetX;
-  const ty = targetY + offset.dstDy;
-  const dx = tx - sx;
-  let cx1: number, cy1: number, cx2: number, cy2: number;
-  if (dx >= 0) {
-    const pull = Math.max(60, Math.min(200, dx * 0.45));
-    cx1 = sx + pull;
-    cy1 = sy + offset.bow;
-    cx2 = tx - pull;
-    cy2 = ty + offset.bow;
+  const edgeData = data as
+    | {
+        elkPoints?: Point[];
+        expectedSource?: Point;
+        expectedTarget?: Point;
+      }
+    | undefined;
+  const elkPoints = edgeData?.elkPoints;
+  const expSrc = edgeData?.expectedSource;
+  const expDst = edgeData?.expectedTarget;
+
+  let path: string;
+  let labelX: number;
+  let labelY: number;
+
+  if (elkPoints && elkPoints.length >= 2 && expSrc && expDst) {
+    const dSrc = { x: sourceX - expSrc.x, y: sourceY - expSrc.y };
+    const dDst = { x: targetX - expDst.x, y: targetY - expDst.y };
+    const deformed = deformOrthogonalPath(elkPoints, dSrc, dDst);
+    path = pointsToRoundedSvgPath(deformed, 12);
+    const mid = polylineMidpoint(deformed);
+    labelX = mid.x;
+    labelY = mid.y;
   } else {
-    const pull = Math.max(90, Math.abs(dx) * 0.25);
-    const arc = offset.bow || 75;
-    cx1 = sx + pull;
-    cy1 = sy + arc;
-    cx2 = tx - pull;
-    cy2 = ty + arc;
+    const [smoothPath, lx, ly] = getSmoothStepPath({
+      sourceX,
+      sourceY,
+      sourcePosition: sourcePosition ?? Position.Right,
+      targetX,
+      targetY,
+      targetPosition: targetPosition ?? Position.Left,
+      borderRadius: 12,
+      offset: 24,
+    });
+    path = smoothPath;
+    labelX = lx;
+    labelY = ly;
   }
-  const path = `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${tx} ${ty}`;
-  const labelX = 0.125 * sx + 0.375 * cx1 + 0.375 * cx2 + 0.125 * tx;
-  const labelY = 0.125 * sy + 0.375 * cy1 + 0.375 * cy2 + 0.125 * ty;
 
   return (
     <>
@@ -277,7 +405,15 @@ function buildEdge(
   idx: number,
   offset: EdgeCurveOffset,
   strokeColor: string,
-  opts?: { keyPrefix?: string; opacity?: number; zIndex?: number; muted?: boolean },
+  opts?: {
+    keyPrefix?: string;
+    opacity?: number;
+    zIndex?: number;
+    muted?: boolean;
+    elkPoints?: Point[];
+    expectedSource?: Point;
+    expectedTarget?: Point;
+  },
 ): Edge {
   const isBad = !opts?.muted && severeEdge(e);
   const stroke = isBad ? '#c53030' : strokeColor;
@@ -294,14 +430,23 @@ function buildEdge(
     label: e.count > 1 ? String(e.count) : undefined,
     style: { stroke, strokeWidth: baseW, strokeDasharray: dashed ? '5 4' : undefined, opacity },
     markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
-    data: { rawEdge: e, offset, baseStroke: stroke, baseWidth: baseW, baseOpacity: opacity },
+    data: {
+      rawEdge: e,
+      offset,
+      baseStroke: stroke,
+      baseWidth: baseW,
+      baseOpacity: opacity,
+      elkPoints: opts?.elkPoints,
+      expectedSource: opts?.expectedSource,
+      expectedTarget: opts?.expectedTarget,
+    },
   };
 }
 
 function FlowBoard({
   model,
+  canvasHost,
   focusStack,
-  expandedId,
   selectedNode,
   showInfra,
   query,
@@ -314,8 +459,8 @@ function FlowBoard({
   onStageConnection,
 }: {
   model: ArchModel;
+  canvasHost: HTMLElement;
   focusStack: string[];
-  expandedId: string | null;
   selectedNode: string | null;
   showInfra: boolean;
   query: string;
@@ -331,8 +476,7 @@ function FlowBoard({
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const { fitView, fitBounds, getNodes, getEdges } = useReactFlow<FlowNode, Edge>();
   const rafRef = useRef<number | null>(null);
-  const lastFocusRef = useRef<string | null>(null);
-  const lastExpandedRef = useRef<string | null>(null);
+  const mountedRef = useRef(false);
   const onExpandRef = useRef(onExpandNode);
   const onCollapseRef = useRef(onCollapseExpanded);
   onExpandRef.current = onExpandNode;
@@ -346,7 +490,15 @@ function FlowBoard({
         rafRef.current = null;
       }
       const prevNodes = getNodes();
-      const prevPos = new Map(prevNodes.map(n => [n.id, n.position]));
+      const prevById = new Map(prevNodes.map(n => [n.id, n]));
+      const prevAbsPos = new Map<string, Point>();
+      for (const n of prevNodes) {
+        const parent = n.parentId ? prevById.get(n.parentId) : undefined;
+        prevAbsPos.set(n.id, {
+          x: n.position.x + (parent ? parent.position.x : 0),
+          y: n.position.y + (parent ? parent.position.y : 0),
+        });
+      }
       const prevSize = new Map(
         prevNodes.map(n => [
           n.id,
@@ -356,14 +508,24 @@ function FlowBoard({
           },
         ]),
       );
-      const hasShared = animateLayout && targetNodes.some(n => prevPos.has(n.id));
+      const hasShared = animateLayout && targetNodes.some(n => prevAbsPos.has(n.id));
       if (!hasShared) {
         setNodes(targetNodes);
         return;
       }
 
-      const startPos = new Map(
-        targetNodes.map(n => [n.id, prevPos.get(n.id) || n.position]),
+      const targetById = new Map(targetNodes.map(n => [n.id, n]));
+      const startPos = new Map<string, Point>(
+        targetNodes.map(n => {
+          const prevAbs = prevAbsPos.get(n.id);
+          if (!prevAbs) return [n.id, n.position];
+          if (n.parentId) {
+            const targetParent = targetById.get(n.parentId);
+            const parentStart = targetParent ? prevAbsPos.get(targetParent.id) || targetParent.position : { x: 0, y: 0 };
+            return [n.id, { x: prevAbs.x - parentStart.x, y: prevAbs.y - parentStart.y }];
+          }
+          return [n.id, prevAbs];
+        }),
       );
       const startTime = performance.now();
       const duration = 300;
@@ -413,12 +575,11 @@ function FlowBoard({
   }, []);
 
   const computeScene = useCallback(async () => {
-    const isSameFocus = lastFocusRef.current === focusKey;
-    const prevExpanded = lastExpandedRef.current;
-    lastFocusRef.current = focusKey;
-    lastExpandedRef.current = expandedId;
+    const shouldAnimate = mountedRef.current;
+    mountedRef.current = true;
 
-    const focusId = focusStack.length ? focusStack[focusStack.length - 1] : null;
+    const expandedId = focusStack.length > 0 ? focusStack[focusStack.length - 1] : null;
+    const parentId = focusStack.length > 1 ? focusStack[focusStack.length - 2] : null;
     const matchesQ = (n: ReportNode) => {
       if (!query) return true;
       const q = query.toLowerCase();
@@ -429,22 +590,35 @@ function FlowBoard({
       );
     };
 
-    const peerFocus = focusId ? model.buildFocusModel(focusId, showInfra) : null;
-    const rawPool = focusId && peerFocus?.center
-      ? Array.from(peerFocus.peerMap.values())
-      : model.topNodes;
+    const parentMod = parentId ? model.allNodesMap.get(parentId) || null : null;
+    const parentInternal = parentMod ? model.buildInternalModel(parentMod) : null;
+    const useParentContext = Boolean(parentInternal && parentInternal.kind !== 'single' && parentInternal.items.length > 0);
+    const rawPool = useParentContext ? parentInternal!.items : model.topNodes;
     const visibleNodes = rawPool.filter(
-      n => showInfra || n.module_role !== 'infrastructure' || (model.problems.get(n.design_id) || []).length > 0,
+      n =>
+        n.design_id === expandedId ||
+        showInfra ||
+        n.module_role !== 'infrastructure' ||
+        (model.problems.get(n.design_id) || []).length > 0,
     );
     const visSet = new Set(visibleNodes.map(n => n.design_id));
-    const baseEdges = focusId && peerFocus?.center ? peerFocus.peerEdges : model.topEdges;
+    const baseEdges = useParentContext ? parentInternal!.edges : model.topEdges;
     const visEdges = baseEdges.filter(e => visSet.has(e.source) && visSet.has(e.target));
 
-    const expandedMod = expandedId && visSet.has(expandedId) ? model.allNodesMap.get(expandedId) || null : null;
+    const expandedMod =
+      expandedId && visSet.has(expandedId)
+        ? rawPool.find(n => n.design_id === expandedId) || model.allNodesMap.get(expandedId) || null
+        : null;
     const internal = expandedMod ? model.buildInternalModel(expandedMod) : null;
 
     if (expandedMod && internal && internal.kind !== 'single' && internal.items.length > 0) {
-      const innerCoords = await layoutFlatGraph(internal.items, internal.edges, 'RIGHT');
+      const rect = canvasHost.getBoundingClientRect();
+      const targetRatio =
+        rect.width > 0 && rect.height > 0
+          ? Math.max(0.85, Math.min(2.4, (rect.width - 24) / Math.max(240, rect.height - 24)))
+          : 1.75;
+      const innerLayout = await layoutAdaptiveGraph(internal.items, internal.edges, targetRatio, GROUP_HEADER_H);
+      const innerCoords = innerLayout.coords;
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
@@ -453,14 +627,23 @@ function FlowBoard({
         const p = innerCoords.get(item.design_id) || { x: 0, y: 0 };
         minX = Math.min(minX, p.x);
         minY = Math.min(minY, p.y);
-        maxX = Math.max(maxX, p.x);
-        maxY = Math.max(maxY, p.y);
+        maxX = Math.max(maxX, p.x + CARD_W);
+        maxY = Math.max(maxY, p.y + CARD_H);
       }
-      const boxW = Math.max(CARD_W + 120, maxX - minX + CARD_W + GROUP_PAD * 2);
-      const boxH = Math.max(CARD_H + GROUP_HEADER_H + 60, maxY - minY + CARD_H + GROUP_HEADER_H + GROUP_PAD * 2);
+      for (const pts of innerLayout.edgePaths.values()) {
+        for (const p of pts) {
+          minX = Math.min(minX, p.x);
+          minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x + 12);
+          maxY = Math.max(maxY, p.y + 12);
+        }
+      }
+      const boxW = Math.max(CARD_W + 120, maxX - minX + GROUP_PAD * 2);
+      const boxH = Math.max(CARD_H + GROUP_HEADER_H + 60, maxY - minY + GROUP_HEADER_H + GROUP_PAD * 2);
 
       const sizeOverrides = new Map([[expandedMod.design_id, { width: boxW, height: boxH }]]);
-      const outerCoords = await layoutFlatGraph(visibleNodes, visEdges, 'RIGHT', sizeOverrides);
+      const outerLayout = await layoutFlatGraph(visibleNodes, visEdges, 'RIGHT', sizeOverrides);
+      const outerCoords = outerLayout.coords;
       const outerColors = assignNodeColors(visibleNodes.map(n => n.design_id));
       const innerColors = assignNodeColors(internal.items.map(i => i.design_id));
       const expandedColor = colorForNode(expandedMod.design_id, outerColors);
@@ -477,6 +660,7 @@ function FlowBoard({
           item: expandedMod,
           childCount: internal.items.length,
           kindLabel: internal.kind === 'files' ? '个文件' : '子模块',
+          depth: focusStack.length,
           selected: selectedNode === expandedMod.design_id,
           accent: expandedColor,
           onCollapse: () => onCollapseRef.current(),
@@ -511,6 +695,7 @@ function FlowBoard({
             selected: selectedNode === child.design_id,
             dimmed: Boolean(query) && !matchesQ(child),
             isInner: true,
+            vertical: innerLayout.direction === 'DOWN',
             expandable: childExpandable,
             childCount: childExpandable ? childSub.items.length : 0,
             onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
@@ -554,6 +739,31 @@ function FlowBoard({
         internal.edges.map((e, i) => ({ key: String(i), source: e.source, target: e.target })),
         innerPosMap,
       );
+      const innerShiftX = groupPos.x - minX + GROUP_PAD;
+      const innerShiftY = groupPos.y - minY + GROUP_HEADER_H + GROUP_PAD;
+      const anchorFor = (
+        posMap: Map<string, Point>,
+        id: string,
+        side: 'source' | 'target',
+        vertical: boolean,
+        sizes?: Map<string, { width: number; height: number }>,
+        dx = 0,
+        dy = 0,
+      ): Point | undefined => {
+        const p = posMap.get(id);
+        if (!p) return undefined;
+        const sz = sizes?.get(id) ?? { width: CARD_W, height: CARD_H };
+        if (vertical) {
+          return {
+            x: p.x + dx + sz.width / 2,
+            y: p.y + dy + (side === 'source' ? sz.height + 4 : -4),
+          };
+        }
+        return {
+          x: p.x + dx + (side === 'source' ? sz.width + 4 : -4),
+          y: p.y + dy + sz.height / 2,
+        };
+      };
 
       const rfEdges: Edge[] = [
         ...visEdges.map((e, i) => {
@@ -568,21 +778,34 @@ function FlowBoard({
               opacity: touchesExpanded ? 0.72 : 0.34,
               zIndex: 1,
               muted: true,
+              elkPoints: outerLayout.edgePaths.get(`${e.source}->${e.target}`),
+              expectedSource: anchorFor(outerCoords, e.source, 'source', false, sizeOverrides),
+              expectedTarget: anchorFor(outerCoords, e.target, 'target', false, sizeOverrides),
             },
           );
         }),
-        ...internal.edges.map((e, i) =>
-          buildEdge(
+        ...internal.edges.map((e, i) => {
+          const rawPts = innerLayout.edgePaths.get(`${e.source}->${e.target}`);
+          const shiftedPts = rawPts?.map(p => ({ x: p.x + innerShiftX, y: p.y + innerShiftY }));
+          const innerVert = innerLayout.direction === 'DOWN';
+          return buildEdge(
             e,
             i,
             innerOffsets.get(String(i)) || { srcDy: 0, dstDy: 0, bow: 0 },
             colorForNode(e.source, innerColors).stroke,
-            { keyPrefix: 'in', opacity: 1, zIndex: 10 },
-          ),
-        ),
+            {
+              keyPrefix: 'in',
+              opacity: 1,
+              zIndex: 10,
+              elkPoints: shiftedPts,
+              expectedSource: anchorFor(innerPosMap, e.source, 'source', innerVert, undefined, groupPos.x, groupPos.y),
+              expectedTarget: anchorFor(innerPosMap, e.target, 'target', innerVert, undefined, groupPos.x, groupPos.y),
+            },
+          );
+        }),
       ];
 
-      animateNodesTo(rfNodes, isSameFocus);
+      animateNodesTo(rfNodes, shouldAnimate);
       setEdges(rfEdges);
       requestAnimationFrame(() =>
         void fitBounds(
@@ -593,7 +816,8 @@ function FlowBoard({
       return;
     }
 
-    const coords = await layoutFlatGraph(visibleNodes, visEdges, 'RIGHT');
+    const layout = await layoutFlatGraph(visibleNodes, visEdges, 'RIGHT');
+    const coords = layout.coords;
     const colorMap = assignNodeColors(visibleNodes.map(n => n.design_id));
     const rfNodes: FlowNode[] = visibleNodes.map(n => {
       const rel = visEdges.filter(e => e.source === n.design_id || e.target === n.design_id);
@@ -625,7 +849,11 @@ function FlowBoard({
       visEdges.map((e, i) => ({ key: String(i), source: e.source, target: e.target })),
       coords,
     );
-    const shouldAnimate = isSameFocus || Boolean(prevExpanded);
+    const flatAnchor = (id: string, side: 'source' | 'target'): Point | undefined => {
+      const p = coords.get(id);
+      if (!p) return undefined;
+      return { x: p.x + (side === 'source' ? CARD_W + 4 : -4), y: p.y + CARD_H / 2 };
+    };
     animateNodesTo(rfNodes, shouldAnimate);
     setEdges(
       visEdges.map((e, i) =>
@@ -634,6 +862,11 @@ function FlowBoard({
           i,
           edgeOffsets.get(String(i)) || { srcDy: 0, dstDy: 0, bow: 0 },
           colorForNode(e.source, colorMap).stroke,
+          {
+            elkPoints: layout.edgePaths.get(`${e.source}->${e.target}`),
+            expectedSource: flatAnchor(e.source, 'source'),
+            expectedTarget: flatAnchor(e.target, 'target'),
+          },
         ),
       ),
     );
@@ -646,19 +879,27 @@ function FlowBoard({
         const p = coords.get(n.design_id) || { x: 40, y: 40 };
         minX = Math.min(minX, p.x);
         minY = Math.min(minY, p.y);
-        maxX = Math.max(maxX, p.x);
-        maxY = Math.max(maxY, p.y);
+        maxX = Math.max(maxX, p.x + CARD_W);
+        maxY = Math.max(maxY, p.y + CARD_H);
+      }
+      for (const pts of layout.edgePaths.values()) {
+        for (const p of pts) {
+          minX = Math.min(minX, p.x);
+          minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x);
+          maxY = Math.max(maxY, p.y);
+        }
       }
       requestAnimationFrame(() =>
         void fitBounds(
-          { x: minX, y: minY, width: maxX - minX + CARD_W, height: maxY - minY + CARD_H },
+          { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
           { padding: 0.1, duration: 340 },
         ),
       );
     } else {
       requestAnimationFrame(() => void fitView({ duration: 340, padding: 0.12 }));
     }
-  }, [model, focusKey, expandedId, showInfra, layoutNonce, animateNodesTo, setEdges, fitView, fitBounds]);
+  }, [model, focusKey, showInfra, layoutNonce, animateNodesTo, setEdges, fitView, fitBounds]);
 
   useEffect(() => {
     void computeScene();
@@ -749,7 +990,7 @@ function FlowBoard({
         if (raw) onSelectEdge(raw);
       }}
       onPaneClick={() => {
-        if (expandedId) {
+        if (focusStack.length > 0) {
           onCollapseExpanded();
         } else {
           onClearSelection();
@@ -802,7 +1043,6 @@ function bootstrap() {
   function App() {
     const [, setTick] = useState(0);
     const [layoutNonce, setLayoutNonce] = useState(0);
-    const [expandedId, setExpandedId] = useState<string | null>(null);
 
     useEffect(() => {
       rerenderCanvas = () => setTick(t => t + 1);
@@ -815,22 +1055,24 @@ function bootstrap() {
 
     useEffect(() => {
       const onKey = (ev: KeyboardEvent) => {
-        if (ev.key === 'Escape' && expandedId) {
-          setExpandedId(null);
-          state.focusStack = [];
+        if (ev.key === 'Escape' && state.focusStack.length > 0) {
+          state.focusStack = state.focusStack.slice(0, -1);
+          state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
+          state.selectedEdge = null;
           renderChrome();
+          setTick(t => t + 1);
         }
       };
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
-    }, [expandedId]);
+    }, []);
 
     return (
       <ReactFlowProvider>
         <FlowBoard
           model={model}
-          focusStack={state.focusStack}
-          expandedId={expandedId}
+          canvasHost={refs.canvasHost}
+          focusStack={[...state.focusStack]}
           selectedNode={state.selectedNode}
           showInfra={state.showInfra}
           query={state.query}
@@ -845,22 +1087,19 @@ function bootstrap() {
           onExpandNode={item => {
             const internal = model.buildInternalModel(item);
             if (internal.kind === 'single' || internal.items.length === 0) return;
-            const isTop = model.topNodes.some(t => t.design_id === item.design_id);
-            if (isTop) {
-              state.focusStack = [];
-            } else if (item.parent && model.childrenMap.has(item.parent)) {
-              state.focusStack = [item.parent];
-            }
-            setExpandedId(item.design_id);
+            state.focusStack = model.focusPathFor(item.design_id);
             state.selectedNode = item.design_id;
             state.selectedEdge = null;
             state.rightOpen = true;
             renderChrome();
+            setTick(t => t + 1);
           }}
           onCollapseExpanded={() => {
-            setExpandedId(null);
-            state.focusStack = [];
+            state.focusStack = state.focusStack.slice(0, -1);
+            state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
+            state.selectedEdge = null;
             renderChrome();
+            setTick(t => t + 1);
           }}
           onClearSelection={() => {
             state.selectedNode = null;

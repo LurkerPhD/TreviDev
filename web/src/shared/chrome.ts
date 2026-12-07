@@ -332,8 +332,11 @@ export function mountWorkbenchShell(
       if (hasKids) row.append(el('span', String(kids.length), 'tree-count'));
 
       row.onclick = () => {
-        state.focusStack = model.focusPathFor(k);
-        for (const fid of state.focusStack.slice(0, -1)) {
+        const chain = model.focusPathFor(k);
+        const internal = model.buildInternalModel(mod);
+        const canExpand = internal.kind !== 'single' && internal.items.length > 0;
+        state.focusStack = canExpand ? chain : chain.slice(0, -1);
+        for (const fid of chain.slice(0, -1)) {
           if (model.archChildren(model.rawById.get(fid) || ({} as ReportNode)).length > 0) state.treeExpanded.add(fid);
         }
         state.selectedNode = k;
