@@ -33,8 +33,15 @@ from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from pathlib import Path
 
 
+def _contract_version(repo: Path) -> str:
+    path = repo / config.CONTRACT
+    return sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
 def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
-               scope: list[str] | None = None) -> FastAPI:
+               scope: list[str] | None = None, default_renderer: str = "legacy") -> FastAPI:
+    if default_renderer != "legacy":
+        get_renderer(default_renderer)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -52,19 +59,20 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         return response
 
     @app.get("/", response_class=HTMLResponse)
-    def workspace(renderer: str = "legacy") -> str:
+    def workspace(renderer: str | None = None) -> str:
+        chosen = renderer or default_renderer
         report = observe_baseline(repo, scope) if observe else cached_projection(repo)
-        if renderer == "legacy":
+        if chosen == "legacy":
             html = render_html(report)
             if observe:
                 return html
             return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
         try:
-            get_renderer(renderer)
+            get_renderer(chosen)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         caps = offline_capabilities() if observe else live_capabilities()
-        html = render_viewer_html(report, renderer=renderer, capabilities=caps)
+        html = render_viewer_html(report, renderer=chosen, capabilities=caps)
         if observe:
             return html
         bridge = '<script src="/live-host.js"></script>'
@@ -81,10 +89,15 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         return Response(LIVE_HOST_BRIDGE_SCRIPT, media_type="application/javascript")
 
     @app.get("/api/payload")
-    def payload() -> dict[str, object]:
+    def payload(renderer: str | None = None) -> dict[str, object]:
+        chosen = renderer or (default_renderer if default_renderer != "legacy" else "simple")
+        try:
+            get_renderer(chosen)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
         report = observe_baseline(repo, scope) if observe else cached_projection(repo)
         caps = offline_capabilities() if observe else live_capabilities()
-        return dict(build_viewer_payload(report, renderer="simple", capabilities=caps))
+        return dict(build_viewer_payload(report, renderer=chosen, capabilities=caps))
 
     @app.get("/api/graph")
     def graph() -> dict[str, object]:
@@ -120,12 +133,17 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
 
 
 async def _events(repo: Path, once: bool) -> AsyncIterator[str]:
-    last = None
+    last: tuple[str, str, str] | None = None
     while True:
-        branch, tree = await asyncio.to_thread(lambda: (git.branch(repo), git.capture(repo)))
-        if (branch, tree) != last:
-            yield "event: snapshot\ndata: " + json.dumps({"branch": branch, "tree": tree}) + "\n\n"
-            last = branch, tree
+        branch, tree, contract_ver = await asyncio.to_thread(
+            lambda: (git.branch(repo), git.capture(repo), _contract_version(repo))
+        )
+        current = (branch, tree, contract_ver)
+        if current != last:
+            yield "event: snapshot\ndata: " + json.dumps(
+                {"branch": branch, "tree": tree, "contract_version": contract_ver}
+            ) + "\n\n"
+            last = current
         else:
             yield ": heartbeat\n\n"
         if once:
@@ -186,10 +204,11 @@ class LocalHTTP(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
-def serve(repo: Path, port: int, *, observe: bool = False, scope: list[str] | None = None) -> None:
+def serve(repo: Path, port: int, *, observe: bool = False, scope: list[str] | None = None,
+          default_renderer: str = "legacy") -> None:
     with _AppServer(("127.0.0.1", port), LocalHTTP) as server:
         origin = f"http://127.0.0.1:{server.server_port}"
         secret = secrets.token_urlsafe(32)
-        server.app = create_app(repo, origin, secret, observe=observe, scope=scope)
+        server.app = create_app(repo, origin, secret, observe=observe, scope=scope, default_renderer=default_renderer)
         print(f"{origin}/#{secret}", flush=True)
         server.serve_forever()

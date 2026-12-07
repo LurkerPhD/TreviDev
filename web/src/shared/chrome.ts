@@ -1,7 +1,11 @@
 import type { NodePaletteColor } from './colors';
 import type { ArchModel } from './model';
 import { flaggedEdge, severeEdge } from './model';
-import type { AdhHost, ReportEdge, ReportNode, ViewerPayload } from './types';
+import type { AdhHost, GraphOp, ReportEdge, ReportNode, ViewerPayload } from './types';
+
+export interface ShellMountOptions {
+  onLiveMutation?: (ops: GraphOp[], successMsg: string) => Promise<void>;
+}
 
 export interface ShellState {
   leftOpen: boolean;
@@ -115,12 +119,21 @@ export function mountWorkbenchShell(
   host: AdhHost,
   onStateChange: () => void,
   onLayoutClick: () => void,
-): { state: ShellState; refs: ShellRefs; renderChrome: () => void } {
+  opts?: ShellMountOptions,
+): {
+  state: ShellState;
+  refs: ShellRefs;
+  renderChrome: () => void;
+  updateData: (nextPayload: ViewerPayload, nextModel: ArchModel) => void;
+  showToast: (msg: string, tone?: 'ok' | 'info' | 'bad') => void;
+} {
+  let curPayload = payload;
+  let curModel = model;
   const state: ShellState = {
     leftOpen: true,
     rightOpen: false,
     tab: 'inspect',
-    treeExpanded: new Set(model.archContainerIds),
+    treeExpanded: new Set(curModel.archContainerIds),
     focusStack: [],
     selectedNode: null,
     selectedEdge: null,
@@ -130,11 +143,22 @@ export function mountWorkbenchShell(
     lastCommit: null,
   };
 
-  const snapShort = String(model.report.snapshot_identity || '未知').slice(0, 12);
-  const metaParts = [`快照 ${snapShort}`];
-  if (model.report.baseline_ref) metaParts.push(`分支 ${model.report.baseline_ref}`);
-  if (model.report.spec_revision !== undefined) metaParts.push(`契约版本 ${model.report.spec_revision}`);
   const isLive = host.capabilities?.mode === 'live';
+  const isPinnableModule = (n: ReportNode): boolean =>
+    !n.isSyntheticGroup &&
+    !n.isFileSubmodule &&
+    !curModel.isLooseFileNode(n) &&
+    n.status !== 'pinned' &&
+    n.contract_origin !== 'human_pinned';
+  const countUnpinnedDrafts = (): number => curModel.rawNodes.filter(isPinnableModule).length;
+
+  const formatMetaLine = (m: ArchModel): string => {
+    const snapShort = String(m.report.snapshot_identity || '未知').slice(0, 12);
+    const parts = [`快照 ${snapShort}`];
+    if (m.report.baseline_ref) parts.push(`分支 ${m.report.baseline_ref}`);
+    if (m.report.spec_revision !== undefined) parts.push(`契约版本 ${m.report.spec_revision}`);
+    return parts.join(' · ');
+  };
 
   root.innerHTML = '';
   const header = el('header');
@@ -145,7 +169,8 @@ export function mountWorkbenchShell(
     el('span', engineBadge, 'pill engine'),
     el('span', isLive ? '在线工作台模式' : '离线导出模式', 'pill' + (isLive ? ' live' : '')),
   );
-  brand.append(brow, el('div', metaParts.join(' · '), 'subline'));
+  const sublineEl = el('div', formatMetaLine(curModel), 'subline');
+  brand.append(brow, sublineEl);
 
   const toolbar = el('div', null, 'toolbar');
   const toggleTreeBtn = el('button', '架构模块树');
@@ -167,26 +192,50 @@ export function mountWorkbenchShell(
   deltaBtn.type = 'button';
   const deltaCount = el('span', '0');
   deltaBtn.append(document.createTextNode('待提交变更 ('), deltaCount, document.createTextNode(')'));
-  toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, deltaBtn);
+
+  const pinAllBtn = el('button', '', 'primary pin-all-btn');
+  pinAllBtn.id = 'pin-all-btn';
+  pinAllBtn.type = 'button';
+  const updatePinAllBtn = () => {
+    const n = countUnpinnedDrafts();
+    pinAllBtn.textContent = n > 0 ? `Pin 全部草稿 (${n})` : '已全部 Pin ✓';
+    pinAllBtn.disabled = n === 0;
+  };
+  pinAllBtn.onclick = () => {
+    if (!opts?.onLiveMutation) return;
+    void opts.onLiveMutation([{ op: 'pin', actor: 'local reviewer' }], '已 Pin 全部草稿模块');
+  };
+
+  if (isLive) {
+    deltaBtn.style.display = 'none';
+    updatePinAllBtn();
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, pinAllBtn);
+  } else {
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, deltaBtn);
+  }
   header.append(brand, toolbar);
 
   const mainEl = el('main');
   const metricsEl = el('section');
   metricsEl.id = 'metrics';
-  const prog = model.report.progress || {};
-  const mods = model.report.modalities || {};
-  const metricCards: Array<[string, string, string]> = [
-    ['契约匹配度', `${prog.matched ?? 0} / ${prog.total ?? 0}`, ''],
-    ['违规依赖', String(prog.forbidden_edges ?? 0), (prog.forbidden_edges || 0) > 0 ? 'bad' : ''],
-    ['未归属文件', String(prog.unowned_files ?? 0), (prog.unowned_files || 0) > 0 ? 'warn' : ''],
-    ['循环依赖组', String(model.cycles.length), model.cycles.length > 0 ? 'warn' : ''],
-    ['确定/推测/未知边', `${mods.must ?? 0}/${mods.may ?? 0}/${mods.unknown ?? 0}`, ''],
-  ];
-  for (const [k, v, cls] of metricCards) {
-    const mc = el('div', null, 'metric-card ' + cls);
-    mc.append(el('div', k, 'k'), el('div', v, 'v'));
-    metricsEl.append(mc);
+  function renderMetrics() {
+    metricsEl.replaceChildren();
+    const prog = curModel.report.progress || {};
+    const mods = curModel.report.modalities || {};
+    const metricCards: Array<[string, string, string]> = [
+      ['契约匹配度', `${prog.matched ?? 0} / ${prog.total ?? 0}`, ''],
+      ['违规依赖', String(prog.forbidden_edges ?? 0), (prog.forbidden_edges || 0) > 0 ? 'bad' : ''],
+      ['未归属文件', String(prog.unowned_files ?? 0), (prog.unowned_files || 0) > 0 ? 'warn' : ''],
+      ['循环依赖组', String(curModel.cycles.length), curModel.cycles.length > 0 ? 'warn' : ''],
+      ['确定/推测/未知边', `${mods.must ?? 0}/${mods.may ?? 0}/${mods.unknown ?? 0}`, ''],
+    ];
+    for (const [k, v, cls] of metricCards) {
+      const mc = el('div', null, 'metric-card ' + cls);
+      mc.append(el('div', k, 'k'), el('div', v, 'v'));
+      metricsEl.append(mc);
+    }
   }
+  renderMetrics();
 
   const workspace = el('div', null, 'workspace');
   const treeSidebar = el('nav');
@@ -210,22 +259,41 @@ export function mountWorkbenchShell(
   canvasBar.append(breadcrumbs, canvasStatus, legend);
 
   const sceneStage = el('div', null, 'scene-stage');
+  const liveToastEl = el('div', '', 'live-toast');
+  liveToastEl.id = 'live-toast';
+  liveToastEl.hidden = true;
+  let toastTimer: number | null = null;
+  function showToast(msg: string, tone: 'ok' | 'info' | 'bad' = 'ok') {
+    liveToastEl.textContent = msg;
+    liveToastEl.className = `live-toast ${tone}`;
+    liveToastEl.hidden = false;
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      liveToastEl.hidden = true;
+      toastTimer = null;
+    }, 3200);
+  }
   const canvasHost = el('div', null, 'canvas-host');
   const controlsSlot = el('div', null, 'canvas-controls');
   const autoLayoutBtn = el('button', '自动排布 (ELK)', 'primary');
   autoLayoutBtn.type = 'button';
   autoLayoutBtn.onclick = onLayoutClick;
   controlsSlot.append(autoLayoutBtn);
-  sceneStage.append(canvasHost, controlsSlot);
+  sceneStage.append(liveToastEl, canvasHost, controlsSlot);
   canvasShell.append(canvasBar, sceneStage);
 
   const aside = el('aside');
   const tabs = el('div', null, 'tabs');
-  const tabDefs: Array<['inspect' | 'overview' | 'delta', string]> = [
-    ['inspect', '详情检查'],
-    ['overview', '架构总览与聚类'],
-    ['delta', '变更草案'],
-  ];
+  const tabDefs: Array<['inspect' | 'overview' | 'delta', string]> = isLive
+    ? [
+        ['inspect', '详情检查'],
+        ['overview', '架构总览与聚类'],
+      ]
+    : [
+        ['inspect', '详情检查'],
+        ['overview', '架构总览与聚类'],
+        ['delta', '变更草案'],
+      ];
   const tabBtns = new Map<string, HTMLButtonElement>();
   for (const [key, label] of tabDefs) {
     const b = el('button', label, 'tab');
@@ -280,13 +348,13 @@ export function mountWorkbenchShell(
 
   function renderTree() {
     treeBody.replaceChildren();
-    expandAllBtn.style.display = model.archContainerIds.length > 0 ? '' : 'none';
-    const allExp = model.archContainerIds.length > 0 && model.archContainerIds.every(id => state.treeExpanded.has(id));
+    expandAllBtn.style.display = curModel.archContainerIds.length > 0 ? '' : 'none';
+    const allExp = curModel.archContainerIds.length > 0 && curModel.archContainerIds.every(id => state.treeExpanded.has(id));
     expandAllBtn.textContent = allExp ? '全部收起' : '全部展开';
 
     const activeFocus = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
     const rootRow = el('div', null, 'tree-row' + (!activeFocus && !state.selectedNode ? ' active' : ''));
-    rootRow.append(el('span', '🏛️', 'tree-chev'), el('span', '全部架构模块', 'tree-label'), el('span', String(model.archModuleIds.size), 'tree-count'));
+    rootRow.append(el('span', '🏛️', 'tree-chev'), el('span', '全部架构模块', 'tree-label'), el('span', String(curModel.archModuleIds.size), 'tree-count'));
     rootRow.onclick = () => {
       state.focusStack = [];
       state.selectedNode = null;
@@ -297,12 +365,12 @@ export function mountWorkbenchShell(
     treeBody.append(rootRow);
 
     const matchesTree = (mod: ReportNode): boolean =>
-      !state.query || matchesQuery(mod) || model.archChildren(mod).some(matchesTree);
+      !state.query || matchesQuery(mod) || curModel.archChildren(mod).some(matchesTree);
 
     function addBranch(mod: ReportNode, container: HTMLElement) {
       if (!matchesTree(mod)) return;
       const k = mod.design_id;
-      const kids = model.archChildren(mod);
+      const kids = curModel.archChildren(mod);
       const hasKids = kids.length > 0;
       const isExp = Boolean(state.query) || state.treeExpanded.has(k);
       const isActive = state.selectedNode === k || activeFocus === k;
@@ -326,18 +394,18 @@ export function mountWorkbenchShell(
       }
       const icon = mod.mutation_lock === 'frozen' ? '❄️' : mod.status === 'pinned' ? '🔒' : hasKids ? '📦' : '🧩';
       row.append(el('span', `${icon} ${mod.name || k}`, 'tree-label'));
-      const hits = model.problems.get(k) || [];
+      const hits = curModel.problems.get(k) || [];
       if (hits.some(h => h.severity === 'hard_block')) row.append(el('span', '', 'tree-dot bad'));
       else if (hits.length > 0) row.append(el('span', '', 'tree-dot warn'));
       if (hasKids) row.append(el('span', String(kids.length), 'tree-count'));
 
       row.onclick = () => {
-        const chain = model.focusPathFor(k);
-        const internal = model.buildInternalModel(mod);
+        const chain = curModel.focusPathFor(k);
+        const internal = curModel.buildInternalModel(mod);
         const canExpand = internal.kind !== 'single' && internal.items.length > 0;
         state.focusStack = canExpand ? chain : chain.slice(0, -1);
         for (const fid of chain.slice(0, -1)) {
-          if (model.archChildren(model.rawById.get(fid) || ({} as ReportNode)).length > 0) state.treeExpanded.add(fid);
+          if (curModel.archChildren(curModel.rawById.get(fid) || ({} as ReportNode)).length > 0) state.treeExpanded.add(fid);
         }
         state.selectedNode = k;
         state.selectedEdge = null;
@@ -355,7 +423,7 @@ export function mountWorkbenchShell(
       container.append(branch);
     }
 
-    const sortedRoots = model.archRootModules.slice().sort((a, b) => (a.name || a.design_id).localeCompare(b.name || b.design_id));
+    const sortedRoots = curModel.archRootModules.slice().sort((a, b) => (a.name || a.design_id).localeCompare(b.name || b.design_id));
     for (const n of sortedRoots) addBranch(n, treeBody);
   }
 
@@ -373,7 +441,7 @@ export function mountWorkbenchShell(
     breadcrumbs.append(rootBtn);
     state.focusStack.forEach((fid, idx) => {
       breadcrumbs.append(el('span', '›'));
-      const n = model.allNodesMap.get(fid);
+      const n = curModel.allNodesMap.get(fid);
       const isLast = idx === state.focusStack.length - 1;
       const b = el('button', n ? n.name || fid : fid, 'crumb' + (isLast ? ' current' : ''));
       b.type = 'button';
@@ -420,9 +488,30 @@ export function mountWorkbenchShell(
         asideBody.append(el('div', '点击任意模块或连线查看接口、文件职责与问题定位。', 'empty'));
         return;
       }
-      const n = model.allNodesMap.get(state.selectedNode);
+      const n = curModel.allNodesMap.get(state.selectedNode);
       if (!n) return;
       asideBody.append(el('h2', n.name || n.design_id), el('div', n.design_id, 'subline'));
+      const statusBar = el('div', null, 'action-row');
+      const isPinned = n.contract_origin === 'human_pinned' || n.status === 'pinned';
+      statusBar.append(
+        el('span', isPinned ? '🔒 已 Pin 契约' : '✨ 草稿 / 待 Pin', 'rf-status-badge ' + (isPinned ? 'pinned' : 'assumed')),
+        el('span', `锁: ${n.mutation_lock || 'unlocked'}`, 'badge'),
+      );
+      asideBody.append(statusBar);
+      if (isLive && isPinnableModule(n)) {
+        const pinNowRow = el('div', null, 'action-row');
+        const pinNowBtn = el('button', 'Pin 此模块', 'primary');
+        pinNowBtn.type = 'button';
+        pinNowBtn.onclick = () => {
+          if (!opts?.onLiveMutation) return;
+          void opts.onLiveMutation(
+            [{ op: 'pin', design_id: n.design_id, actor: 'local reviewer' }],
+            `已 Pin 模块 ${n.name || n.design_id}`,
+          );
+        };
+        pinNowRow.append(pinNowBtn);
+        asideBody.append(pinNowRow);
+      }
       asideBody.append(el('div', '作用：' + (n.summary && n.summary.trim() ? n.summary.trim() : '无'), 'row'));
       if (n.members.length) {
         const sec = el('div', null, 'section');
@@ -446,32 +535,44 @@ export function mountWorkbenchShell(
         }
         asideBody.append(sec);
       }
-      const act = el('div', null, 'action-box');
-      act.append(el('h3', '暂存架构变更 (GraphOp[])'));
-      const nameIn = el('input');
-      nameIn.value = n.name || '';
-      const sumIn = el('input');
-      sumIn.value = n.summary || '';
-      sumIn.placeholder = '输入模块职责';
-      const saveBtn = el('button', '暂存描述修改');
-      saveBtn.type = 'button';
-      saveBtn.onclick = () => stageOp({ op: 'set_description', design_id: n.design_id, name: nameIn.value, summary: sumIn.value });
-      const pinBtn = el('button', '锁定契约 (pin)');
-      pinBtn.type = 'button';
-      pinBtn.onclick = () => stageOp({ op: 'pin', design_id: n.design_id, actor: 'viewer' });
-      const r1 = el('div', null, 'action-row');
-      r1.append(nameIn, sumIn, saveBtn, pinBtn);
-      act.append(r1);
-      asideBody.append(act);
+      if (!n.isSyntheticGroup && !n.isFileSubmodule && !curModel.isLooseFileNode(n)) {
+        const act = el('div', null, 'action-box');
+        act.append(el('h3', isLive ? '编辑模块描述' : '暂存架构变更 (GraphOp[])'));
+        const nameIn = el('input');
+        nameIn.value = n.name || '';
+        const sumIn = el('input');
+        sumIn.value = n.summary || '';
+        sumIn.placeholder = '输入模块职责';
+        const saveBtn = el('button', isLive ? '保存描述' : '暂存描述修改', isLive ? 'primary' : '');
+        saveBtn.type = 'button';
+        saveBtn.onclick = () => {
+          const op: GraphOp = { op: 'set_description', design_id: n.design_id, name: nameIn.value, summary: sumIn.value };
+          if (isLive && opts?.onLiveMutation) {
+            void opts.onLiveMutation([op], '已保存模块描述');
+          } else {
+            stageOp(op);
+          }
+        };
+        const r1 = el('div', null, 'action-row');
+        r1.append(nameIn, sumIn, saveBtn);
+        if (!isLive) {
+          const pinBtn = el('button', '锁定契约 (pin)');
+          pinBtn.type = 'button';
+          pinBtn.onclick = () => stageOp({ op: 'pin', design_id: n.design_id, actor: 'viewer' });
+          r1.append(pinBtn);
+        }
+        act.append(r1);
+        asideBody.append(act);
+      }
       return;
     }
 
     if (state.tab === 'overview') {
       asideBody.append(el('h2', '架构总览与循环依赖'));
-      if (model.cycles.length) {
+      if (curModel.cycles.length) {
         const sec = el('div', null, 'section');
-        sec.append(el('h3', `循环依赖 (${model.cycles.length})`));
-        for (const c of model.cycles) sec.append(el('div', c.join(' ↔ '), 'row warn'));
+        sec.append(el('h3', `循环依赖 (${curModel.cycles.length})`));
+        for (const c of curModel.cycles) sec.append(el('div', c.join(' ↔ '), 'row warn'));
         asideBody.append(sec);
       } else {
         asideBody.append(el('div', '未检测到模块级循环依赖。', 'row'));
@@ -518,9 +619,23 @@ export function mountWorkbenchShell(
 
   function renderChrome() {
     applyLayoutClasses();
+    if (isLive) updatePinAllBtn();
     renderTree();
     renderBreadcrumbs();
     renderAside();
+  }
+
+  function updateData(nextPayload: ViewerPayload, nextModel: ArchModel) {
+    curPayload = nextPayload;
+    curModel = nextModel;
+    sublineEl.textContent = formatMetaLine(curModel);
+    for (const id of curModel.archContainerIds) state.treeExpanded.add(id);
+    if (state.selectedNode && !curModel.allNodesMap.has(state.selectedNode)) {
+      state.selectedNode = null;
+    }
+    state.focusStack = state.focusStack.filter(id => curModel.allNodesMap.has(id));
+    renderMetrics();
+    renderChrome();
   }
 
   toggleTreeBtn.onclick = () => {
@@ -532,9 +647,9 @@ export function mountWorkbenchShell(
     applyLayoutClasses();
   };
   expandAllBtn.onclick = () => {
-    const allExp = model.archContainerIds.length > 0 && model.archContainerIds.every(id => state.treeExpanded.has(id));
+    const allExp = curModel.archContainerIds.length > 0 && curModel.archContainerIds.every(id => state.treeExpanded.has(id));
     if (allExp) state.treeExpanded.clear();
-    else for (const id of model.archContainerIds) state.treeExpanded.add(id);
+    else for (const id of curModel.archContainerIds) state.treeExpanded.add(id);
     renderTree();
   };
   toggleInspBtn.onclick = () => {
@@ -563,5 +678,5 @@ export function mountWorkbenchShell(
   };
 
   renderChrome();
-  return { state, refs, renderChrome };
+  return { state, refs, renderChrome, updateData, showToast };
 }

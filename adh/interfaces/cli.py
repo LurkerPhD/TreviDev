@@ -239,15 +239,20 @@ def mcp() -> None:
 @app.command()
 @protected
 def ui(port: int = typer.Option(0, min=0, max=65535), observe: bool = False,
-       scope: list[str] | None = typer.Option(None, "--scope")) -> None:
+       scope: list[str] | None = typer.Option(None, "--scope"),
+       renderer: str = typer.Option("legacy", "--renderer", help="Workbench viewer renderer (xyflow, simple, legacy)")) -> None:
     """Serve the local review workbench and print its private loopback URL."""
+    from adh.engine.viewer import get_renderer
+
+    if renderer != "legacy":
+        get_renderer(renderer)
     try:
         from adh.interfaces.workbench import serve
     except ModuleNotFoundError as error:
         if error.name == "fastapi":
             raise ValueError("Install the declared FastAPI extra with pip install -e '.[test]' to use adh ui") from error
         raise
-    serve(repo(), port, observe=observe or bool(scope), scope=scope)
+    serve(repo(), port, observe=observe or bool(scope), scope=scope, default_renderer=renderer)
 
 
 @app.command(hidden=True)

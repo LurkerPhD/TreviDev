@@ -399,3 +399,60 @@ def test_bundled_xyflow_renderer_registered_and_xss_safe() -> None:
     assert decoded["renderer"] == "xyflow"
     assert decoded["report"]["snapshot_identity"] == xss
 
+
+def test_workbench_xyflow_live_and_observe_modes(tmp_path: Path) -> None:
+    import adh.interfaces  # noqa: F401
+    from adh.interfaces.workbench_page import LIVE_HOST_BRIDGE_SCRIPT
+
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    if not dist_bundle.is_file():
+        pytest.skip("web/dist/xyflow.html bundle not built")
+
+    node_bin = shutil.which("node")
+    if node_bin is not None:
+        js_file = tmp_path / "live_bridge.js"
+        js_file.write_text(LIVE_HOST_BRIDGE_SCRIPT, encoding="utf-8")
+        check = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True)
+        assert check.returncode == 0, check.stderr
+
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    (tmp_path / "a.py").write_text("def total(x: int) -> int:\n    return x\n", encoding="utf-8")
+    update_graph(tmp_path, [{"op": "create_module", "design_id": "a", "members": ["a.py"]}])
+
+    origin = "http://127.0.0.1:8031"
+    with pytest.raises(ValueError, match="unknown viewer renderer"):
+        create_app(tmp_path, origin, "sec", default_renderer="nope")
+
+    live_client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="xyflow"), base_url=origin)
+    home = live_client.get("/")
+    assert home.status_code == 200
+    assert '<script src="/live-host.js"></script>' in home.text
+    assert '"renderer":"xyflow"' in home.text
+
+    payload_resp = live_client.get("/api/payload?renderer=xyflow")
+    assert payload_resp.status_code == 200
+    assert payload_resp.json()["renderer"] == "xyflow"
+    assert live_client.get("/api/payload?renderer=nope").status_code == 400
+
+    before_events = live_client.get("/api/events?once=true").text
+    assert "contract_version" in before_events
+    update_graph(tmp_path, [{"op": "pin", "design_id": "a", "actor": "reviewer"}], approved=True)
+    after_events = live_client.get("/api/events?once=true").text
+    assert after_events != before_events
+
+    obs_client = TestClient(create_app(tmp_path, origin, "sec", observe=True, default_renderer="xyflow"), base_url=origin)
+    obs_home = obs_client.get("/")
+    assert obs_home.status_code == 200
+    assert '<script src="/live-host.js"></script>' not in obs_home.text
+    assert '"mode":"offline"' in obs_home.text
+
+
+def test_cli_ui_renderer_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+    bad = runner.invoke(app, ["ui", "--renderer", "nope"])
+    assert bad.exit_code != 0
+

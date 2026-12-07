@@ -143,13 +143,24 @@ LIVE_HOST_BRIDGE_SCRIPT = r"""
 const key = location.hash.slice(1);
 const stagedOps = [];
 let graphVersion = null;
+let initialRenderer = 'simple';
+try {
+  const el = document.getElementById('adh-viewer-payload');
+  if (el && el.textContent) {
+    const parsed = JSON.parse(el.textContent);
+    if (parsed && typeof parsed.renderer === 'string' && parsed.renderer) initialRenderer = parsed.renderer;
+  }
+} catch (_) {}
 
 async function req(path, body) {
   const init = body
     ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ADH-Review': key }, body: JSON.stringify(body) }
     : {};
   const res = await fetch(path, init);
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    if (res.status === 409) graphVersion = null;
+    throw new Error(await res.text());
+  }
   return res.json();
 }
 
@@ -172,7 +183,10 @@ window.ADH_HOST = {
     can_sync_folders: false
   },
   async getPayload() {
-    return req('/api/payload');
+    return req('/api/payload?renderer=' + encodeURIComponent(initialRenderer));
+  },
+  async getGraph() {
+    return req('/api/graph');
   },
   getStagedOps() {
     return stagedOps.slice();
@@ -195,11 +209,17 @@ window.ADH_HOST = {
     return req('/api/preview', { operations: list, graph_version: version });
   },
   async commitDelta(ops, reviewId) {
-    const list = Array.isArray(ops) && ops.length ? ops : stagedOps;
+    const hasExplicitOps = Array.isArray(ops) && ops.length > 0;
+    const list = hasExplicitOps ? ops : stagedOps;
     const version = await ensureVersion();
-    const res = await req('/api/apply', { operations: list, review_id: reviewId || null, graph_version: version });
+    let rid = reviewId || null;
+    if (!rid) {
+      const preview = await req('/api/preview', { operations: list, graph_version: version });
+      rid = preview.review_id;
+    }
+    const res = await req('/api/apply', { operations: list, review_id: rid, graph_version: version });
     graphVersion = null;
-    stagedOps.length = 0;
+    if (!hasExplicitOps) stagedOps.length = 0;
     return res;
   },
   subscribe(onSnapshot) {

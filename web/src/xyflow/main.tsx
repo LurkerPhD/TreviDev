@@ -36,9 +36,9 @@ import {
   type EdgeCurveOffset,
   type Point,
 } from '../shared/elk';
-import { ensureHost, readPayload } from '../shared/host';
+import { ensureHost, readPayload, updateViewerApiPayload } from '../shared/host';
 import { buildArchModel, flaggedEdge, severeEdge, type ArchModel } from '../shared/model';
-import type { ReportEdge, ReportNode } from '../shared/types';
+import type { GraphOp, ReportEdge, ReportNode } from '../shared/types';
 
 type FlowModuleData = {
   item: ReportNode;
@@ -54,6 +54,9 @@ type FlowModuleData = {
   vertical?: boolean;
   expandable: boolean;
   childCount: number;
+  isLive: boolean;
+  canPin: boolean;
+  onPin?: () => void;
   onExpand?: () => void;
   accent: NodePaletteColor;
 };
@@ -138,6 +141,19 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
               <span className="rf-sev-pill bad">阻断</span>
             ) : (
               data.hasIssue && <span className="rf-sev-pill warn">告警</span>
+            )}
+            {data.isLive && data.canPin && !muted && (
+              <button
+                type="button"
+                className="rf-pin-btn"
+                title="1-click Pin 此模块契约"
+                onClick={ev => {
+                  ev.stopPropagation();
+                  data.onPin?.();
+                }}
+              >
+                Pin
+              </button>
             )}
             {data.expandable && !muted && (
               <button
@@ -505,6 +521,7 @@ function buildEdge(
 function FlowBoard({
   model,
   canvasHost,
+  isLive,
   focusStack,
   selectedNode,
   showInfra,
@@ -516,9 +533,11 @@ function FlowBoard({
   onClearSelection,
   onSelectEdge,
   onStageConnection,
+  onPinModule,
 }: {
   model: ArchModel;
   canvasHost: HTMLElement;
+  isLive: boolean;
   focusStack: string[];
   selectedNode: string | null;
   showInfra: boolean;
@@ -530,6 +549,7 @@ function FlowBoard({
   onClearSelection: () => void;
   onSelectEdge: (edge: ReportEdge) => void;
   onStageConnection: (src: string, dst: string) => void;
+  onPinModule: (n: ReportNode) => void;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -538,8 +558,17 @@ function FlowBoard({
   const mountedRef = useRef(false);
   const onExpandRef = useRef(onExpandNode);
   const onCollapseRef = useRef(onCollapseExpanded);
+  const onPinRef = useRef(onPinModule);
   onExpandRef.current = onExpandNode;
   onCollapseRef.current = onCollapseExpanded;
+  onPinRef.current = onPinModule;
+  const canPinNode = (n: ReportNode): boolean =>
+    isLive &&
+    !n.isSyntheticGroup &&
+    !n.isFileSubmodule &&
+    !model.isLooseFileNode(n) &&
+    n.status !== 'pinned' &&
+    n.contract_origin !== 'human_pinned';
   const focusKey = focusStack.join('/');
 
   const animateNodesTo = useCallback(
@@ -741,6 +770,9 @@ function FlowBoard({
               vertical: false,
               expandable: childExpandable,
               childCount: childExpandable ? childSub.items.length : 0,
+              isLive,
+              canPin: canPinNode(child),
+              onPin: canPinNode(child) ? () => onPinRef.current(child) : undefined,
               onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
               accent: colorForNode(child.design_id, innerColors),
             },
@@ -768,6 +800,9 @@ function FlowBoard({
               externalMuted: true,
               expandable: outerExpandable,
               childCount: outerExpandable ? outerSub.items.length : 0,
+              isLive,
+              canPin: canPinNode(n),
+              onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
               accent: colorForNode(n.design_id, outerColors),
             },
           });
@@ -918,6 +953,9 @@ function FlowBoard({
             vertical: innerLayout.direction === 'DOWN',
             expandable: childExpandable,
             childCount: childExpandable ? childSub.items.length : 0,
+            isLive,
+            canPin: canPinNode(child),
+            onPin: canPinNode(child) ? () => onPinRef.current(child) : undefined,
             onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
             accent: colorForNode(child.design_id, innerColors),
           },
@@ -946,6 +984,9 @@ function FlowBoard({
             externalMuted: true,
             expandable: outerExpandable,
             childCount: outerExpandable ? outerSub.items.length : 0,
+            isLive,
+            canPin: canPinNode(n),
+            onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
             accent: colorForNode(n.design_id, outerColors),
           },
         });
@@ -1060,6 +1101,9 @@ function FlowBoard({
           externalMuted: false,
           expandable,
           childCount: expandable ? sub.items.length : 0,
+          isLive,
+          canPin: canPinNode(n),
+          onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
           onExpand: expandable ? () => onExpandRef.current(n) : undefined,
           accent: colorForNode(n.design_id, colorMap),
         },
@@ -1247,36 +1291,92 @@ function FlowBoard({
 function bootstrap() {
   const root = document.getElementById('root');
   if (!root) return;
-  const payload = readPayload();
-  const host = ensureHost(payload);
-  const model = buildArchModel(payload);
+  const initialPayload = readPayload();
+  const host = ensureHost(initialPayload);
+  const initialModel = buildArchModel(initialPayload);
+  const isLive = host.capabilities?.mode === 'live';
 
   let rerenderCanvas: (() => void) | null = null;
   let relayoutCanvas: (() => void) | null = null;
+  let runLiveMutation: ((ops: GraphOp[], msg: string) => Promise<void>) | null = null;
 
-  const { state, refs, renderChrome } = mountWorkbenchShell(
+  const { state, refs, renderChrome, updateData, showToast } = mountWorkbenchShell(
     root,
     'React Flow (@xyflow/react) + ELKjs',
     '单击选中查看详情 · 双击原地动画展开模块（外部变灰） · 点空白或按 Esc 收起 · 拖拽自由调整',
-    payload,
-    model,
+    initialPayload,
+    initialModel,
     host,
     () => rerenderCanvas && rerenderCanvas(),
     () => relayoutCanvas && relayoutCanvas(),
+    {
+      onLiveMutation: async (ops, msg) => {
+        if (runLiveMutation) await runLiveMutation(ops, msg);
+      },
+    },
   );
 
   function App() {
+    const [model, setModel] = useState<ArchModel>(initialModel);
     const [, setTick] = useState(0);
     const [layoutNonce, setLayoutNonce] = useState(0);
+    const mutationBusyRef = useRef(false);
+    const initialSnapKey = `${initialModel.report.baseline_ref || ''}|${initialModel.report.snapshot_identity || ''}`;
+    const lastSnapKeyRef = useRef<string | null>(null);
+
+    const refreshLivePayload = useCallback(async () => {
+      const fresh = await host.getPayload();
+      const nextModel = buildArchModel(fresh);
+      updateViewerApiPayload(fresh);
+      updateData(fresh, nextModel);
+      setModel(nextModel);
+    }, []);
+
+    const applyLiveMutation = useCallback(
+      async (ops: GraphOp[], successMsg: string) => {
+        if (!isLive) return;
+        mutationBusyRef.current = true;
+        try {
+          await host.commitDelta(ops);
+          await refreshLivePayload();
+          showToast(successMsg, 'ok');
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          showToast(`操作失败: ${msg}`, 'bad');
+        } finally {
+          mutationBusyRef.current = false;
+        }
+      },
+      [refreshLivePayload],
+    );
 
     useEffect(() => {
       rerenderCanvas = () => setTick(t => t + 1);
       relayoutCanvas = () => setLayoutNonce(n => n + 1);
+      runLiveMutation = applyLiveMutation;
       return () => {
         rerenderCanvas = null;
         relayoutCanvas = null;
+        runLiveMutation = null;
       };
-    }, []);
+    }, [applyLiveMutation]);
+
+    useEffect(() => {
+      if (!isLive || !host.capabilities?.can_subscribe) return;
+      return host.subscribe(snap => {
+        const key = `${snap.branch || ''}|${snap.tree || ''}|${snap.contract_version || ''}`;
+        if (lastSnapKeyRef.current === null) {
+          lastSnapKeyRef.current = key;
+          const prefix = `${snap.branch || ''}|${snap.tree || ''}`;
+          if (prefix === initialSnapKey) return;
+        }
+        if (key === lastSnapKeyRef.current || mutationBusyRef.current) return;
+        lastSnapKeyRef.current = key;
+        void refreshLivePayload()
+          .then(() => showToast('检测到工作区更新，已自动刷新', 'info'))
+          .catch(() => {});
+      });
+    }, [initialSnapKey, refreshLivePayload]);
 
     useEffect(() => {
       const onKey = (ev: KeyboardEvent) => {
@@ -1297,11 +1397,18 @@ function bootstrap() {
         <FlowBoard
           model={model}
           canvasHost={refs.canvasHost}
+          isLive={isLive}
           focusStack={[...state.focusStack]}
           selectedNode={state.selectedNode}
           showInfra={state.showInfra}
           query={state.query}
           layoutNonce={layoutNonce}
+          onPinModule={item => {
+            void applyLiveMutation(
+              [{ op: 'pin', design_id: item.design_id, actor: 'local reviewer' }],
+              `已 Pin 模块 ${item.name || item.design_id}`,
+            );
+          }}
           onSelectNode={rawId => {
             state.selectedNode = rawId;
             state.selectedEdge = null;

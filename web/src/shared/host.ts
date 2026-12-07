@@ -92,15 +92,22 @@ export function createOfflineStubHost(initialPayload: ViewerPayload): AdhHost {
   };
 }
 
+let currentApiPayload: ViewerPayload | null = null;
+
+export function updateViewerApiPayload(nextPayload: ViewerPayload): void {
+  currentApiPayload = nextPayload;
+}
+
 export function ensureHost(payload: ViewerPayload): AdhHost {
   if (!window.ADH_HOST) {
     window.ADH_HOST = createOfflineStubHost(payload);
   }
+  currentApiPayload = payload;
   const host = window.ADH_HOST;
   window.ADH_VIEWER_API = {
     schemaVersion: payload.schema_version || '1.0',
     renderer: payload.renderer || 'unknown',
-    getPayload: () => payload,
+    getPayload: () => currentApiPayload || payload,
     getHost: () => host,
   };
   return host;

@@ -39,6 +39,8 @@ export interface ReportNode {
   language: string;
   effect_purity: string;
   mutation_lock: string;
+  target_path?: string | null;
+  confirmed_by?: string | null;
   cohesion?: number;
   is_support_base?: boolean;
   exports?: string[];
@@ -117,16 +119,23 @@ export interface ViewerPayload {
 
 export type GraphOp = Record<string, unknown>;
 
+export interface SnapshotEvent {
+  branch?: string;
+  tree?: string;
+  contract_version?: string;
+}
+
 export interface AdhHost {
   capabilities: ViewerCapabilities;
   getPayload(): Promise<ViewerPayload>;
+  getGraph?(): Promise<{ graph: Record<string, unknown>; version: string }>;
   getStagedOps(): GraphOp[];
   stageOp(op: GraphOp): GraphOp[];
   removeStagedOp(index: number): GraphOp[];
   clearStagedOps(): GraphOp[];
   previewDelta(ops?: GraphOp[]): Promise<Record<string, unknown>>;
-  commitDelta(ops?: GraphOp[]): Promise<Record<string, unknown>>;
-  subscribe(cb: () => void): () => void;
+  commitDelta(ops?: GraphOp[], reviewId?: string): Promise<Record<string, unknown>>;
+  subscribe(cb: (snap: SnapshotEvent) => void): () => void;
   governanceAction(action: string): Promise<Record<string, unknown>>;
 }
 
