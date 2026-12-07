@@ -22,6 +22,7 @@ from adh.engine.viewer import build_viewer_payload, render_viewer_html
 from adh.interfaces.adopt import (
     observation_outputs, observe_for_scope, policy_approved, policy_digest, trusted_policy,
 )
+from adh.interfaces.navigation import attach_navigation, observe_declared_graph
 from adh.interfaces.semantics import describe_modules
 from adh.interfaces.verification import evidence, strict_type_findings
 from adh.rules import evaluate
@@ -221,6 +222,9 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     earlier = current if oid == base else observation(cache_store, base, baseline.files, candidate.rules, adapter)
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
+    if cached or store is None:
+        observed = bootstrap_graph(current, ref)
+        attach_navigation(report, repo, candidate.files, candidate.rules, current.files, observed, candidate.graph)
     approved_oracles = _approved_oracles(store, ref, baseline, candidate)
     approved_manifests = _approved_manifests(store, ref, candidate)
     diagnostics = _collect_diagnostics(repo, store, ref, candidate, baseline, current, earlier,
@@ -318,6 +322,10 @@ def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
     report = analyze(graph, scoped)
     report["scope"] = scope_meta
     report["boundary_dependencies"] = boundary
+    declared, read_error = observe_declared_graph(files, ref)
+    if read_error is not None:
+        report["contract_read_error"] = read_error
+    attach_navigation(report, repo, files, rules, scoped.files, graph, declared)
     report.update(repository=str(repo), branch=ref, snapshot_identity=oid, base_snapshot=head_tree,
                   baseline_ref=ref, design_source="observation",
                   spec_revision=graph.spec_revision, graph_delta={}, ok=True)

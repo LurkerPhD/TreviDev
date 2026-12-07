@@ -285,6 +285,8 @@ class ObservedEdge(Observation):
     target_file: str | None = None
     target_symbol: str | None = None
     kind: ObservationKind
+    call_expression: str | None = None
+    resolution_note: str | None = None
 
     @property
     def is_certain(self) -> bool:

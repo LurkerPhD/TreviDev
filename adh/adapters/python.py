@@ -1,6 +1,7 @@
 """Python LanguageAdapter for the contents of an Immutable Candidate Snapshot."""
 from __future__ import annotations
 
+import builtins
 import hashlib
 import json
 import sys
@@ -13,7 +14,7 @@ from .python_facts import Call, FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
-VERSION = f"6.cpython-{sys.version_info.major}.{sys.version_info.minor}"
+VERSION = f"7.cpython-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 def _checksum(key: str, payload: str) -> str:
@@ -103,6 +104,26 @@ def _public_imports(index: SnapshotIndex, mod: str, file: str, facts: FileFacts,
             ))
 
 
+def _unlocated(index: SnapshotIndex, mod: str, site: Call) -> str:
+    chain = site.chain
+    facts = index.facts[index.modules[mod]]
+    if not chain or "()" in chain or "*" in facts.bindings:
+        return "Target undetermined"
+    root = chain[0]
+    count = facts.bindings.get(root, 0)
+    if not count and len(chain) == 1 and root in dir(builtins):
+        return "Builtin name"
+    alias = index.aliases.get((mod, "", root))
+    if count != 1 or not alias or not alias.certain:
+        return "Target undetermined"
+    package = alias.name.partition(".")[0]
+    if package in index.project_roots:
+        return "Target undetermined"
+    if package in sys.stdlib_module_names:
+        return "Standard library import"
+    return "Absolute import outside index"
+
+
 def _call(index: SnapshotIndex, mod: str, file: str, call: Call, prov: Provenance) -> ObservedEdge | None:
     binding = index.call_target(mod, call)
     if not binding.name and index.is_noise_call(mod, call):
@@ -117,6 +138,8 @@ def _call(index: SnapshotIndex, mod: str, file: str, call: Call, prov: Provenanc
         target_symbol=binding.name or None, kind="call", analysis_method="static_semantic",
         relation_modality=mode, soundness=_soundness(mode, located),
         completeness=_completeness(mode, located), provenance=prov,
+        call_expression=(call.expression or None) if not owner else None,
+        resolution_note=_unlocated(index, mod, call) if not owner else None,
     )
 
 

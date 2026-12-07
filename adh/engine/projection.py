@@ -2,11 +2,13 @@
 
 import json
 
+from adh.engine.projection_nav import NAVIGATION_SCRIPT
+
 
 def render_html(report: dict) -> str:
     document = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
     safe = document.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    return _PAGE.replace("REPORT_DATA", safe)
+    return _PAGE.replace("NAV_SCRIPT", NAVIGATION_SCRIPT).replace("REPORT_DATA", safe)
 
 
 _PAGE = r"""<!doctype html>
@@ -54,6 +56,11 @@ aside{max-height:76vh;overflow:auto;position:sticky;top:12px}
 .contract-row{border:1px solid #e1eae4;border-radius:6px;padding:6px 8px;margin:5px 0;background:#fafcfa;font-size:12px}
 .contract-row code{font-size:11px;color:#1c473d}.muted{color:#50685e}small{color:#50685e}
 details{margin:12px 0}pre{font:12px/1.45 ui-monospace,monospace}#capsules button{margin:3px;font-size:12px}
+#navigator{background:#fff;border:1px solid #d4dfd8;border-radius:8px;margin:14px 0;padding:14px 18px}
+#navigator button{margin:2px;overflow-wrap:anywhere}#navigator input{font:inherit;padding:6px;width:min(100%,32em)}
+#nav-body{max-height:64vh;overflow:auto}#nav-body li{margin:4px 0}#nav-body ul{padding-left:1.2em}
+#nav-body pre{white-space:pre;overflow:auto;padding:10px;background:#f5f7f6}
+#nav-body mark{display:block;background:#fff0ae}#nav-body pre span{display:block}
 @media(max-width:900px){.workspace{grid-template-columns:1fr}aside{position:static;max-height:none}}
 </style>
 <header>
@@ -72,6 +79,7 @@ details{margin:12px 0}pre{font:12px/1.45 ui-monospace,monospace}#capsules button
 </header>
 <main>
   <section id="metrics" aria-label="Snapshot measurements"></section>
+  <section id="navigator" hidden><h2>Code navigation</h2><button id="nav-back" type="button" hidden>Back</button> <button id="nav-home" type="button" hidden>Project overview</button><div id="nav-body"></div></section>
   <details id="scope" hidden><summary id="scope-summary"></summary><small id="scope-files"></small><div id="boundary"></div></details>
   <section id="debt" aria-live="polite"></section>
   <div class="workspace">
@@ -112,14 +120,23 @@ if(report.scope){
  get('scope-files').textContent=scope.files.length?scope.files.join(', '):scope.message;
  section.addEventListener('toggle',()=>{if(!section.open||get('boundary').childElementCount)return;for(const path of scope.boundary_files){const details=el('details'),evidence=report.boundary_dependencies[path];details.append(el('summary',path+' ('+evidence.length+')'));details.addEventListener('toggle',()=>{if(details.open&&details.childElementCount===1)details.append(el('pre',JSON.stringify(evidence,null,2)));});get('boundary').append(details);}});
 }
-const p=report.progress;get('metrics').append(el('strong',p.matched+' / '+p.total+' matched contracts'),el('span',p.forbidden_edges+' conflicting edges'),el('span',p.unowned_files+' unowned files'),el('span',(report.modalities.unknown||0)+' unresolved observations'));
+const p=report.progress,metrics=get('metrics');
+if(report.design_source==='observation'){
+ const files=report.scope.files;
+ metrics.append(el('strong',files.length-p.unowned_files+' / '+files.length+' selected files grouped'),el('span',report.nodes.filter(n=>n.contract_origin).length+' observed modules'),el('span',p.forbidden_edges+' module relationships flagged by boundary rules'));
+}else{
+ metrics.append(el('strong',p.matched+' / '+p.total+' matched contracts'),el('span',p.forbidden_edges+' conflicting edges'),el('span',p.unowned_files+' unowned files'));
+}
+const unresolvedLink=el('button',(report.modalities.unknown||0)+' observations without a located target');
+unresolvedLink.onclick=()=>{const section=get('blind-spots');section.open=true;section.scrollIntoView();};
+metrics.append(unresolvedLink);
 get('structure').textContent=JSON.stringify({cycles:report.cycles,base_candidates:report.base_candidates,god_nodes:report.god_nodes,layers:report.layers},null,2);
 get('delta').textContent=JSON.stringify({snapshot:report.delta,contracts:graphDelta,burn_down:report.burn_down},null,2);
-get('blind-spots').addEventListener('toggle',e=>{if(e.target.open&&!get('unresolved').textContent)get('unresolved').textContent=JSON.stringify(report.blind_spots,null,2);});
+get('blind-spots').addEventListener('toggle',e=>{if(e.target.open&&!get('unresolved').textContent)get('unresolved').textContent='Sample: '+report.blind_spots.length+' of '+(report.modalities.unknown||0)+'\n'+JSON.stringify(report.blind_spots,null,2);});
 let showAll=false,showInfra=false,selectedId=null,zoom=1,query='',visibleEdges=[],paths=[];
 function applyZoom(z){zoom=Math.max(.35,Math.min(2,z));get('drawing').style.transform=`scale(${zoom})`;get('zoom-reset').textContent=Math.round(zoom*100)+'%';requestAnimationFrame(draw);}
 function inspect(title,data){get('selection').textContent=title;get('detail').replaceChildren(el('pre',JSON.stringify(data,null,2)));}
-function channel(e){const lbl=e.source+' → '+e.target+(e.payload_types.length?' · '+e.payload_types.join(', '):'')+' ('+e.count+')';const b=el('button',lbl,'channel '+(severe(e)?'bad':flagged(e)?'warn':''));b.onclick=()=>inspect(lbl,{issues:e.issues,locations:e.observations});return b;}
+function channel(e){const lbl=e.source+' → '+e.target+(e.payload_types.length?' · '+e.payload_types.join(', '):'')+' ('+e.count+')';const b=el('button',lbl,'channel '+(severe(e)?'bad':flagged(e)?'warn':''));b.onclick=()=>report.navigation?visit(()=>channelPage(e)):inspect(lbl,{issues:e.issues,locations:e.observations});return b;}
 function activeEdges(){return report.edges.filter(e=>showInfra||!infra(e.target)||flagged(e));}
 function selectNode(n){
  selectedId=id(n);const k=selectedId,hits=problems.get(k)||[],edges=report.edges.filter(e=>e.source===k||e.target===k);
@@ -138,6 +155,7 @@ function selectNode(n){
  sec('Diagnostics ('+hits.length+')',hits.map(f=>el('div',f.severity+' · '+f.file+':'+f.line+' · '+f.message,'contract-row')));
  sec('Dependencies ('+edges.length+')',edges.map(channel));
  get('detail').replaceChildren(box);updateHighlight();
+ if(report.navigation)visit(()=>modulePage(k));
 }
 function updateHighlight(){
  if(!selectedId){for(const b of buttons.values())b.classList.remove('selected','neighbor','dimmed');return;}
@@ -227,6 +245,7 @@ window.addEventListener('mousemove',e=>{if(!pan)return;get('scene').scrollLeft=p
 window.addEventListener('mouseup',()=>{pan=null;get('scene').classList.remove('panning');});
 for(const f of report.findings)get('diagnostics').append(el('p',f.severity+' · '+f.file+':'+f.line+' · '+f.message+' '+f.suggested_fix));
 get('detail').textContent='Select a module or dependency channel to inspect its contracts and evidence.';
+NAV_SCRIPT
 window.addEventListener('resize',draw);render();
 const debt=report.verification_debt;
 if(debt&&(debt.blocked||debt.stale||debt.backlog)){get('debt').textContent='Verification debt · '+debt.stale+' stale · '+debt.blocked+' blocking · '+debt.backlog+' awaiting revalidation';}

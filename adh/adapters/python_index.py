@@ -59,6 +59,7 @@ class SnapshotIndex:
             self.modules[mod] = file
         for mod in self.ambiguous:
             del self.modules[mod]
+        self.project_roots: set[str] = {mod.partition(".")[0] for mod in (*self.modules, *self.ambiguous)}
         for mod, file in self.modules.items():
             self._register(mod, files[file])
 
@@ -305,6 +306,12 @@ class SnapshotIndex:
         local = name in self.owners or name in self.definitions or name in self.modules or root in self.modules
         return not local and name != "importlib" and not name.startswith("importlib.")
 
+    def _is_locally_shadowed(self, mod: str, site: Call, head: str) -> bool:
+        facts = self.facts[self.modules[mod]]
+        if "*" in facts.bindings or head in facts.locals.get(site.scope, {}):
+            return True
+        return (mod + "." + head) in self.definitions or head in facts.assignments
+
     def is_noise_call(self, mod: str, site: Call) -> bool:
         if not site.chain:
             return False
@@ -313,11 +320,12 @@ class SnapshotIndex:
             return True
         if head in _DYNAMIC_BUILTINS:
             return False
-        if len(site.chain) == 1 and head in _SAFE_BUILTINS:
-            return True
-        alias = self.aliases.get((mod, site.scope, head)) or self.aliases.get((mod, "", head))
-        if alias is not None:
-            return self._is_external_alias(alias)
+        if not self._is_locally_shadowed(mod, site, head):
+            if len(site.chain) == 1 and head in _SAFE_BUILTINS:
+                return True
+            alias = self.aliases.get((mod, site.scope, head)) or self.aliases.get((mod, "", head))
+            if alias is not None:
+                return self._is_external_alias(alias) and alias.name.partition(".")[0] not in self.project_roots
         return len(site.chain) >= 2 and site.chain[-1] in _COMMON_METHODS and (mod + "." + head) not in self.definitions
 
     def public_names(self, mod: str, facts: FileFacts) -> list[str]:

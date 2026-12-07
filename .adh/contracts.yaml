@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 21
+spec_revision: 22
 layers:
 - Host
 - Analysis
@@ -71,6 +71,7 @@ modules:
   - adh/engine/mutation_ops.py
   - adh/engine/mutations.py
   - adh/engine/projection.py
+  - adh/engine/projection_nav.py
   - adh/engine/reconciliation.py
   - adh/engine/report_md.py
   - adh/engine/sar_metrics.py
@@ -226,6 +227,7 @@ modules:
   - adh/interfaces/folder_sync.py
   - adh/interfaces/harden.py
   - adh/interfaces/mcp.py
+  - adh/interfaces/navigation.py
   - adh/interfaces/workbench.py
   - adh/interfaces/workbench_page.py
   - adh/interfaces/verification.py
@@ -1216,6 +1218,8 @@ data_types:
     target_file: str | None
     target_symbol: str | None
     kind: ObservationKind
+    call_expression: str | None
+    resolution_note: str | None
   language: null
 - design_id: contracts.ObservedSymbol
   status: pinned
