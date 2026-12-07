@@ -337,6 +337,12 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
   background: rgba(241, 245, 249, 0.44) !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(148, 163, 184, 0.26);
 }
+.rf-card.external-muted.neighbor {
+  filter: grayscale(0.15);
+  opacity: .92;
+  background: rgba(255, 255, 255, 0.78) !important;
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.16), inset 0 1px 0 #ffffff, 0 0 0 1.5px rgba(59, 130, 246, 0.36);
+}
 .rf-card.external-muted:hover {
   opacity: .82;
   transform: none;

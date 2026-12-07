@@ -17,6 +17,13 @@ export interface LayoutResult {
   direction: 'RIGHT' | 'DOWN';
 }
 
+export interface CompoundLayoutResult {
+  outerCoords: Map<string, Point>;
+  groupSize: { width: number; height: number };
+  innerRelCoords: Map<string, Point>;
+  edgePaths: Map<string, Point[]>;
+}
+
 function collapseCollinear(raw: Point[]): Point[] {
   const dedup: Point[] = [];
   for (const p of raw) {
@@ -116,6 +123,118 @@ export async function layoutFlatGraph(
   }
 
   return { coords, edgePaths, direction };
+}
+
+export async function layoutCompoundGraph(
+  outerNodes: ReportNode[],
+  expandedId: string,
+  innerNodes: ReportNode[],
+  allEdges: ReportEdge[],
+  headerHeight: number,
+  pad: number,
+): Promise<CompoundLayoutResult> {
+  const validIds = new Set<string>([
+    ...outerNodes.filter(n => n.design_id !== expandedId).map(n => n.design_id),
+    ...innerNodes.map(n => n.design_id),
+    expandedId,
+  ]);
+  const innerIdSet = new Set(innerNodes.map(n => n.design_id));
+
+  const elkChildren = outerNodes
+    .slice()
+    .sort((a, b) => a.design_id.localeCompare(b.design_id))
+    .map(n => {
+      if (n.design_id === expandedId) {
+        return {
+          id: n.design_id,
+          layoutOptions: {
+            'elk.padding': `[top=${headerHeight + pad},left=${pad},bottom=${pad},right=${pad}]`,
+            'elk.spacing.nodeNode': '32',
+            'elk.layered.spacing.nodeNodeBetweenLayers': '76',
+          },
+          children: innerNodes
+            .slice()
+            .sort((a, b) => a.design_id.localeCompare(b.design_id))
+            .map(c => ({ id: c.design_id, width: CARD_W, height: CARD_H })),
+        };
+      }
+      return { id: n.design_id, width: CARD_W, height: CARD_H };
+    });
+
+  const seenPairs = new Set<string>();
+  const elkEdges: Array<{ id: string; sources: string[]; targets: string[] }> = [];
+  for (const e of allEdges) {
+    if (!validIds.has(e.source) || !validIds.has(e.target) || e.source === e.target) continue;
+    const key = `${e.source}->${e.target}`;
+    if (seenPairs.has(key)) continue;
+    seenPairs.add(key);
+    elkEdges.push({ id: key, sources: [e.source], targets: [e.target] });
+  }
+
+  const res = await elk.layout({
+    id: 'root',
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.direction': 'RIGHT',
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.spacing.nodeNode': '34',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '78',
+      'elk.spacing.edgeNode': '18',
+      'elk.spacing.edgeEdge': '12',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+      'elk.layered.spacing.edgeEdgeBetweenLayers': '12',
+      'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+    },
+    children: elkChildren,
+    edges: elkEdges,
+  });
+
+  const outerCoords = new Map<string, Point>();
+  let groupSize = { width: CARD_W + 120, height: CARD_H + headerHeight + 60 };
+  const innerRelCoords = new Map<string, Point>();
+
+  for (const child of res.children || []) {
+    const pos = { x: Math.round((child.x || 0) + 32), y: Math.round((child.y || 0) + 32) };
+    outerCoords.set(child.id, pos);
+    if (child.id === expandedId) {
+      groupSize = {
+        width: Math.max(CARD_W + 120, Math.round(child.width || CARD_W + 120)),
+        height: Math.max(CARD_H + headerHeight + 60, Math.round(child.height || CARD_H + headerHeight + 60)),
+      };
+      const subChildren = (child as { children?: Array<{ id: string; x?: number; y?: number }> }).children || [];
+      for (const ic of subChildren) {
+        if (innerIdSet.has(ic.id)) {
+          innerRelCoords.set(ic.id, { x: Math.round(ic.x || 0), y: Math.round(ic.y || 0) });
+        }
+      }
+    }
+  }
+
+  const grpPos = outerCoords.get(expandedId) || { x: 32, y: 32 };
+  const edgePaths = new Map<string, Point[]>();
+  const routedEdges = (res.edges || []) as Array<{
+    id: string;
+    container?: string;
+    sections?: Array<{ startPoint: Point; endPoint: Point; bendPoints?: Point[] }>;
+  }>;
+  for (const edge of routedEdges) {
+    const sec = edge.sections?.[0];
+    if (!sec) continue;
+    const dx = edge.container === expandedId ? grpPos.x : 32;
+    const dy = edge.container === expandedId ? grpPos.y : 32;
+    const rawPts = [sec.startPoint, ...(sec.bendPoints || []), sec.endPoint].map(p => ({
+      x: Math.round(p.x + dx),
+      y: Math.round(p.y + dy),
+    }));
+    const pts = collapseCollinear(rawPts);
+    if (pts.length >= 2) {
+      edgePaths.set(edge.id, pts);
+    }
+  }
+
+  return { outerCoords, groupSize, innerRelCoords, edgePaths };
 }
 
 export async function layoutAdaptiveGraph(

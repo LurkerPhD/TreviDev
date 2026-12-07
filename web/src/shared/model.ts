@@ -22,6 +22,11 @@ export interface ArchModel {
   rootOf: (id: string) => string;
   infra: (id: string) => boolean;
   buildInternalModel: (mod: ReportNode) => { kind: 'children' | 'files' | 'single'; items: ReportNode[]; edges: ReportEdge[] };
+  buildCrossBoundaryEdges: (
+    expandedMod: ReportNode,
+    internal: { kind: 'children' | 'files' | 'single'; items: ReportNode[]; edges: ReportEdge[] },
+    outerPeers: ReportNode[],
+  ) => { crossEdges: ReportEdge[]; coveredOuterPairs: Set<string> };
   buildFocusModel: (
     focusId: string,
     showInfra: boolean,
@@ -332,6 +337,93 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     };
   };
 
+  const buildCrossBoundaryEdges = (
+    expandedMod: ReportNode,
+    internal: { kind: 'children' | 'files' | 'single'; items: ReportNode[]; edges: ReportEdge[] },
+    outerPeers: ReportNode[],
+  ): { crossEdges: ReportEdge[]; coveredOuterPairs: Set<string> } => {
+    const outerLookup = new Map<string, string>();
+    const registerNodeTree = (rootId: string, node: ReportNode, targetMap: Map<string, string>) => {
+      targetMap.set(node.design_id, rootId);
+      for (const m of node.members || []) targetMap.set(m, rootId);
+      for (const sc of node.syntheticChildren || []) registerNodeTree(rootId, sc, targetMap);
+      for (const ch of childrenMap.get(node.design_id) || []) registerNodeTree(rootId, ch, targetMap);
+    };
+    for (const op of outerPeers) registerNodeTree(op.design_id, op, outerLookup);
+
+    const innerLookup = new Map<string, string>();
+    for (const item of internal.items) registerNodeTree(item.design_id, item, innerLookup);
+
+    const expId = expandedMod.design_id;
+    const coveredOuterPairs = new Set<string>();
+    const acc = new Map<string, ReportEdge>();
+    const addCross = (
+      s: string,
+      t: string,
+      count: number,
+      modalities: { must: number; may: number; unknown: number },
+      targetSymbols: string[],
+      issues: ReportEdge['issues'],
+      payloadTypes: string[],
+      observations: ReportEdge['observations'],
+    ) => {
+      const key = `${s}->${t}`;
+      let cur = acc.get(key);
+      if (!cur) {
+        cur = {
+          source: s,
+          target: t,
+          count: 0,
+          modalities: { must: 0, may: 0, unknown: 0 },
+          issues: [],
+          payload_types: [],
+          target_symbols: [],
+          observations: [],
+        };
+        acc.set(key, cur);
+      }
+      cur.count += count;
+      cur.modalities.must += modalities.must;
+      cur.modalities.may += modalities.may;
+      cur.modalities.unknown += modalities.unknown;
+      for (const sym of targetSymbols) if (!cur.target_symbols.includes(sym)) cur.target_symbols.push(sym);
+      for (const iss of issues) cur.issues.push(iss);
+      for (const pt of payloadTypes) if (!cur.payload_types.includes(pt)) cur.payload_types.push(pt);
+      for (const obs of observations) cur.observations.push(obs);
+    };
+
+    if (internal.kind === 'files' || expandedMod.isSyntheticGroup) {
+      for (const fe of rawFileEdges) {
+        const sIn = innerLookup.get(fe.source);
+        const tIn = innerLookup.get(fe.target);
+        const sOut = outerLookup.get(fe.source);
+        const tOut = outerLookup.get(fe.target);
+        if (sIn && !tIn && tOut) {
+          addCross(sIn, tOut, fe.count, fe.modalities, fe.target_symbols || [], [], [], []);
+          coveredOuterPairs.add(`${expId}->${tOut}`);
+        } else if (!sIn && tIn && sOut) {
+          addCross(sOut, tIn, fe.count, fe.modalities, fe.target_symbols || [], [], [], []);
+          coveredOuterPairs.add(`${sOut}->${expId}`);
+        }
+      }
+    } else {
+      for (const e of rawEdges) {
+        const sIn = innerLookup.get(e.source);
+        const tIn = innerLookup.get(e.target);
+        const sOut = outerLookup.get(e.source);
+        const tOut = outerLookup.get(e.target);
+        if (sIn && !tIn && tOut) {
+          addCross(sIn, tOut, e.count, e.modalities, e.target_symbols || [], e.issues || [], e.payload_types || [], e.observations || []);
+          coveredOuterPairs.add(`${expId}->${tOut}`);
+        } else if (!sIn && tIn && sOut) {
+          addCross(sOut, tIn, e.count, e.modalities, e.target_symbols || [], e.issues || [], e.payload_types || [], e.observations || []);
+          coveredOuterPairs.add(`${sOut}->${expId}`);
+        }
+      }
+    }
+    return { crossEdges: Array.from(acc.values()), coveredOuterPairs };
+  };
+
   return {
     report,
     rawNodes,
@@ -354,6 +446,7 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     rootOf,
     infra,
     buildInternalModel,
+    buildCrossBoundaryEdges,
     buildFocusModel,
   };
 }

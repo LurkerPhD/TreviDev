@@ -31,6 +31,7 @@ import {
   CARD_W,
   computeEdgeCurveOffsets,
   layoutAdaptiveGraph,
+  layoutCompoundGraph,
   layoutFlatGraph,
   type EdgeCurveOffset,
   type Point,
@@ -73,6 +74,7 @@ type FlowNode = FlowModuleNode | FlowGroupNode;
 
 const GROUP_HEADER_H = 44;
 const GROUP_PAD = 22;
+const USE_COMPOUND_CROSS_EDGES = true;
 
 function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
   const n = data.item;
@@ -334,15 +336,20 @@ function CurvedEdge({
         elkPoints?: Point[];
         expectedSource?: Point;
         expectedTarget?: Point;
+        flowing?: boolean;
       }
     | undefined;
   const elkPoints = edgeData?.elkPoints;
   const expSrc = edgeData?.expectedSource;
   const expDst = edgeData?.expectedTarget;
+  const flowing = Boolean(edgeData?.flowing);
+  const strokeColor = String(style?.stroke || '#0f766e');
+  const baseStrokeW = Number(style?.strokeWidth || 2.2);
 
   let path: string;
   let labelX: number;
   let labelY: number;
+  let pathLen = 0;
 
   if (elkPoints && elkPoints.length >= 2 && expSrc && expDst) {
     const dSrc = { x: sourceX - expSrc.x, y: sourceY - expSrc.y };
@@ -352,6 +359,9 @@ function CurvedEdge({
     const mid = polylineMidpoint(deformed);
     labelX = mid.x;
     labelY = mid.y;
+    for (let i = 0; i < deformed.length - 1; i++) {
+      pathLen += Math.hypot(deformed[i + 1].x - deformed[i].x, deformed[i + 1].y - deformed[i].y);
+    }
   } else {
     const [smoothPath, lx, ly] = getSmoothStepPath({
       sourceX,
@@ -366,11 +376,60 @@ function CurvedEdge({
     path = smoothPath;
     labelX = lx;
     labelY = ly;
+    pathLen = Math.hypot(targetX - sourceX, targetY - sourceY);
   }
+
+  const durSec = Math.max(1.0, Math.min(3.2, pathLen / 220));
+  const chevronCount = Math.max(1, Math.min(6, Math.round(pathLen / 110)));
 
   return (
     <>
+      {flowing && path && (
+        <path
+          d={path}
+          fill="none"
+          stroke={strokeColor}
+          strokeOpacity={0.22}
+          strokeWidth={baseStrokeW + 4.5}
+          strokeLinecap="round"
+          style={{ pointerEvents: 'none' }}
+        />
+      )}
       <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
+      {flowing && path && (
+        <g style={{ pointerEvents: 'none' }}>
+          {Array.from({ length: chevronCount }, (_, cIdx) => {
+            const beginSec = -(durSec * cIdx) / chevronCount;
+            return (
+              <g key={cIdx}>
+                <path
+                  d="M -4 -4 L 2 0 L -4 4"
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth={2.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M -4 -4 L 2 0 L -4 4"
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <animateMotion
+                  dur={`${durSec.toFixed(2)}s`}
+                  begin={`${beginSec.toFixed(2)}s`}
+                  repeatCount="indefinite"
+                  rotate="auto"
+                  path={path}
+                />
+              </g>
+            );
+          })}
+        </g>
+      )}
       {label !== undefined && label !== null && String(label) !== '' && (
         <EdgeLabelRenderer>
           <div
@@ -425,7 +484,7 @@ function buildEdge(
     source: e.source,
     target: e.target,
     type: 'adhCurve',
-    animated: isBad,
+    animated: false,
     zIndex: opts?.zIndex ?? 1,
     label: e.count > 1 ? String(e.count) : undefined,
     style: { stroke, strokeWidth: baseW, strokeDasharray: dashed ? '5 4' : undefined, opacity },
@@ -612,6 +671,167 @@ function FlowBoard({
     const internal = expandedMod ? model.buildInternalModel(expandedMod) : null;
 
     if (expandedMod && internal && internal.kind !== 'single' && internal.items.length > 0) {
+      if (USE_COMPOUND_CROSS_EDGES) {
+        const outerPeers = visibleNodes.filter(n => n.design_id !== expandedMod.design_id);
+        const { crossEdges, coveredOuterPairs } = model.buildCrossBoundaryEdges(expandedMod, internal, outerPeers);
+        const outerOnlyEdges = visEdges.filter(e => {
+          if (e.source !== expandedMod.design_id && e.target !== expandedMod.design_id) return true;
+          return !coveredOuterPairs.has(`${e.source}->${e.target}`);
+        });
+        const compound = await layoutCompoundGraph(
+          visibleNodes,
+          expandedMod.design_id,
+          internal.items,
+          [...outerOnlyEdges, ...crossEdges, ...internal.edges],
+          GROUP_HEADER_H,
+          GROUP_PAD,
+        );
+        const outerColors = assignNodeColors(visibleNodes.map(n => n.design_id));
+        const innerColors = assignNodeColors(internal.items.map(i => i.design_id));
+        const expandedColor = colorForNode(expandedMod.design_id, outerColors);
+        const groupPos = compound.outerCoords.get(expandedMod.design_id) || { x: 40, y: 40 };
+        const { width: boxW, height: boxH } = compound.groupSize;
+
+        const rfNodes: FlowNode[] = [
+          {
+            id: expandedMod.design_id,
+            type: 'groupBox',
+            position: groupPos,
+            zIndex: 0,
+            style: { width: boxW, height: boxH },
+            data: {
+              item: expandedMod,
+              childCount: internal.items.length,
+              kindLabel: internal.kind === 'files' ? '个文件' : '子模块',
+              depth: focusStack.length,
+              selected: selectedNode === expandedMod.design_id,
+              accent: expandedColor,
+              onCollapse: () => onCollapseRef.current(),
+            },
+          },
+        ];
+
+        const innerAbsMap = new Map<string, Point>();
+        for (const child of internal.items) {
+          const pos = compound.innerRelCoords.get(child.design_id) || {
+            x: GROUP_PAD,
+            y: GROUP_HEADER_H + GROUP_PAD,
+          };
+          innerAbsMap.set(child.design_id, { x: groupPos.x + pos.x, y: groupPos.y + pos.y });
+          const hits = model.problems.get(child.design_id) || [];
+          const cRel = internal.edges.filter(e => e.source === child.design_id || e.target === child.design_id);
+          const childSub = model.buildInternalModel(child);
+          const childExpandable = childSub.kind !== 'single' && childSub.items.length > 0;
+          rfNodes.push({
+            id: child.design_id,
+            type: 'module',
+            parentId: expandedMod.design_id,
+            extent: 'parent',
+            position: pos,
+            zIndex: 2,
+            data: {
+              item: child,
+              isLoose: model.isLooseFileNode(child),
+              hasChildren: model.childrenMap.has(child.design_id),
+              hasIssue: cRel.some(flaggedEdge) || hits.length > 0,
+              isSevere: cRel.some(severeEdge) || hits.some(h => h.severity === 'hard_block'),
+              selected: selectedNode === child.design_id,
+              dimmed: Boolean(query) && !matchesQ(child),
+              isInner: true,
+              vertical: false,
+              expandable: childExpandable,
+              childCount: childExpandable ? childSub.items.length : 0,
+              onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
+              accent: colorForNode(child.design_id, innerColors),
+            },
+          });
+        }
+
+        for (const n of outerPeers) {
+          const rel = visEdges.filter(e => e.source === n.design_id || e.target === n.design_id);
+          const hits = model.problems.get(n.design_id) || [];
+          const outerSub = model.buildInternalModel(n);
+          const outerExpandable = outerSub.kind !== 'single' && outerSub.items.length > 0;
+          rfNodes.push({
+            id: n.design_id,
+            type: 'module',
+            position: compound.outerCoords.get(n.design_id) || { x: 40, y: 40 },
+            zIndex: 1,
+            data: {
+              item: n,
+              isLoose: model.isLooseFileNode(n),
+              hasChildren: model.childrenMap.has(n.design_id) || Boolean(n.isSyntheticGroup),
+              hasIssue: rel.some(flaggedEdge) || hits.length > 0,
+              isSevere: rel.some(severeEdge) || hits.some(h => h.severity === 'hard_block'),
+              selected: selectedNode === n.design_id,
+              dimmed: Boolean(query) && !matchesQ(n),
+              externalMuted: true,
+              expandable: outerExpandable,
+              childCount: outerExpandable ? outerSub.items.length : 0,
+              accent: colorForNode(n.design_id, outerColors),
+            },
+          });
+        }
+
+        const zeroOffset: EdgeCurveOffset = { srcDy: 0, dstDy: 0, bow: 0 };
+        const compoundAnchor = (id: string, side: 'source' | 'target'): Point | undefined => {
+          const innerP = innerAbsMap.get(id);
+          if (innerP) {
+            return { x: innerP.x + (side === 'source' ? CARD_W + 4 : -4), y: innerP.y + CARD_H / 2 };
+          }
+          const outerP = compound.outerCoords.get(id);
+          if (!outerP) return undefined;
+          const sz = id === expandedMod.design_id ? compound.groupSize : { width: CARD_W, height: CARD_H };
+          return { x: outerP.x + (side === 'source' ? sz.width + 4 : -4), y: outerP.y + sz.height / 2 };
+        };
+
+        const rfEdges: Edge[] = [
+          ...outerOnlyEdges.map((e, i) =>
+            buildEdge(e, i, zeroOffset, '#c6d0cc', {
+              keyPrefix: 'ext',
+              opacity: 0.3,
+              zIndex: 1,
+              muted: true,
+              elkPoints: compound.edgePaths.get(`${e.source}->${e.target}`),
+              expectedSource: compoundAnchor(e.source, 'source'),
+              expectedTarget: compoundAnchor(e.target, 'target'),
+            }),
+          ),
+          ...crossEdges.map((e, i) => {
+            const innerId = innerAbsMap.has(e.source) ? e.source : e.target;
+            return buildEdge(e, i, zeroOffset, colorForNode(innerId, innerColors).stroke, {
+              keyPrefix: 'cross',
+              opacity: 0.42,
+              zIndex: 6,
+              muted: false,
+              elkPoints: compound.edgePaths.get(`${e.source}->${e.target}`),
+              expectedSource: compoundAnchor(e.source, 'source'),
+              expectedTarget: compoundAnchor(e.target, 'target'),
+            });
+          }),
+          ...internal.edges.map((e, i) =>
+            buildEdge(e, i, zeroOffset, colorForNode(e.source, innerColors).stroke, {
+              keyPrefix: 'in',
+              opacity: 1,
+              zIndex: 10,
+              elkPoints: compound.edgePaths.get(`${e.source}->${e.target}`),
+              expectedSource: compoundAnchor(e.source, 'source'),
+              expectedTarget: compoundAnchor(e.target, 'target'),
+            }),
+          ),
+        ];
+
+        animateNodesTo(rfNodes, shouldAnimate);
+        setEdges(rfEdges);
+        requestAnimationFrame(() =>
+          void fitBounds(
+            { x: groupPos.x, y: groupPos.y, width: boxW, height: boxH },
+            { padding: 0.08, duration: 380 },
+          ),
+        );
+        return;
+      }
+
       const rect = canvasHost.getBoundingClientRect();
       const targetRatio =
         rect.width > 0 && rect.height > 0
@@ -951,8 +1171,13 @@ function FlowBoard({
         const isOut = Boolean(selectedNode) && ed.source === selectedNode;
         const isIn = Boolean(selectedNode) && ed.target === selectedNode;
         const opacity = !selectedNode ? baseOpacity : isOut || isIn ? 1 : Math.min(baseOpacity, 0.16);
-        const strokeWidth = isOut ? baseW + 1.0 : isIn ? baseW + 0.4 : baseW;
-        return { ...ed, animated: isOut, style: { ...ed.style, opacity, strokeWidth } };
+        const strokeWidth = isOut ? baseW + 1.0 : isIn ? baseW + 0.6 : baseW;
+        return {
+          ...ed,
+          animated: false,
+          data: { ...ed.data, flowing: isOut || isIn },
+          style: { ...ed.style, opacity, strokeWidth },
+        };
       }),
     );
   }, [selectedNode, query, setNodes, setEdges, getEdges]);
