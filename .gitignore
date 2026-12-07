@@ -16,3 +16,5 @@ spikes/**/build/
 *.egg-info/
 build/
 dist/
+web/node_modules/
+web/dist/

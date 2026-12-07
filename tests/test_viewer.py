@@ -379,3 +379,23 @@ def test_simple_tree_sidebar_contains_architecture_modules_only(tmp_path: Path) 
         check = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True)
         assert check.returncode == 0, check.stderr
 
+
+def test_bundled_xyflow_renderer_registered_and_xss_safe() -> None:
+    import adh.interfaces  # noqa: F401
+
+    assert "xyflow" in available_renderers()
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    if not dist_bundle.is_file():
+        pytest.skip("web/dist/xyflow.html bundle not built")
+
+    xss = "</script><script>alert(0)</script>"
+    html = render_viewer_html(_sample_report(snapshot_identity=xss), renderer="xyflow")
+    assert xss not in html
+    assert not re.search(r"<(?:link|script|img)\s[^>]*(?:src|href)=", html)
+    match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    assert match is not None
+    decoded = json.loads(match.group(1))
+    assert decoded["schema_version"] == "1.0"
+    assert decoded["renderer"] == "xyflow"
+    assert decoded["report"]["snapshot_identity"] == xss
+

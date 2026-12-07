@@ -109,7 +109,7 @@ def xray(html: bool = False, json: bool = False,
          contract: Path | None = typer.Option(None, "--contract"),
          report: bool = typer.Option(False, "--report"),
          out_report: Path | None = typer.Option(None, "--out-report"),
-         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
+         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (xyflow, simple, legacy)"),
          out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     _inspect(json, html, "architecture.html", target_repo=target_repo, out=out, contract=contract,
              report=report, out_report=out_report, renderer=renderer, out_payload=out_payload)
@@ -123,7 +123,7 @@ def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, j
          contract: Path | None = typer.Option(None, "--contract"),
          report: bool = typer.Option(False, "--report"),
          out_report: Path | None = typer.Option(None, "--out-report"),
-         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
+         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (xyflow, simple, legacy)"),
          out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     _inspect(json, html, "diff.html", base_snapshot, target_repo=target_repo, out=out, contract=contract,
              report=report, out_report=out_report, renderer=renderer, out_payload=out_payload)
@@ -138,7 +138,7 @@ def observe(target_repo: Path | None = typer.Option(None, "--repo"),
             html: bool = False, json: bool = False,
             report: bool = typer.Option(False, "--report"),
             out_report: Path | None = typer.Option(None, "--out-report"),
-            renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (simple, legacy)"),
+            renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (xyflow, simple, legacy)"),
             out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON"),
             describe: bool = typer.Option(False, "--describe", help="Enrich module names/summaries via configured LLM/Agent"),
             agent: str | None = typer.Option(None, "--agent", help="Agent profile name for --describe")) -> None:

@@ -1,6 +1,6 @@
 schema_version: '2.1'
 baseline_ref: main
-spec_revision: 22
+spec_revision: 23
 layers:
 - Host
 - Analysis
@@ -228,6 +228,7 @@ modules:
   - adh/interfaces/harden.py
   - adh/interfaces/mcp.py
   - adh/interfaces/navigation.py
+  - adh/interfaces/viewer_bundles.py
   - adh/interfaces/workbench.py
   - adh/interfaces/workbench_page.py
   - adh/interfaces/verification.py
@@ -461,6 +462,16 @@ interfaces:
   qualified_name: adh.engine.viewer.render_viewer_html
   signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str,
     object] | None=None, capabilities: ViewerCapabilities | None=None) -> str'
+  language: null
+- design_id: engine.safe_json_for_script
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: React Flow viewer integration
+  module: engine
+  qualified_name: adh.engine.viewer.safe_json_for_script
+  signature: '(data: object) -> str'
   language: null
 - design_id: rules.preflight
   status: pinned
@@ -1425,6 +1436,23 @@ data_types:
   kind: class
   fields:
     raw: str
+  language: null
+- design_id: engine.ViewerPayload
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: React Flow viewer integration
+  module: engine
+  name: ViewerPayload
+  qualified_name: adh.engine.viewer.ViewerPayload
+  kind: class
+  fields:
+    schema_version: str
+    renderer: str
+    capabilities: ViewerCapabilities
+    report: dict[str, object]
+    layout: dict[str, object] | None
   language: null
 - design_id: engine.FileGraph
   status: pinned
