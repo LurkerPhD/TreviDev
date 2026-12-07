@@ -40,6 +40,7 @@ class SnapshotIndex:
             self.modules[mod] = file
         for mod in self.ambiguous:
             del self.modules[mod]
+        self.project_roots = {mod.partition(".")[0] for mod in (*self.modules, *self.ambiguous)}
         for mod, file in self.modules.items():
             self._register(mod, files[file])
 

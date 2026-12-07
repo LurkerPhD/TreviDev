@@ -1,0 +1,61 @@
+import json
+import re
+
+from fastapi.testclient import TestClient
+
+from adh.adapters import git
+from adh.adapters.python import observe
+from adh.engine.analysis import analyze
+from adh.engine.bootstrap import bootstrap_graph
+from adh.interfaces.mcp import Cooperation
+from adh.interfaces.workbench import create_app
+from adh.interfaces.workflow import observe_baseline
+from adh.storage import config
+
+
+def test_resolution_groups_conserve_full_count_and_channel_sources():
+    files = {"pkg/a.py": b"from json import dumps\nfrom other import run\nfrom pkg.b import work\n"
+                         b"def apply(receiver):\n    dumps(1); len([]); run(); receiver.go(); work()\n",
+             "pkg/b.py": b"def work(): pass\n",
+             "pkg/shadow.py": b"import json\ndef f(json, len):\n    json.dumps(len([]))\n"}
+    ir = observe("same", files)
+    report = analyze(bootstrap_graph(ir), ir)
+    unknown = [e for e in report["locations"] if e["relation_modality"] == "unknown"]
+    assert len(unknown) == report["modalities"]["unknown"] == 6
+    assert [(e["call_expression"], e["resolution_note"]) for e in unknown] == [
+        ("dumps", "Standard library import"), ("len", "Builtin name"),
+        ("run", "Absolute import outside index"), ("receiver.go", "Target undetermined"),
+        ("json.dumps", "Target undetermined"), ("len", "Target undetermined")]
+    assert all(report["location_provenance"][e["provenance_index"]]["snapshot_identity"] == "same" for e in unknown)
+
+
+def test_observe_and_readonly_workbench_share_scoped_snapshot(tmp_path):
+    git.git(tmp_path, "init", "-b", "main")
+    (tmp_path / "pyproject.toml").write_text('[project.scripts]\nhello="api:work"')
+    (tmp_path / "api.py").write_bytes(b"# coding: latin-1\ndef work(): return 'caf\xe9'\n")
+    (tmp_path / "other.py").write_text("raise Exception")
+    report = observe_baseline(tmp_path, ["api.py"])
+    origin = "http://127.0.0.1:8021"
+    client = TestClient(create_app(tmp_path, origin, "test", observe=True, scope=["api.py"]), base_url=origin)
+    response = client.get("/")
+    loaded = json.loads(re.search(r'id="model">(.*?)</script>', response.text, re.S)[1])
+    assert loaded == report
+    nav = loaded["navigation"]
+    assert nav["entries"][0]["symbol"] == "api.work"
+    assert nav["sources"] == {"api.py": "# coding: latin-1\ndef work(): return 'café'\n"}
+    assert not (tmp_path / ".adh").exists()
+
+
+def test_summary_detail_is_bound_to_the_measured_snapshot(tmp_path):
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    file = tmp_path / "api.py"
+    file.write_text("def work(): return 1\n")
+    service = Cooperation(tmp_path)
+    summary = service.explain_drift()
+    file.write_text("def work(): return 2\n")
+    full = service.call(**{"name": "explain_drift", "arguments": summary["detail"]["arguments"]})
+    assert full["snapshot_identity"] == summary["snapshot_identity"]
+    assert "return 1" in full["navigation"]["sources"]["api.py"]
+    assert summary["location_count"] == len(full["locations"])
+    assert summary["delta_counts"] == {k: len(v) for k, v in full["delta"].items()}

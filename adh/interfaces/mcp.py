@@ -1,9 +1,11 @@
 """MCP query and draft tools over a newline-delimited stdio session."""
 from contextlib import closing
+from collections import Counter
 from graphlib import TopologicalSorter
 import hashlib
 import json
 import sys
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
@@ -38,6 +40,8 @@ class Proposal(Arguments):
 
 class Snapshot(Arguments):
     base_snapshot: str | None = None
+    full: bool = False
+    report_id: str | None = None
 
 
 class RuleSpec(Arguments):
@@ -54,7 +58,7 @@ TOOLS = {
     "get_pinned_contracts": (Scope, "Read approved module boundaries, signatures, data types and rules."),
     "preflight_check": (Edit, "Check a planned edit and imports against current path and dependency rules."),
     "propose_contract_graph": (Proposal, "Apply an unapproved draft delta; pinned boundaries are protected."),
-    "explain_drift": (Snapshot, "Explain current findings and drift from an optional baseline."),
+    "explain_drift": (Snapshot, "Summarize drift. Use the returned arguments in this session for full snapshot evidence."),
     "propose_constraint_rule": (Constraint, "Preview a forbidden dependency for a local human reviewer."),
 }
 
@@ -169,6 +173,7 @@ class Cooperation:
     def __init__(self, repo):
         self.repo = repo
         self.stamp = None
+        self.last_report = None
 
     def refresh(self):
         paths = [self.repo / n for n in (config.CONTRACT, config.RULES)]
@@ -199,8 +204,30 @@ class Cooperation:
     def propose_contract_graph(self, operations):
         return mutate(self.repo, operations)
 
-    def explain_drift(self, base_snapshot=None):
-        return cached_projection(self.repo, base_snapshot)
+    def explain_drift(self, base_snapshot=None, full=False, report_id=None):
+        if report_id is not None:
+            if base_snapshot is not None or self.last_report is None or report_id != self.last_report[0]:
+                raise ValueError("Unknown report in this session. Request a new summary.")
+            report = self.last_report[1]
+        else:
+            report = cached_projection(self.repo, base_snapshot)
+            report_id = uuid4().hex
+            self.last_report = (report_id, report)
+        if full:
+            return report
+        delta = report["delta"]
+        paths = set(delta["added_files"] + delta["modified_files"] + delta["removed_files"])
+        paths.update(f["file"] for f in report["findings"])
+        return {"snapshot_identity": report["snapshot_identity"], "base_snapshot": report["base_snapshot"],
+                "ok": report["ok"], "progress": report["progress"],
+                "delta_counts": {k: len(v) for k, v in delta.items()},
+                "mapping_counts": dict(Counter(m["verdict"] for m in report["mappings"])),
+                "contract_changes": {k: len(v) for k, v in report["graph_delta"].items()},
+                "finding_count": len(report["findings"]),
+                "findings_by_rule": dict(Counter(f["rule_id"] for f in report["findings"])),
+                "files": sorted(paths)[:12], "file_count": len(paths), "location_count": len(report["locations"]),
+                "unresolved_count": report["modalities"].get("unknown", 0),
+                "detail": {"name": "explain_drift", "arguments": {"report_id": report_id, "full": True}}}
 
     def propose_constraint_rule(self, rule_spec):
         return constraint(self.repo, rule_spec)

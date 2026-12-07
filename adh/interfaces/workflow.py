@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import tokenize
+import tomllib
 from contextlib import closing
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -14,7 +17,7 @@ from adh.adapters.cpp import observe_cpp
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, ObservationIR, relative_path
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
-from adh.engine.bootstrap import build_observation_report, matching_scope_paths
+from adh.engine.bootstrap import bootstrap_graph, build_observation_report, matching_scope_paths
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.projection import render_html
 from adh.interfaces.verification import evidence
@@ -189,6 +192,9 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     earlier = current if oid == base else observation(cache_store, base, baseline.files, candidate.rules, adapter)
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
+    if cached or store is None:
+        observed = bootstrap_graph(current, ref)
+        _navigation(report, repo, candidate, current.files, observed, candidate.graph)
     diagnostics = list(report["findings"])
     approved_contract = (candidate.graph != baseline.graph and policy_approved(store, ref,
                              candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
@@ -272,6 +278,66 @@ def _observation_outputs(repo, out_contract, out_html):
             raise ValueError(f"choose an external output or .adh/out to preserve existing repository file: {path}")
 
 
+def _source_text(path, raw):
+    encoding = "utf-8"
+    if path.endswith(".py"):
+        try:
+            encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+        except SyntaxError:
+            encoding = "utf-8"
+    try:
+        return raw.decode(encoding, errors="replace")
+    except LookupError:
+        return raw.decode("utf-8", errors="replace")
+
+
+def _entry_scripts(files, paths, symbols):
+    try:
+        scripts = tomllib.loads(files.get("pyproject.toml", b"").decode()).get("project", {}).get("scripts", {})
+    except (UnicodeError, ValueError, AttributeError):
+        return []
+    result = []
+    if not isinstance(scripts, dict):
+        return result
+    for name, target in scripts.items():
+        if isinstance(target, str):
+            result.extend(_script_targets(name, target, paths, symbols))
+    return result
+
+
+def _script_targets(name, target, paths, symbols):
+    module, _, attr = target.partition(":")
+    qualified = module + "." + attr
+    matches = [s for s in symbols if s["symbol_identity"] == qualified]
+    base = module.replace(".", "/")
+    candidates = {root + base + suffix for root in ("", "src/") for suffix in (".py", "/__init__.py")}
+    sites = [(s["file"], s["line"]) for s in matches] or [(p, 1) for p in paths if p in candidates]
+    return [dict(label=name, basis="pyproject.toml · project.scripts · " + target,
+                 file=p, line=n, symbol=qualified if matches else None) for p, n in sites]
+
+
+def _members(graph, paths):
+    return {p: m.design_id for m in graph.modules for p in m.members if p in paths}
+
+
+def _navigation(report, repo, candidate, paths, observed, declared):
+    selected = set(paths)
+    membership = _members(declared, selected)
+    entries = _entry_scripts(candidate.files, paths, report["symbols"])
+    for path in paths:
+        if any(fnmatchcase(path, pat) for pat in candidate.rules.entry_points):
+            entries.append(dict(label=path, basis="Guardrail entry_points", file=path, line=1))
+        elif path.endswith("/__main__.py") or path == "__main__.py":
+            entries.append(dict(label=path, basis="Python package entry candidate", file=path, line=1))
+    report["navigation"] = {
+        "repository": str(repo), "files": paths, "patterns": report.get("scope", {}).get("patterns", candidate.rules.scan_paths),
+        "entries": entries, "observed": _members(observed, selected), "declared": membership,
+        "interfaces": [i.model_dump(include={"module", "qualified_name"}) for i in declared.interfaces
+                       if i.module in membership.values()],
+        "sources": {p: _source_text(p, candidate.files[p]) for p in paths},
+    }
+
+
 def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
                      out_contract: Path | None = None, out_html: Path | None = None) -> dict:
     repo = repo.resolve()
@@ -288,6 +354,12 @@ def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
         native = {p: data for p, data in files.items() if p in native_paths or p.endswith(_CPP_HEADERS)}
         observe_cpp(ir, native, files.get("compile_commands.json"))
     graph, report = build_observation_report(ir, ref, files, scope_paths, repo, default_paths=rules.scan_paths)
+    try:
+        declared = config.graph_from(files.get(config.CONTRACT), ref)
+    except (ValueError, yaml.YAMLError) as exc:
+        declared = ContractGraph(baseline_ref=ref)
+        report["contract_read_error"] = str(exc)
+    _navigation(report, repo, SnapshotInput(oid, files, declared, rules), report["scope"]["files"], graph, declared)
     report.update(repository=str(repo), branch=ref, snapshot_identity=oid, base_snapshot=head_tree, baseline_ref=ref,
                   design_source="observation",
                   spec_revision=graph.spec_revision, graph_delta={}, ok=True)

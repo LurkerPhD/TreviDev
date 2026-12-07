@@ -176,7 +176,8 @@ def mcp() -> None:
 
 @app.command()
 @protected
-def ui(port: int = typer.Option(0, min=0, max=65535)) -> None:
+def ui(port: int = typer.Option(0, min=0, max=65535), observe: bool = False,
+       scope: list[str] | None = typer.Option(None, "--scope")) -> None:
     """Serve the local review workbench and print its private loopback URL."""
     try:
         from adh.interfaces.workbench import serve
@@ -184,7 +185,7 @@ def ui(port: int = typer.Option(0, min=0, max=65535)) -> None:
         if error.name == "fastapi":
             raise ValueError("Install the declared FastAPI extra with pip install -e '.[test]' to use adh ui") from error
         raise
-    serve(repo(), port)
+    serve(repo(), port, observe=observe or bool(scope), scope=scope)
 
 
 @app.command(hidden=True)
@@ -215,4 +216,4 @@ def hook(event: str, json: bool = False) -> None:
 def main() -> None:
     # Observe resolves globs against the target snapshot. Other commands keep
     # Typer's normal Windows shell argument expansion for local file operands.
-    app(windows_expand_args=sys.argv[1:2] != ["observe"])
+    app(windows_expand_args=sys.argv[1:2] not in (["observe"], ["ui"]))

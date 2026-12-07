@@ -16,7 +16,7 @@ from adh.adapters import git
 from adh.engine.projection import render_html
 from adh.interfaces.mcp import mutate
 from adh.interfaces.workbench_page import CONTROLS, SCRIPT
-from adh.interfaces.workflow import cached_projection
+from adh.interfaces.workflow import cached_projection, observe_baseline
 from adh.storage import config
 from adh.storage.state import StorageError
 
@@ -28,7 +28,7 @@ class Edit(BaseModel):
     graph_version: str
 
 
-def create_app(repo, origin, secret):
+def create_app(repo, origin, secret, *, observe=False, scope=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -47,6 +47,8 @@ def create_app(repo, origin, secret):
 
     @app.get("/", response_class=HTMLResponse)
     def workspace():
+        if observe:
+            return render_html(observe_baseline(repo, scope))
         html = render_html(cached_projection(repo))
         return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
 
@@ -56,11 +58,15 @@ def create_app(repo, origin, secret):
 
     @app.get("/api/graph")
     def graph():
+        if observe:
+            raise HTTPException(404)
         raw = (repo / config.CONTRACT).read_bytes()
         data = config.graph_from(raw, git.branch(repo)).model_dump(mode="json", by_alias=True)
         return {"graph": data, "version": sha256(raw).hexdigest()}
 
     def change(edit, preview):
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
         try:
             return mutate(repo, edit.operations, human=True, preview=preview, confirmation=edit.review_id,
                           expected_graph=edit.graph_version)
@@ -140,10 +146,10 @@ class LocalHTTP(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
-def serve(repo, port):
+def serve(repo, port, *, observe=False, scope=None):
     with ThreadingHTTPServer(("127.0.0.1", port), LocalHTTP) as server:
         origin = f"http://127.0.0.1:{server.server_port}"
         secret = secrets.token_urlsafe(32)
-        server.app = create_app(repo, origin, secret)
+        server.app = create_app(repo, origin, secret, observe=observe, scope=scope)
         print(f"{origin}/#{secret}", flush=True)
         server.serve_forever()

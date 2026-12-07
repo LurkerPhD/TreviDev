@@ -66,10 +66,26 @@ def _nodes(graph: ContractGraph, ir: ObservationIR, arcs: dict, layout: dict) ->
     return [_node(key, modules.get(key), layout) for key in sorted(ids)], ids, unowned
 
 
-def _channels(graph: ContractGraph, arcs: dict, markers: dict) -> list[dict]:
+def _channels(graph: ContractGraph, arcs: dict, markers: dict, offsets: dict) -> list[dict]:
     payloads = {(r.source, r.target): r.payload_types for r in graph.relations if r.payload_types}
-    return [_channel(pair, observations, markers.get(pair, []), payloads.get(pair, []))
+    return [dict(_channel(pair, observations, markers.get(pair, []), payloads.get(pair, [])),
+                 locations=[offsets[id(e)] for e in observations])
             for pair, observations in sorted(arcs.items())]
+
+
+def _locations(ir):
+    provenance = []
+    indices = {}
+    rows = []
+    for edge in ir.edges:
+        record = edge.model_dump(exclude={"provenance"}, exclude_none=True)
+        key = edge.provenance.model_dump_json()
+        if key not in indices:
+            indices[key] = len(provenance)
+            provenance.append(edge.provenance.model_dump(mode="json"))
+        record["provenance_index"] = indices[key]
+        rows.append(record)
+    return rows, provenance
 
 
 def _progress(mappings: list[dict], markers: dict, unowned: list[str]) -> dict:
@@ -188,9 +204,14 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     nodes, ids, unowned = _nodes(graph, ir, arcs, layout or {})
     delta = _delta(ir, base_ir, arcs, before)
     progress = _progress(mappings, markers, unowned)
+    rows, provenance = _locations(ir)
+    offsets = {id(edge): i for i, edge in enumerate(ir.edges)}
     return {
         "snapshot_identity": ir.snapshot_identity, "baseline_snapshot": base_ir.snapshot_identity if base_ir else None,
-        "nodes": nodes, "edges": _channels(graph, arcs, markers), "mappings": mappings, "findings": mapping_findings + findings,
+        "nodes": nodes, "edges": _channels(graph, arcs, markers, offsets), "mappings": mappings, "findings": mapping_findings + findings,
+        "locations": rows, "location_provenance": provenance,
+        "symbols": [s.model_dump(include={"file", "line", "symbol_identity", "signature"}) for s in ir.symbols],
+        "exports": ir.exports,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
         "oracles": _oracles(graph, ir, base_ir), "slices": _work_slices(graph, mappings),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import builtins
 import json
 import sys
 import tokenize
@@ -13,7 +14,7 @@ from .python_facts import FACTS_FORMAT, FileFacts, ImportSite, parse_file
 from .python_index import SnapshotIndex, module_name
 
 
-VERSION = f"4.cpython-{sys.version_info.major}.{sys.version_info.minor}"
+VERSION = f"5.cpython-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 def _checksum(key: str, payload: str) -> str:
@@ -84,14 +85,42 @@ def _public_imports(index, mod, file, facts, names, report, prov):
                 symbol_identity=mod + "." + alias, signature=definition.signature,
                 fields=definition.fields, **_metadata(prov, "must" if bound.certain else "may", True)))
 
+def _unlocated(index, mod, site):
+    chain = site.chain
+    facts = index.facts[index.modules[mod]]
+    if not chain or "()" in chain or "*" in facts.bindings:
+        return "Target undetermined"
+    root = chain[0]
+    count = facts.bindings.get(root, 0)
+    if not count and len(chain) == 1 and root in vars(builtins):
+        return "Builtin name"
+    alias = index.aliases.get((mod, "", root))
+    if count != 1 or not alias or not alias.certain:
+        return "Target undetermined"
+    package = alias.name.partition(".")[0]
+    if package in index.project_roots:
+        return "Target undetermined"
+    if package in sys.stdlib_module_names:
+        return "Standard library import"
+    return "Absolute import outside index"
+
+
+class UnlocatedCall(ObservedEdge):
+    call_expression: str
+    resolution_note: str
+
+
 def _call(index, mod, file, call, prov):
     binding = index.call_target(mod, call)
     owner = index.owners.get(binding.name)
     mode = ("must" if binding.certain else "may") if binding.name else "unknown"
     source = mod + "." + call.scope if call.scope else mod
-    return ObservedEdge(file=file, line=call.line, source_symbol=source,
-        target_file=index.modules.get(owner), target_symbol=binding.name or None, kind="call",
-        **_metadata(prov, mode, bool(owner)))
+    details = dict(file=file, line=call.line, source_symbol=source,
+                   target_file=index.modules.get(owner), target_symbol=binding.name or None, kind="call",
+                   **_metadata(prov, mode, bool(owner)))
+    if owner:
+        return ObservedEdge(**details)
+    return UnlocatedCall(**details, call_expression=call.expression, resolution_note=_unlocated(index, mod, call))
 
 
 def _project(index: SnapshotIndex, mod: str, facts: FileFacts, report: ObservationIR, prov: Provenance):
