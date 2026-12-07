@@ -456,3 +456,57 @@ def test_cli_ui_renderer_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     bad = runner.invoke(app, ["ui", "--renderer", "nope"])
     assert bad.exit_code != 0
 
+
+def test_workbench_xyflow_direct_edit_roundtrip(tmp_path: Path) -> None:
+    import adh.interfaces  # noqa: F401
+
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    if not dist_bundle.is_file():
+        pytest.skip("web/dist/xyflow.html bundle not built")
+
+    git.git(tmp_path, "init", "-b", "main")
+    config.initialize(tmp_path, "main")
+    (tmp_path / "a.py").write_text("class Item:\n    id: int\n\ndef total(x: int) -> int:\n    return x\n", encoding="utf-8")
+    (tmp_path / "b.py").write_text("from a import total\n\ndef run(v: int) -> int:\n    return total(v)\n", encoding="utf-8")
+    update_graph(tmp_path, [{"op": "create_module", "design_id": "a", "members": ["a.py"]}])
+
+    origin = "http://127.0.0.1:8032"
+    client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="xyflow"), base_url=origin)
+    headers = {"Origin": origin, "X-ADH-Review": "sec"}
+
+    def commit_ops(ops: list[dict[str, object]]) -> None:
+        ver = client.get("/api/graph").json()["version"]
+        prev = client.post("/api/preview", json={"operations": ops, "graph_version": ver}, headers=headers)
+        assert prev.status_code == 200, prev.text
+        rid = prev.json()["review_id"]
+        app_resp = client.post(
+            "/api/apply",
+            json={"operations": ops, "review_id": rid, "graph_version": ver},
+            headers=headers,
+        )
+        assert app_resp.status_code == 200, app_resp.text
+
+    commit_ops([{"op": "create_module", "design_id": "b", "name": "B Mod", "members": ["b.py"]}])
+    commit_ops([{"op": "set_description", "design_id": "b", "name": "应用服务", "summary": "编排入口"}])
+    commit_ops([{"op": "set_lock", "design_id": "a", "lock": "contract_pinned"}])
+    commit_ops([{"op": "add_edge", "source": "b", "target": "a", "kind": "depends_on"}])
+    commit_ops([{"op": "remove_edge", "source": "b", "target": "a", "kind": "depends_on"}])
+    commit_ops([{"op": "forbid_edge", "source": "a", "target": "b", "rationale": "Core cannot import App"}])
+    commit_ops([{"op": "set_target_path", "design_id": "a", "path": "src/a.py"}])
+    commit_ops([{"op": "set_interface", "design_id": "a.total", "module": "a", "qualified_name": "a.total", "signature": "(x: int) -> int"}])
+    commit_ops([{"op": "set_datatype", "design_id": "a.Item", "module": "a", "name": "Item", "kind": "class"}])
+    commit_ops([{"op": "set_exports", "design_id": "a", "exports": ["a.total"]}])
+    commit_ops([{"op": "pin", "design_id": "a", "actor": "local reviewer"}])
+
+    payload = client.get("/api/payload?renderer=xyflow").json()
+    assert payload["renderer"] == "xyflow"
+    nodes = {n["design_id"]: n for n in payload["report"]["nodes"]}
+    assert nodes["b"]["name"] == "应用服务"
+    assert nodes["b"]["summary"] == "编排入口"
+    assert nodes["a"]["status"] == "pinned"
+    assert nodes["a"]["mutation_lock"] == "contract_pinned"
+    assert nodes["a"]["target_path"] == "src/a.py"
+    assert nodes["a"]["exports"] == ["a.total"]
+    assert any(i["design_id"] == "a.total" for i in nodes["a"]["interfaces"])
+    assert any(t["design_id"] == "a.Item" for t in nodes["a"]["data_types"])
+

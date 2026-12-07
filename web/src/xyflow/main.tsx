@@ -1320,6 +1320,8 @@ function bootstrap() {
     const [model, setModel] = useState<ArchModel>(initialModel);
     const [, setTick] = useState(0);
     const [layoutNonce, setLayoutNonce] = useState(0);
+    const [pendingConn, setPendingConn] = useState<{ source: string; target: string } | null>(null);
+    const [connRationale, setConnRationale] = useState('');
     const mutationBusyRef = useRef(false);
     const initialSnapKey = `${initialModel.report.baseline_ref || ''}|${initialModel.report.snapshot_identity || ''}`;
     const lastSnapKeyRef = useRef<string | null>(null);
@@ -1392,67 +1394,111 @@ function bootstrap() {
       return () => window.removeEventListener('keydown', onKey);
     }, []);
 
+    const applyConnectionOp = (kind: 'depends_on' | 'forbidden_dependency') => {
+      if (!pendingConn) return;
+      const op: GraphOp =
+        kind === 'forbidden_dependency'
+          ? { op: 'forbid_edge', source: pendingConn.source, target: pendingConn.target, rationale: connRationale.trim() }
+          : { op: 'add_edge', source: pendingConn.source, target: pendingConn.target, kind: 'depends_on' };
+      const msg =
+        kind === 'forbidden_dependency'
+          ? `已禁止依赖 ${pendingConn.source} → ${pendingConn.target}`
+          : `已允许依赖 ${pendingConn.source} → ${pendingConn.target}`;
+      setPendingConn(null);
+      setConnRationale('');
+      if (isLive) {
+        void applyLiveMutation([op], msg);
+      } else {
+        host.stageOp(op);
+        state.tab = 'delta';
+        state.rightOpen = true;
+        renderChrome();
+      }
+    };
+
     return (
-      <ReactFlowProvider>
-        <FlowBoard
-          model={model}
-          canvasHost={refs.canvasHost}
-          isLive={isLive}
-          focusStack={[...state.focusStack]}
-          selectedNode={state.selectedNode}
-          showInfra={state.showInfra}
-          query={state.query}
-          layoutNonce={layoutNonce}
-          onPinModule={item => {
-            void applyLiveMutation(
-              [{ op: 'pin', design_id: item.design_id, actor: 'local reviewer' }],
-              `已 Pin 模块 ${item.name || item.design_id}`,
-            );
-          }}
-          onSelectNode={rawId => {
-            state.selectedNode = rawId;
-            state.selectedEdge = null;
-            state.rightOpen = true;
-            renderChrome();
-            setTick(t => t + 1);
-          }}
-          onExpandNode={item => {
-            const internal = model.buildInternalModel(item);
-            if (internal.kind === 'single' || internal.items.length === 0) return;
-            state.focusStack = model.focusPathFor(item.design_id);
-            state.selectedNode = item.design_id;
-            state.selectedEdge = null;
-            state.rightOpen = true;
-            renderChrome();
-            setTick(t => t + 1);
-          }}
-          onCollapseExpanded={() => {
-            state.focusStack = state.focusStack.slice(0, -1);
-            state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
-            state.selectedEdge = null;
-            renderChrome();
-            setTick(t => t + 1);
-          }}
-          onClearSelection={() => {
-            state.selectedNode = null;
-            state.selectedEdge = null;
-            renderChrome();
-            setTick(t => t + 1);
-          }}
-          onSelectEdge={edge => {
-            state.selectedEdge = edge;
-            state.selectedNode = null;
-            state.rightOpen = true;
-            renderChrome();
-          }}
-          onStageConnection={(src, dst) => {
-            host.stageOp({ op: 'add_edge', source: src, target: dst, kind: 'depends_on' });
-            state.tab = 'delta';
-            state.rightOpen = true;
-            renderChrome();
-          }}
-        />
-      </ReactFlowProvider>
+      <>
+        <ReactFlowProvider>
+          <FlowBoard
+            model={model}
+            canvasHost={refs.canvasHost}
+            isLive={isLive}
+            focusStack={[...state.focusStack]}
+            selectedNode={state.selectedNode}
+            showInfra={state.showInfra}
+            query={state.query}
+            layoutNonce={layoutNonce}
+            onPinModule={item => {
+              void applyLiveMutation(
+                [{ op: 'pin', design_id: item.design_id, actor: 'local reviewer' }],
+                `已 Pin 模块 ${item.name || item.design_id}`,
+              );
+            }}
+            onSelectNode={rawId => {
+              state.selectedNode = rawId;
+              state.selectedEdge = null;
+              state.rightOpen = true;
+              renderChrome();
+              setTick(t => t + 1);
+            }}
+            onExpandNode={item => {
+              const internal = model.buildInternalModel(item);
+              if (internal.kind === 'single' || internal.items.length === 0) return;
+              state.focusStack = model.focusPathFor(item.design_id);
+              state.selectedNode = item.design_id;
+              state.selectedEdge = null;
+              state.rightOpen = true;
+              renderChrome();
+              setTick(t => t + 1);
+            }}
+            onCollapseExpanded={() => {
+              state.focusStack = state.focusStack.slice(0, -1);
+              state.selectedNode = state.focusStack.length ? state.focusStack[state.focusStack.length - 1] : null;
+              state.selectedEdge = null;
+              renderChrome();
+              setTick(t => t + 1);
+            }}
+            onClearSelection={() => {
+              state.selectedNode = null;
+              state.selectedEdge = null;
+              renderChrome();
+              setTick(t => t + 1);
+            }}
+            onSelectEdge={edge => {
+              state.selectedEdge = edge;
+              state.selectedNode = null;
+              state.rightOpen = true;
+              renderChrome();
+            }}
+            onStageConnection={(src, dst) => {
+              setPendingConn({ source: src, target: dst });
+              setConnRationale('');
+            }}
+          />
+        </ReactFlowProvider>
+        {pendingConn && (
+          <div className="connect-bar" role="dialog" aria-label="连线契约操作">
+            <span>
+              连线: <strong>{pendingConn.source}</strong> → <strong>{pendingConn.target}</strong>
+            </span>
+            <input
+              type="text"
+              value={connRationale}
+              placeholder="禁止原因（可选）"
+              onChange={ev => setConnRationale(ev.target.value)}
+            />
+            <button type="button" className="primary" onClick={() => applyConnectionOp('depends_on')}>
+              允许依赖
+            </button>
+            <button type="button" className="danger" onClick={() => applyConnectionOp('forbidden_dependency')}>
+              禁止依赖
+            </button>
+            <button type="button" onClick={() => setPendingConn(null)}>
+              取消
+            </button>
+          </div>
+        )}
+      </>
     );
   }
 

@@ -206,12 +206,16 @@ export function mountWorkbenchShell(
     void opts.onLiveMutation([{ op: 'pin', actor: 'local reviewer' }], '已 Pin 全部草稿模块');
   };
 
+  const createModBtn = el('button', '+ 新建模块');
+  createModBtn.id = 'create-mod-btn';
+  createModBtn.type = 'button';
+
   if (isLive) {
     deltaBtn.style.display = 'none';
     updatePinAllBtn();
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, pinAllBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, createModBtn, pinAllBtn);
   } else {
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, deltaBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, createModBtn, deltaBtn);
   }
   header.append(brand, toolbar);
 
@@ -274,12 +278,88 @@ export function mountWorkbenchShell(
     }, 3200);
   }
   const canvasHost = el('div', null, 'canvas-host');
+  const createPopover = el('div', null, 'create-popover');
+  createPopover.id = 'create-mod-popover';
+  createPopover.hidden = true;
+  const createTitle = el('h3', '新建草稿模块');
+  const createGrid = el('div', null, 'field-grid');
+  const newModIdIn = el('input');
+  newModIdIn.placeholder = '例如 billing.core';
+  const newModNameIn = el('input');
+  newModNameIn.placeholder = '显示名称（可选）';
+  const newModParentSel = el('select');
+  const newModLaneIn = el('input');
+  newModLaneIn.value = 'Domain';
+  const newModPuritySel = el('select');
+  for (const [val, lbl] of [['effectful', 'effectful（有副作用）'], ['pure', 'pure（纯函数）']]) {
+    const o = el('option', lbl);
+    o.value = val;
+    newModPuritySel.append(o);
+  }
+  const addField = (labelText: string, ctrl: HTMLElement) => {
+    const l = el('label', labelText);
+    l.append(ctrl);
+    createGrid.append(l);
+  };
+  addField('模块 ID (design_id)', newModIdIn);
+  addField('模块名称 (name)', newModNameIn);
+  addField('父容器 (parent)', newModParentSel);
+  addField('分层 (lane)', newModLaneIn);
+  addField('纯度 (effect_purity)', newModPuritySel);
+  const createBtns = el('div', null, 'action-row');
+  createBtns.style.marginTop = '8px';
+  const createSubmitBtn = el('button', isLive ? '立即创建' : '加入草案', 'primary');
+  createSubmitBtn.type = 'button';
+  const createCancelBtn = el('button', '取消');
+  createCancelBtn.type = 'button';
+  createCancelBtn.onclick = () => {
+    createPopover.hidden = true;
+  };
+  const refreshCreateParentOptions = () => {
+    newModParentSel.replaceChildren();
+    const rootOpt = el('option', '项目根 (null)');
+    rootOpt.value = '';
+    newModParentSel.append(rootOpt);
+    for (const id of [...curModel.archModuleIds].sort()) {
+      const m = curModel.allNodesMap.get(id);
+      const o = el('option', m ? `${m.name || id} (${id})` : id);
+      o.value = id;
+      newModParentSel.append(o);
+    }
+  };
+  createModBtn.onclick = () => {
+    refreshCreateParentOptions();
+    createPopover.hidden = !createPopover.hidden;
+    if (!createPopover.hidden) newModIdIn.focus();
+  };
+  createSubmitBtn.onclick = () => {
+    const did = newModIdIn.value.trim();
+    if (!did) {
+      showToast('请输入模块 ID', 'bad');
+      return;
+    }
+    const op: GraphOp = {
+      op: 'create_module',
+      design_id: did,
+      name: newModNameIn.value.trim() || did,
+      parent: newModParentSel.value || null,
+      lane: newModLaneIn.value.trim() || 'Domain',
+      effect_purity: newModPuritySel.value,
+    };
+    createPopover.hidden = true;
+    newModIdIn.value = '';
+    newModNameIn.value = '';
+    executeOp(op, `已创建草稿模块 ${did}`);
+  };
+  createBtns.append(createSubmitBtn, createCancelBtn);
+  createPopover.append(createTitle, createGrid, createBtns);
+
   const controlsSlot = el('div', null, 'canvas-controls');
   const autoLayoutBtn = el('button', '自动排布 (ELK)', 'primary');
   autoLayoutBtn.type = 'button';
   autoLayoutBtn.onclick = onLayoutClick;
   controlsSlot.append(autoLayoutBtn);
-  sceneStage.append(liveToastEl, canvasHost, controlsSlot);
+  sceneStage.append(liveToastEl, createPopover, canvasHost, controlsSlot);
   canvasShell.append(canvasBar, sceneStage);
 
   const aside = el('aside');
@@ -467,6 +547,29 @@ export function mountWorkbenchShell(
     renderAside();
   }
 
+  function executeOp(op: GraphOp, successMsg: string) {
+    if (isLive && opts?.onLiveMutation) {
+      void opts.onLiveMutation([op], successMsg);
+    } else {
+      stageOp(op);
+    }
+  }
+
+  function collectDescendants(rootId: string): Set<string> {
+    const out = new Set<string>([rootId]);
+    const queue = [rootId];
+    while (queue.length) {
+      const cur = queue.shift()!;
+      for (const ch of curModel.childrenMap.get(cur) || []) {
+        if (!out.has(ch.design_id)) {
+          out.add(ch.design_id);
+          queue.push(ch.design_id);
+        }
+      }
+    }
+    return out;
+  }
+
   function renderAside() {
     for (const [k, b] of tabBtns) b.classList.toggle('active', k === state.tab);
     deltaCount.textContent = String(host.getStagedOps().length);
@@ -476,11 +579,60 @@ export function mountWorkbenchShell(
       if (state.selectedEdge) {
         const e = state.selectedEdge;
         asideBody.append(el('h2', `${e.source} → ${e.target}`), el('div', `共 ${e.count} 条依赖`, 'subline'));
+        const modRow = el('div', null, 'action-row');
+        modRow.style.marginTop = '6px';
+        modRow.append(
+          el('span', `确定 ${e.modalities?.must ?? 0}`, 'badge ok'),
+          el('span', `推测 ${e.modalities?.may ?? 0}`, 'badge warn'),
+          el('span', `未知 ${e.modalities?.unknown ?? 0}`, 'badge bad'),
+        );
+        asideBody.append(modRow);
+        if ((e.issues || []).length) {
+          const sec = el('div', null, 'section');
+          sec.append(el('h3', `边界问题 (${e.issues.length})`));
+          for (const iss of e.issues) {
+            const cls = iss.severity === 'hard_block' ? 'row bad' : 'row warn';
+            const text = iss.message || iss.rationale || iss.code || iss.severity;
+            sec.append(el('div', text, cls));
+          }
+          asideBody.append(sec);
+        }
+        if ((e.payload_types || []).length) {
+          const sec = el('div', null, 'section');
+          sec.append(el('h3', `载荷类型 (${e.payload_types.length})`));
+          sec.append(el('pre', e.payload_types.join('\n'), 'code-box'));
+          asideBody.append(sec);
+        }
         if (e.target_symbols.length) {
           const sec = el('div', null, 'section');
           sec.append(el('h3', `引用符号 (${e.target_symbols.length})`));
           sec.append(el('pre', e.target_symbols.join('\n'), 'code-box'));
           asideBody.append(sec);
+        }
+        if (curModel.archModuleIds.has(e.source) && curModel.archModuleIds.has(e.target)) {
+          const eAct = el('div', null, 'action-box');
+          eAct.append(el('h3', isLive ? '直接编辑依赖契约' : '暂存边契约变更'));
+          const ratIn = el('input');
+          ratIn.placeholder = '禁止原因（forbid 时可选）';
+          const rRow = el('div', null, 'action-row');
+          const allowBtn = el('button', '允许依赖', 'primary');
+          allowBtn.type = 'button';
+          allowBtn.onclick = () =>
+            executeOp({ op: 'add_edge', source: e.source, target: e.target, kind: 'depends_on' }, `已允许 ${e.source} → ${e.target}`);
+          const forbidBtn = el('button', '禁止依赖', 'danger');
+          forbidBtn.type = 'button';
+          forbidBtn.onclick = () =>
+            executeOp(
+              { op: 'forbid_edge', source: e.source, target: e.target, rationale: ratIn.value.trim() },
+              `已禁止 ${e.source} → ${e.target}`,
+            );
+          const rmEdgeBtn = el('button', '移除声明边');
+          rmEdgeBtn.type = 'button';
+          rmEdgeBtn.onclick = () =>
+            executeOp({ op: 'remove_edge', source: e.source, target: e.target }, `已移除声明边 ${e.source} → ${e.target}`);
+          rRow.append(ratIn, allowBtn, forbidBtn, rmEdgeBtn);
+          eAct.append(rRow);
+          asideBody.append(eAct);
         }
         return;
       }
@@ -495,7 +647,7 @@ export function mountWorkbenchShell(
       const isPinned = n.contract_origin === 'human_pinned' || n.status === 'pinned';
       statusBar.append(
         el('span', isPinned ? '🔒 已 Pin 契约' : '✨ 草稿 / 待 Pin', 'rf-status-badge ' + (isPinned ? 'pinned' : 'assumed')),
-        el('span', `锁: ${n.mutation_lock || 'unlocked'}`, 'badge'),
+        el('span', `锁: ${n.mutation_lock || 'unlocked'}`, 'pill-lock'),
       );
       asideBody.append(statusBar);
       if (isLive && isPinnableModule(n)) {
@@ -535,9 +687,55 @@ export function mountWorkbenchShell(
         }
         asideBody.append(sec);
       }
-      if (!n.isSyntheticGroup && !n.isFileSubmodule && !curModel.isLooseFileNode(n)) {
+      if (curModel.isLooseFileNode(n)) {
+        const filePath = n.members[0] || n.design_id;
+        const adoptBox = el('div', null, 'action-box');
+        adoptBox.append(el('h3', '归属此未归属文件'));
+        const leafModules = [...curModel.archModuleIds]
+          .filter(id => !curModel.childrenMap.has(id))
+          .sort();
+        if (leafModules.length > 0) {
+          const modSel = el('select');
+          for (const id of leafModules) {
+            const m = curModel.allNodesMap.get(id);
+            const o = el('option', m ? `${m.name || id} (${id})` : id);
+            o.value = id;
+            modSel.append(o);
+          }
+          const joinBtn = el('button', '加入所选模块', 'primary');
+          joinBtn.type = 'button';
+          joinBtn.onclick = () => {
+            const targetMod = curModel.allNodesMap.get(modSel.value);
+            if (!targetMod) return;
+            const nextMembers = Array.from(new Set([...(targetMod.members || []), filePath]));
+            executeOp(
+              { op: 'set_members', design_id: targetMod.design_id, members: nextMembers },
+              `已将 ${filePath} 归属到 ${targetMod.design_id}`,
+            );
+          };
+          const joinRow = el('div', null, 'action-row');
+          joinRow.append(modSel, joinBtn);
+          adoptBox.append(joinRow);
+        }
+        const newModIn = el('input');
+        newModIn.placeholder = '或输入新模块 ID';
+        const mkBtn = el('button', '建为草稿模块');
+        mkBtn.type = 'button';
+        mkBtn.onclick = () => {
+          const did = newModIn.value.trim();
+          if (!did) return;
+          executeOp(
+            { op: 'create_module', design_id: did, name: did, members: [filePath] },
+            `已创建草稿模块 ${did}`,
+          );
+        };
+        const mkRow = el('div', null, 'action-row');
+        mkRow.append(newModIn, mkBtn);
+        adoptBox.append(mkRow);
+        asideBody.append(adoptBox);
+      } else if (!n.isSyntheticGroup && !n.isFileSubmodule) {
         const act = el('div', null, 'action-box');
-        act.append(el('h3', isLive ? '编辑模块描述' : '暂存架构变更 (GraphOp[])'));
+        act.append(el('h3', isLive ? '编辑模块描述与锁' : '暂存架构变更 (GraphOp[])'));
         const nameIn = el('input');
         nameIn.value = n.name || '';
         const sumIn = el('input');
@@ -545,14 +743,11 @@ export function mountWorkbenchShell(
         sumIn.placeholder = '输入模块职责';
         const saveBtn = el('button', isLive ? '保存描述' : '暂存描述修改', isLive ? 'primary' : '');
         saveBtn.type = 'button';
-        saveBtn.onclick = () => {
-          const op: GraphOp = { op: 'set_description', design_id: n.design_id, name: nameIn.value, summary: sumIn.value };
-          if (isLive && opts?.onLiveMutation) {
-            void opts.onLiveMutation([op], '已保存模块描述');
-          } else {
-            stageOp(op);
-          }
-        };
+        saveBtn.onclick = () =>
+          executeOp(
+            { op: 'set_description', design_id: n.design_id, name: nameIn.value, summary: sumIn.value },
+            '已保存模块描述',
+          );
         const r1 = el('div', null, 'action-row');
         r1.append(nameIn, sumIn, saveBtn);
         if (!isLive) {
@@ -562,7 +757,162 @@ export function mountWorkbenchShell(
           r1.append(pinBtn);
         }
         act.append(r1);
+
+        const lockSel = el('select');
+        for (const lv of ['unlocked', 'contract_pinned', 'append_only', 'frozen']) {
+          const o = el('option', lv);
+          o.value = lv;
+          if ((n.mutation_lock || 'unlocked') === lv) o.selected = true;
+          lockSel.append(o);
+        }
+        const lockBtn = el('button', '应用锁');
+        lockBtn.type = 'button';
+        lockBtn.onclick = () =>
+          executeOp({ op: 'set_lock', design_id: n.design_id, lock: lockSel.value }, `已更新锁状态为 ${lockSel.value}`);
+        const lockRow = el('div', null, 'action-row');
+        lockRow.append(lockSel, lockBtn);
+        act.append(lockRow);
         asideBody.append(act);
+
+        const adv = el('details', null, 'edit-group');
+        adv.append(el('summary', '层级、路径与契约编辑'));
+        const advBody = el('div', null, 'field-grid');
+
+        const descSet = collectDescendants(n.design_id);
+        const parentSel = el('select');
+        const rootOpt = el('option', '项目根 (null)');
+        rootOpt.value = '';
+        if (!n.parent) rootOpt.selected = true;
+        parentSel.append(rootOpt);
+        for (const id of [...curModel.archModuleIds].sort()) {
+          if (descSet.has(id)) continue;
+          const m = curModel.allNodesMap.get(id);
+          const o = el('option', m ? `${m.name || id} (${id})` : id);
+          o.value = id;
+          if (n.parent === id) o.selected = true;
+          parentSel.append(o);
+        }
+        const reparentBtn = el('button', '移动到容器');
+        reparentBtn.type = 'button';
+        reparentBtn.onclick = () =>
+          executeOp(
+            { op: 'reparent', design_id: n.design_id, new_parent: parentSel.value || null },
+            `已移动 ${n.design_id}`,
+          );
+        const hierRow = el('div', null, 'action-row');
+        hierRow.append(parentSel, reparentBtn);
+        if (n.parent) {
+          const promBtn = el('button', '上移一层');
+          promBtn.type = 'button';
+          promBtn.onclick = () => executeOp({ op: 'promote', design_id: n.design_id }, `已上移 ${n.design_id}`);
+          hierRow.append(promBtn);
+        }
+        advBody.append(hierRow);
+
+        const tpIn = el('input');
+        tpIn.value = n.target_path || '';
+        tpIn.placeholder = '目标路径，如 src/pkg/mod';
+        const tpBtn = el('button', '保存路径');
+        tpBtn.type = 'button';
+        tpBtn.onclick = () =>
+          executeOp(
+            { op: 'set_target_path', design_id: n.design_id, path: tpIn.value.trim() || null },
+            `已保存目标路径`,
+          );
+        const tpRow = el('div', null, 'action-row');
+        tpRow.append(tpIn, tpBtn);
+        advBody.append(tpRow);
+
+        const expIn = el('input');
+        expIn.value = (n.exports || []).join(', ');
+        expIn.placeholder = '导出符号 ID（逗号分隔）';
+        const expBtn = el('button', '更新导出');
+        expBtn.type = 'button';
+        expBtn.onclick = () =>
+          executeOp(
+            {
+              op: 'set_exports',
+              design_id: n.design_id,
+              exports: expIn.value.split(',').map(s => s.trim()).filter(Boolean),
+            },
+            '已更新 exports',
+          );
+        const expRow = el('div', null, 'action-row');
+        expRow.append(expIn, expBtn);
+        advBody.append(expRow);
+
+        const ifId = el('input');
+        ifId.placeholder = '接口 design_id';
+        const ifQname = el('input');
+        ifQname.placeholder = 'qualified_name';
+        const ifSig = el('input');
+        ifSig.placeholder = '签名如 (x: int) -> int';
+        const ifBtn = el('button', '保存接口');
+        ifBtn.type = 'button';
+        ifBtn.onclick = () => {
+          if (!ifId.value.trim() || !ifQname.value.trim()) return;
+          executeOp(
+            {
+              op: 'set_interface',
+              design_id: ifId.value.trim(),
+              module: n.design_id,
+              qualified_name: ifQname.value.trim(),
+              signature: ifSig.value.trim() || '()',
+            },
+            `已保存接口 ${ifId.value.trim()}`,
+          );
+        };
+        const ifRow = el('div', null, 'action-row');
+        ifRow.append(ifId, ifQname, ifSig, ifBtn);
+        advBody.append(ifRow);
+
+        const dtId = el('input');
+        dtId.placeholder = '类型 design_id';
+        const dtName = el('input');
+        dtName.placeholder = '类型名 name';
+        const dtKind = el('select');
+        for (const k of ['class', 'dataclass', 'pydantic', 'protocol', 'typeddict']) {
+          const o = el('option', k);
+          o.value = k;
+          dtKind.append(o);
+        }
+        const dtBtn = el('button', '保存类型');
+        dtBtn.type = 'button';
+        dtBtn.onclick = () => {
+          if (!dtId.value.trim() || !dtName.value.trim()) return;
+          executeOp(
+            {
+              op: 'set_datatype',
+              design_id: dtId.value.trim(),
+              module: n.design_id,
+              name: dtName.value.trim(),
+              kind: dtKind.value,
+            },
+            `已保存类型 ${dtId.value.trim()}`,
+          );
+        };
+        const dtRow = el('div', null, 'action-row');
+        dtRow.append(dtId, dtName, dtKind, dtBtn);
+        advBody.append(dtRow);
+
+        const hasKids = curModel.childrenMap.has(n.design_id);
+        const rmModBtn = el('button', '移除模块', 'danger');
+        rmModBtn.type = 'button';
+        rmModBtn.disabled = hasKids;
+        if (hasKids) rmModBtn.title = '请先移除或移出子模块';
+        let confirmRm = false;
+        rmModBtn.onclick = () => {
+          if (!confirmRm) {
+            confirmRm = true;
+            rmModBtn.textContent = '确认移除？';
+            return;
+          }
+          executeOp({ op: 'remove_module', design_id: n.design_id }, `已移除模块 ${n.design_id}`);
+        };
+        advBody.append(rmModBtn);
+
+        adv.append(advBody);
+        asideBody.append(adv);
       }
       return;
     }
