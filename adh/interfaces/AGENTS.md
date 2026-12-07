@@ -13,6 +13,6 @@
 - `navigation.py` (`attach_navigation`, `observe_declared_graph`, `summarize_drift`) attaches snapshot-bound source/entry navigation and provides session-bound two-step `explain_drift` summaries in `mcp.py`.
 - `semantics.py` (`describe_modules`) uses `adh.adapters.agent_runner` as an optional semantic enrichment seam with SQLite cache reuse and graceful degradation when `AgentUnavailable`; exposed via `adh agent list/check`, `adh graph describe`, and `adh observe --describe`.
 - `hooks.py:install()` installs both `adh-folder-sync/SKILL.md` and `adh-agent-guide/SKILL.md` into `.claude/skills/` alongside host hooks and `.mcp.json`.
-- Only explicit governance actions (`init`, `pin`, `lock`, `graph apply-delta --approve`, `approve-manifest`, `approve-oracle`) update `policy_digest` or pinned contracts.
+- Only explicit governance actions (`init`, `pin` — supporting zero, one, or multiple module IDs, `lock`, `graph apply-delta --approve`, `approve-manifest`, `approve-oracle`) update `policy_digest` or pinned contracts; `adh status` summarizes pinned/draft modules, findings, and verification debt.
 - Delegate language observation via `adh.adapters.registry` (`observe_languages`, `registered_frontends`) without `.py` extension hardcoding.
 - Preserve `Live Workspace` vs `Immutable Candidate Snapshot` and `Evidence.validity` vs `Evidence.result` orthogonality in `verification.py`.

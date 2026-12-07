@@ -1,6 +1,7 @@
 """Typer surface for the Graph Mutation API."""
 from fnmatch import fnmatchcase
 from pathlib import Path
+from typing import TypedDict
 
 import typer
 import yaml
@@ -176,8 +177,74 @@ def describe(agent: str | None = typer.Option(None, "--agent"),
 
 @app.command()
 @protected
-def pin(design_id: str | None = typer.Argument(None), actor: str = "human", json: bool = False) -> None:
-    mutation("pin", json, design_id=design_id, actor=actor)
+def pin(
+    design_ids: list[str] | None = typer.Argument(None),
+    actor: str = "human",
+    json: bool = False,
+) -> None:
+    targets = design_ids or []
+    if not targets:
+        mutation("pin", json, design_id=None, actor=actor)
+    elif len(targets) == 1:
+        mutation("pin", json, design_id=targets[0], actor=actor)
+    else:
+        ops: list[dict[str, object]] = [{"op": "pin", "design_id": d, "actor": actor} for d in targets]
+        emit(update_graph(repo(), ops, approved=True), json)
+
+
+class GovernanceStatus(TypedDict):
+    branch: object
+    snapshot_identity: object
+    spec_revision: object
+    ok: bool
+    pinned_modules: list[str]
+    draft_modules: list[str]
+    unowned_files: list[str]
+    progress: object
+    findings_summary: dict[str, int]
+    verification_debt: dict[str, object]
+    cycles_count: int
+    next_hint: str
+
+
+def _dict_rows(report: dict, key: str) -> list[dict[str, object]]:
+    raw = report.get(key)
+    return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+
+
+def _module_buckets(nodes: list[dict[str, object]]) -> tuple[list[str], list[str]]:
+    declared = [n for n in nodes if n.get("status") != "observed"]
+    pinned = sorted(str(n["design_id"]) for n in declared if n.get("status") == "pinned")
+    drafts = sorted(str(n["design_id"]) for n in declared if n.get("status") != "pinned")
+    return pinned, drafts
+
+
+def governance_status(project: Path) -> GovernanceStatus:
+    """Summarize pinned/draft module coverage, findings, and verification debt."""
+    report = cached_projection(project)
+    pinned, drafts = _module_buckets(_dict_rows(report, "nodes"))
+    findings = _dict_rows(report, "findings")
+    raw_unowned = report.get("unowned_files")
+    unowned = [str(p) for p in raw_unowned] if isinstance(raw_unowned, list) else []
+    raw_cycles = report.get("cycles")
+    raw_debt = report.get("verification_debt")
+    return {
+        "branch": report.get("baseline_ref"),
+        "snapshot_identity": report.get("snapshot_identity"),
+        "spec_revision": report.get("spec_revision"),
+        "ok": bool(report.get("ok")),
+        "pinned_modules": pinned,
+        "draft_modules": drafts,
+        "unowned_files": unowned,
+        "progress": report.get("progress"),
+        "findings_summary": {
+            "hard_block": sum(1 for f in findings if f.get("severity") == "hard_block"),
+            "visual_warning": sum(1 for f in findings if f.get("severity") != "hard_block"),
+        },
+        "verification_debt": dict(raw_debt) if isinstance(raw_debt, dict) else {},
+        "cycles_count": len(raw_cycles) if isinstance(raw_cycles, list) else 0,
+        "next_hint": "Run `adh pin` or `adh ui --renderer xyflow` to pin draft modules." if drafts else "All modules pinned.",
+    }
 
 
 @app.command("apply-delta")

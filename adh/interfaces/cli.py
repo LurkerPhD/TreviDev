@@ -161,6 +161,21 @@ def lint(json: bool = False) -> None:
     _inspect(json, False, "", gate=True)
 
 
+@app.command()
+@protected
+def status(json: bool = False) -> None:
+    """Show pinned vs draft modules, unowned files, findings, and verification debt."""
+    summary = graph.governance_status(repo())
+    if json:
+        emit(dict(summary), True)
+        return
+    typer.echo(f"Branch {summary['branch']} · Snapshot {summary['snapshot_identity']} · Spec r{summary['spec_revision']} · {'PASS' if summary['ok'] else 'BLOCK'}")
+    typer.echo(f"Pinned ({len(summary['pinned_modules'])}): {', '.join(summary['pinned_modules']) or 'none'}")
+    typer.echo(f"Draft ({len(summary['draft_modules'])}): {', '.join(summary['draft_modules']) or 'none'}")
+    typer.echo(f"Unowned files: {len(summary['unowned_files'])} · Findings: {summary['findings_summary']} · Debt: {summary['verification_debt']}")
+    typer.echo(str(summary["next_hint"]))
+
+
 @app.command("plan-slices")
 @protected
 def plan_slices(json: bool = False) -> None:
