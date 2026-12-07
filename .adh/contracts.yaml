@@ -1,6 +1,6 @@
 schema_version: '2.1'
-baseline_ref: feat/member-file-summaries
-spec_revision: 20
+baseline_ref: main
+spec_revision: 21
 layers:
 - Host
 - Analysis
@@ -74,6 +74,7 @@ modules:
   - adh/engine/reconciliation.py
   - adh/engine/report_md.py
   - adh/engine/sar_metrics.py
+  - adh/engine/scope.py
   - adh/engine/topology.py
   - adh/engine/viewer.py
   - adh/engine/viewer_simple.py
@@ -216,6 +217,7 @@ modules:
   - adh/__init__.py
   - adh/__main__.py
   - adh/interfaces/__init__.py
+  - adh/interfaces/adopt.py
   - adh/interfaces/cli.py
   - adh/interfaces/graph.py
   - adh/interfaces/hooks.py
@@ -310,6 +312,28 @@ interfaces:
   qualified_name: adh.engine.bootstrap.bootstrap_graph
   signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str]
     | None=None, strategy: Literal[''sar'', ''directory'']=''sar'') -> ContractGraph'
+  language: null
+- design_id: engine.scope_pattern
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: engine
+  qualified_name: adh.engine.scope.scope_pattern
+  signature: '(value: str) -> str'
+  language: null
+- design_id: engine.prepare_observation_scope
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: engine
+  qualified_name: adh.engine.scope.prepare_observation_scope
+  signature: '(ir: ObservationIR, files: Iterable[str], scope_paths: list[str] | None,
+    repository: Path, default_paths: list[str] | None=None) -> tuple[ObservationIR,
+    dict[str, list[dict[str, object]]], dict[str, object]]'
   language: null
 - design_id: engine.build_file_graph
   status: pinned
@@ -735,6 +759,26 @@ interfaces:
   module: storage
   qualified_name: adh.storage.config.atomic_write
   signature: '(path: Path, text: str) -> None'
+  language: null
+- design_id: storage.initialization_files
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: storage
+  qualified_name: adh.storage.config.initialization_files
+  signature: '(repo: Path, graph: ContractGraph) -> dict[str, str]'
+  language: null
+- design_id: storage.observation_html
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: storage
+  qualified_name: adh.storage.config.observation_html
+  signature: '(repo: Path) -> Path'
   language: null
 - design_id: interfaces.inspect_snapshot
   status: pinned

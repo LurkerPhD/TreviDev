@@ -72,6 +72,7 @@ details{margin:12px 0}pre{font:12px/1.45 ui-monospace,monospace}#capsules button
 </header>
 <main>
   <section id="metrics" aria-label="Snapshot measurements"></section>
+  <details id="scope" hidden><summary id="scope-summary"></summary><small id="scope-files"></small><div id="boundary"></div></details>
   <section id="debt" aria-live="polite"></section>
   <div class="workspace">
     <section id="scene" aria-label="Architecture projection">
@@ -104,7 +105,13 @@ for(const e of report.edges){if(focus.has(e.source))expanded.add(e.target);if(fo
 if(!expanded.size){for(const k of report.cycles.flat().slice(0,12))expanded.add(k);for(const n of report.nodes){if(expanded.size>=18)break;if(!infra(id(n)))expanded.add(id(n));}}
 const layerOrder=Array.isArray(report.graph_layers)?report.graph_layers:[];
 const lanes=[...new Set(report.nodes.filter(n=>!infra(id(n))).map(n=>n.lane))].sort((a,b)=>{const ia=layerOrder.indexOf(a),ib=layerOrder.indexOf(b);return(ia===-1?1e9:ia)-(ib===-1?1e9:ib)||a.localeCompare(b);});
-get('snapshot').textContent='Snapshot '+report.snapshot_identity;
+get('snapshot').textContent=(report.design_source==='observation'?'Observed grouping · '+report.repository+' · '+report.branch+' · ':'')+'Snapshot '+report.snapshot_identity;
+if(report.scope){
+ const scope=report.scope,section=get('scope');section.hidden=false;
+ get('scope-summary').textContent=scope.patterns.join(', ')+' · '+scope.included_count+' selected files · '+scope.boundary_files.length+' dependencies outside scope';
+ get('scope-files').textContent=scope.files.length?scope.files.join(', '):scope.message;
+ section.addEventListener('toggle',()=>{if(!section.open||get('boundary').childElementCount)return;for(const path of scope.boundary_files){const details=el('details'),evidence=report.boundary_dependencies[path];details.append(el('summary',path+' ('+evidence.length+')'));details.addEventListener('toggle',()=>{if(details.open&&details.childElementCount===1)details.append(el('pre',JSON.stringify(evidence,null,2)));});get('boundary').append(details);}});
+}
 const p=report.progress;get('metrics').append(el('strong',p.matched+' / '+p.total+' matched contracts'),el('span',p.forbidden_edges+' conflicting edges'),el('span',p.unowned_files+' unowned files'),el('span',(report.modalities.unknown||0)+' unresolved observations'));
 get('structure').textContent=JSON.stringify({cycles:report.cycles,base_candidates:report.base_candidates,god_nodes:report.god_nodes,layers:report.layers},null,2);
 get('delta').textContent=JSON.stringify({snapshot:report.delta,contracts:graphDelta,burn_down:report.burn_down},null,2);

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import Literal
 
@@ -11,6 +10,7 @@ from adh.contracts.models import (
 )
 from adh.engine.clustering import run_sar
 from adh.engine.dependencies import lca_siblings
+from adh.engine.scope import build_observation_report, matching_scope_paths
 from adh.engine.topology import topology
 
 
@@ -22,10 +22,8 @@ def _is_ignored(path: str) -> bool:
 
 
 def _scoped_files(ir: ObservationIR, scope_paths: list[str] | None) -> list[str]:
-    files = [p for p in sorted(ir.files) if not _is_ignored(p)]
-    if scope_paths:
-        files = [p for p in files if any(fnmatchcase(p, pat) for pat in scope_paths)]
-    return files
+    selected = matching_scope_paths(ir.files, scope_paths or ["*"])
+    return sorted(p for p in selected if not _is_ignored(p))
 
 
 def _majority_language(members: list[str], file_languages: dict[str, str]) -> str:

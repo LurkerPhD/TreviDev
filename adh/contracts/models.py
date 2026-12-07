@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ast
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, field_validator, model_serializer, model_validator
 
 from adh.contracts.vocabulary import (
     AnalysisMethod, ChangeAuthority, Completeness, ContractLanguage, ContractOrigin,
@@ -38,11 +38,18 @@ def _python_signature(signature: str) -> str:
     return result + (" -> " + ast.unparse(fn.returns) if fn.returns else "")
 
 
+def _inherited_dump(data: dict[str, object]) -> bool:
+    """Detect older full dumps that emitted null status and default origin for inherited children."""
+    return "module" in data and data.get("status", "") is None and data.get("contract_origin") == "agent_assumed"
+
+
 def _sync_status_fields(data: dict[str, object], default_status: ContractStatus | None) -> dict[str, object]:
     out = dict(data)
+    if _inherited_dump(out):
+        out.pop("contract_origin", None)
     status, origin = out.get("status"), out.get("contract_origin")
-    if status is None and origin == "human_pinned":
-        out["status"] = "pinned"
+    if status is None and origin is not None:
+        out["status"] = "pinned" if origin == "human_pinned" else "draft"
     elif status is None and default_status is not None:
         out["status"] = default_status
     eff_status = out.get("status")
@@ -61,6 +68,14 @@ class Managed(Record):
     governance_coverage: GovernanceCoverage = "required_upfront"
     change_authority: ChangeAuthority = "planner_approval"
     confirmed_by: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> object:
+        record = handler(self)
+        if self.status is None and isinstance(record, dict):
+            record.pop("status", None)
+            record.pop("contract_origin", None)
+        return record
 
     @model_validator(mode="before")
     @classmethod
