@@ -42,6 +42,7 @@ type FlowModuleData = {
   externalMuted?: boolean;
   isInner?: boolean;
   expandable: boolean;
+  childCount: number;
   onExpand?: () => void;
   accent: NodePaletteColor;
 };
@@ -59,38 +60,8 @@ type FlowModuleNode = Node<FlowModuleData, 'module'>;
 type FlowGroupNode = Node<FlowGroupData, 'groupBox'>;
 type FlowNode = FlowModuleNode | FlowGroupNode;
 
-const GROUP_HEADER_H = 52;
-const GROUP_PAD = 26;
-
-function StatusIcon({ n }: { n: ReportNode }) {
-  if (n.isSyntheticGroup) {
-    return (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-label="未归属目录">
-        <path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.4L7.7 4.5H12.5C13.33 4.5 14 5.17 14 6V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" stroke="currentColor" strokeWidth="1.4" />
-      </svg>
-    );
-  }
-  if (['frozen', 'append_only'].includes(n.mutation_lock)) {
-    return (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-label="冻结锁">
-        <path d="M8 2V14M2.8 5L13.2 11M13.2 5L2.8 11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (n.contract_origin === 'human_pinned' || n.status === 'pinned') {
-    return (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-label="已批准边界">
-        <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
-        <path d="M5.5 7V5C5.5 3.62 6.62 2.5 8 2.5C9.38 2.5 10.5 3.62 10.5 5V7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-label="观察推断">
-      <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2.5" />
-    </svg>
-  );
-}
+const GROUP_HEADER_H = 44;
+const GROUP_PAD = 22;
 
 function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
   const n = data.item;
@@ -98,17 +69,21 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
   const statusCls = n.contract_origin === 'human_pinned' || n.status === 'pinned' ? 'pinned' : 'assumed';
   const lockCls = n.mutation_lock === 'frozen' ? 'frozen' : '';
   const sevCls = data.isSevere ? 'bad' : data.hasIssue ? 'warn' : '';
-  const fallback = data.isLoose ? '未归属源码文件（尚未纳入架构模块）' : '作用：无';
+  const fallback = data.isLoose ? '未归属文件' : k;
   const sum = n.summary && n.summary.trim() ? n.summary.trim() : fallback;
-  const fnCount = (n.interfaces || []).length;
-  const dtCount = (n.data_types || []).length;
   const muted = Boolean(data.externalMuted);
   const accentStroke = muted ? '#94a3b8' : data.isSevere ? '#dc2626' : data.accent.stroke;
-  const headBg = muted ? '#f1f5f9' : data.isSevere ? '#fff1f2' : data.hasIssue ? '#fffbeb' : data.accent.soft;
-  const borderCol = muted ? '#cbd5e1' : data.isSevere ? '#fca5a5' : data.hasIssue ? '#fcd34d' : data.accent.border;
+  const borderCol = muted
+    ? 'rgba(148, 163, 184, 0.34)'
+    : data.isSevere
+      ? 'rgba(239, 68, 68, 0.50)'
+      : data.hasIssue
+        ? 'rgba(245, 158, 11, 0.46)'
+        : `${data.accent.stroke}48`;
   const wrapStyle = {
     '--stack-border': borderCol,
-    '--stack-bg': headBg,
+    '--card-ring': borderCol,
+    '--accent-color': accentStroke,
   } as CSSProperties;
 
   return (
@@ -132,75 +107,50 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
         ]
           .filter(Boolean)
           .join(' ')}
-        style={muted ? undefined : { borderColor: borderCol }}
         title={k}
       >
         <Handle
           type="target"
           position={Position.Left}
           className="rf-handle"
-          style={{ background: accentStroke, boxShadow: `0 0 0 1px ${accentStroke}` }}
+          style={{ background: accentStroke }}
         />
-        <div className="rf-card-accent" style={{ background: accentStroke }} />
-        <div className="rf-card-head" style={{ background: headBg }}>
+        <div className="rf-card-top">
           <div className="rf-card-title-wrap">
             <span className="rf-card-dot" style={{ background: accentStroke }} />
             <span className="rf-card-title">{n.name || k}</span>
           </div>
-          <span className="rf-card-status">
-            <StatusIcon n={n} />
-          </span>
-        </div>
-        <div className="rf-card-body">
-          <div className="rf-card-summary">{sum}</div>
-        </div>
-        <div className="rf-card-foot">
-          <div className="rf-pills">
-            {n.effect_purity === 'pure' && <span className="rf-pill pure">无副作用</span>}
-            {fnCount > 0 && <span className="rf-pill">{fnCount}接口</span>}
-            {dtCount > 0 && <span className="rf-pill">{dtCount}类型</span>}
-            {data.hasChildren ? (
-              <span className="rf-pill info">含子模块</span>
-            ) : (
-              n.members.length > 0 && <span className="rf-pill">{n.members.length}文件</span>
-            )}
+          <div className="rf-card-actions">
             {data.isSevere ? (
-              <span className="rf-pill bad">阻断</span>
+              <span className="rf-sev-pill bad">阻断</span>
             ) : (
-              data.hasIssue && <span className="rf-pill warn">告警</span>
+              data.hasIssue && <span className="rf-sev-pill warn">告警</span>
+            )}
+            {data.expandable && !muted && (
+              <button
+                type="button"
+                className="rf-expand-btn"
+                style={{ color: accentStroke, borderColor: borderCol }}
+                title="双击或点击展开内部结构"
+                onClick={ev => {
+                  ev.stopPropagation();
+                  data.onExpand?.();
+                }}
+              >
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M10 2H14V6M6 14H2V10M14 2L9.5 6.5M2 14L6.5 9.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {data.childCount}
+              </button>
             )}
           </div>
-          {data.expandable && !muted ? (
-            <button
-              type="button"
-              className="rf-expand-btn"
-              style={{ color: accentStroke, background: headBg, borderColor: borderCol }}
-              onClick={ev => {
-                ev.stopPropagation();
-                data.onExpand?.();
-              }}
-            >
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M10 2H14V6M6 14H2V10M14 2L9.5 6.5M2 14L6.5 9.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              展开
-            </button>
-          ) : (
-            !data.expandable && (
-              <span className="rf-leaf-tag" title="不可继续展开的原子节点">
-                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M4 2.5H9.5L12.5 5.5V13.5H4V2.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-                </svg>
-                原子
-              </span>
-            )
-          )}
         </div>
+        <div className="rf-card-summary">{sum}</div>
         <Handle
           type="source"
           position={Position.Right}
           className="rf-handle"
-          style={{ background: accentStroke, boxShadow: `0 0 0 1px ${accentStroke}` }}
+          style={{ background: accentStroke }}
         />
       </div>
     </div>
@@ -214,21 +164,19 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
   return (
     <div
       className={['expanded-group', data.selected ? 'selected' : ''].filter(Boolean).join(' ')}
-      style={{ borderColor: data.accent.stroke }}
+      style={{ borderColor: `${data.accent.stroke}66` }}
       title={k}
     >
       <Handle
         type="target"
         position={Position.Left}
         className="rf-handle"
-        style={{ background: data.accent.stroke, boxShadow: `0 0 0 1px ${data.accent.stroke}` }}
+        style={{ background: data.accent.stroke }}
       />
-      <div className="rf-card-accent" style={{ background: data.accent.stroke }} />
-      <div className="expanded-group-header" style={{ background: `${data.accent.soft}cc` }}>
+      <div className="expanded-group-header">
         <div className="expanded-group-title">
           <span className="rf-card-dot" style={{ background: data.accent.stroke }} />
           <span>{n.name || k}</span>
-          <span className="expanded-group-id">{k}</span>
           <span className="expanded-group-sub">
             {data.childCount} {data.kindLabel}
           </span>
@@ -248,7 +196,7 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
         type="source"
         position={Position.Right}
         className="rf-handle"
-        style={{ background: data.accent.stroke, boxShadow: `0 0 0 1px ${data.accent.stroke}` }}
+        style={{ background: data.accent.stroke }}
       />
     </div>
   );
@@ -301,13 +249,16 @@ function CurvedEdge({
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-              background: '#ffffff',
-              border: '1px solid #d4e0d9',
+              background: 'rgba(255, 255, 255, 0.72)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+              border: '1px solid rgba(255, 255, 255, 0.88)',
+              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.08)',
               borderRadius: 999,
-              padding: '0 5px',
+              padding: '0 6px',
               fontSize: 10.5,
               fontWeight: 600,
-              color: '#27473e',
+              color: '#1e293b',
               pointerEvents: 'none',
             }}
           >
@@ -561,6 +512,7 @@ function FlowBoard({
             dimmed: Boolean(query) && !matchesQ(child),
             isInner: true,
             expandable: childExpandable,
+            childCount: childExpandable ? childSub.items.length : 0,
             onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
             accent: colorForNode(child.design_id, innerColors),
           },
@@ -588,6 +540,7 @@ function FlowBoard({
             dimmed: Boolean(query) && !matchesQ(n),
             externalMuted: true,
             expandable: outerExpandable,
+            childCount: outerExpandable ? outerSub.items.length : 0,
             accent: colorForNode(n.design_id, outerColors),
           },
         });
@@ -662,6 +615,7 @@ function FlowBoard({
           dimmed: Boolean(query) && !matchesQ(n),
           externalMuted: false,
           expandable,
+          childCount: expandable ? sub.items.length : 0,
           onExpand: expandable ? () => onExpandRef.current(n) : undefined,
           accent: colorForNode(n.design_id, colorMap),
         },
@@ -806,11 +760,12 @@ function FlowBoard({
       maxZoom={2.5}
       proOptions={{ hideAttribution: true }}
     >
-      <Background gap={22} size={1.2} color="#cbd5e1" />
+      <Background gap={24} size={1.2} color="rgba(100, 116, 139, 0.24)" />
       <MiniMap
         position="bottom-left"
         pannable
         zoomable
+        maskColor="rgba(226, 232, 240, 0.45)"
         nodeColor={n => {
           const d = n.data as FlowModuleData | FlowGroupData | undefined;
           if (!d) return '#1f6f5b';

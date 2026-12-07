@@ -3,8 +3,8 @@ import type { ReportEdge, ReportNode } from './types';
 
 const elk = new ELK();
 
-export const CARD_W = 264;
-export const CARD_H = 122;
+export const CARD_W = 224;
+export const CARD_H = 84;
 
 export async function layoutFlatGraph(
   nodes: ReportNode[],
@@ -34,8 +34,8 @@ export async function layoutFlatGraph(
       'elk.algorithm': 'layered',
       'elk.direction': direction,
       'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.spacing.nodeNode': '42',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '86',
+      'elk.spacing.nodeNode': '34',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '78',
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
     },
@@ -85,7 +85,7 @@ export function computeEdgeCurveOffsets(
     const n = arr.length;
     arr.forEach((item, idx) => {
       const frac = n <= 1 ? 0 : idx / (n - 1) - 0.5;
-      m.set(item.key, Math.round(frac * Math.min(60, (n - 1) * 14)));
+      m.set(item.key, Math.round(frac * Math.min(42, (n - 1) * 11)));
     });
     return m;
   };
