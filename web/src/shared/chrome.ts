@@ -16,6 +16,7 @@ export interface ShellState {
   selectedNode: string | null;
   selectedEdge: ReportEdge | null;
   showInfra: boolean;
+  diffOnly: boolean;
   query: string;
   lastPreview: Record<string, unknown> | null;
   lastCommit: Record<string, unknown> | null;
@@ -138,6 +139,7 @@ export function mountWorkbenchShell(
     selectedNode: null,
     selectedEdge: null,
     showInfra: true,
+    diffOnly: curModel.hasDelta,
     query: '',
     lastPreview: null,
     lastCommit: null,
@@ -186,6 +188,13 @@ export function mountWorkbenchShell(
   infraChk.checked = true;
   infraLbl.append(infraChk, document.createTextNode(' 显示基础设施依赖'));
 
+  const diffLbl = el('label', null, 'chk');
+  const diffChk = el('input');
+  diffChk.type = 'checkbox';
+  diffChk.checked = state.diffOnly;
+  diffLbl.append(diffChk, document.createTextNode(' 仅看变更 (Delta+1Hop)'));
+  diffLbl.style.display = curModel.hasDelta ? '' : 'none';
+
   const toggleInspBtn = el('button', '详情面板');
   toggleInspBtn.type = 'button';
   const deltaBtn = el('button');
@@ -213,9 +222,9 @@ export function mountWorkbenchShell(
   if (isLive) {
     deltaBtn.style.display = 'none';
     updatePinAllBtn();
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, createModBtn, pinAllBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, diffLbl, toggleInspBtn, createModBtn, pinAllBtn);
   } else {
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, toggleInspBtn, createModBtn, deltaBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, diffLbl, toggleInspBtn, createModBtn, deltaBtn);
   }
   header.append(brand, toolbar);
 
@@ -570,6 +579,57 @@ export function mountWorkbenchShell(
     return out;
   }
 
+  function buildSourcePreview(code: string, focusLine?: number): HTMLElement {
+    const wrap = el('div', null, 'source-preview');
+    const lines = code.split('\n');
+    let start = 0;
+    let end = Math.min(lines.length, 120);
+    if (focusLine && focusLine > 0) {
+      start = Math.max(0, focusLine - 8);
+      end = Math.min(lines.length, focusLine + 7);
+    }
+    const renderRange = (from: number, to: number) => {
+      wrap.replaceChildren();
+      for (let i = from; i < to; i++) {
+        const ln = i + 1;
+        const isHl = focusLine === ln;
+        const row = el('div', null, 'source-line' + (isHl ? ' hl' : ''));
+        row.append(el('span', isHl ? `▶${ln}` : String(ln), 'source-ln'), el('span', lines[i]));
+        wrap.append(row);
+      }
+      if (!focusLine && to < lines.length) {
+        const moreBtn = el('button', `显示全部 (${lines.length} 行)`);
+        moreBtn.type = 'button';
+        moreBtn.style.marginTop = '6px';
+        moreBtn.onclick = ev => {
+          ev.stopPropagation();
+          renderRange(0, lines.length);
+        };
+        wrap.append(moreBtn);
+      }
+    };
+    renderRange(start, end);
+    return wrap;
+  }
+
+  function focusModuleById(modId: string) {
+    const mod = curModel.allNodesMap.get(modId);
+    if (!mod) return;
+    const chain = curModel.focusPathFor(modId);
+    const internal = curModel.buildInternalModel(mod);
+    const canExpand = internal.kind !== 'single' && internal.items.length > 0;
+    state.focusStack = canExpand ? chain : chain.slice(0, -1);
+    for (const fid of chain.slice(0, -1)) {
+      if (curModel.archChildren(curModel.rawById.get(fid) || ({} as ReportNode)).length > 0) state.treeExpanded.add(fid);
+    }
+    state.selectedNode = modId;
+    state.selectedEdge = null;
+    state.tab = 'inspect';
+    state.rightOpen = true;
+    renderChrome();
+    onStateChange();
+  }
+
   function renderAside() {
     for (const [k, b] of tabBtns) b.classList.toggle('active', k === state.tab);
     deltaCount.textContent = String(host.getStagedOps().length);
@@ -607,6 +667,39 @@ export function mountWorkbenchShell(
           const sec = el('div', null, 'section');
           sec.append(el('h3', `引用符号 (${e.target_symbols.length})`));
           sec.append(el('pre', e.target_symbols.join('\n'), 'code-box'));
+          asideBody.append(sec);
+        }
+        const obsList = e.observations || [];
+        if (obsList.length) {
+          const sec = el('div', null, 'section');
+          sec.append(el('h3', `调用点与盲区归因 (${obsList.length})`));
+          const sources = curModel.report.navigation?.sources || {};
+          for (const obs of obsList.slice(0, 30)) {
+            const row = el('div', null, 'row' + (obs.file && sources[obs.file] ? ' clickable-row' : ''));
+            const top = el('div', null, 'action-row');
+            const mod = obs.modality || 'must';
+            const badgeCls = mod === 'must' ? 'badge ok' : mod === 'may' ? 'badge warn' : 'badge bad';
+            top.append(
+              el('span', mod, badgeCls),
+              el('code', `${obs.file || '?'}:${obs.line ?? 1}${obs.target_file ? ' → ' + obs.target_file : ''}`),
+            );
+            row.append(top);
+            if (obs.symbol) row.append(el('div', `符号: ${obs.symbol}`, 'subline'));
+            if (obs.resolution_note) row.append(el('div', `归因: ${obs.resolution_note}`, 'subline'));
+            if (obs.file && sources[obs.file]) {
+              let previewEl: HTMLElement | null = null;
+              row.onclick = () => {
+                if (previewEl) {
+                  previewEl.remove();
+                  previewEl = null;
+                } else {
+                  previewEl = buildSourcePreview(sources[obs.file!], obs.line);
+                  row.append(previewEl);
+                }
+              };
+            }
+            sec.append(row);
+          }
           asideBody.append(sec);
         }
         if (curModel.archModuleIds.has(e.source) && curModel.archModuleIds.has(e.target)) {
@@ -665,14 +758,40 @@ export function mountWorkbenchShell(
         asideBody.append(pinNowRow);
       }
       asideBody.append(el('div', '作用：' + (n.summary && n.summary.trim() ? n.summary.trim() : '无'), 'row'));
+      const sources = curModel.report.navigation?.sources || {};
+      const entries = (curModel.report.navigation?.entries || []).filter(ent => n.members.includes(ent.file));
+      if (entries.length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `程序入口 (${entries.length})`));
+        for (const ent of entries) {
+          const r = el('div', null, 'row');
+          r.append(el('code', `${ent.label} (${ent.file}:${ent.line ?? 1})`));
+          if (ent.basis) r.append(el('div', ent.basis, 'subline'));
+          sec.append(r);
+        }
+        asideBody.append(sec);
+      }
       if (n.members.length) {
         const sec = el('div', null, 'section');
         sec.append(el('h3', `成员文件 (${n.members.length})`));
         const msum = n.member_summaries || {};
         for (const p of n.members) {
-          const r = el('div', null, 'row');
-          r.append(el('code', p));
+          const hasSrc = Boolean(sources[p]);
+          const r = el('div', null, 'row' + (hasSrc ? ' clickable-row' : ''));
+          r.append(el('code', p + (hasSrc ? '  [点击预览源码]' : '')));
           if (msum[p]) r.append(el('div', msum[p], 'subline'));
+          if (hasSrc) {
+            let previewEl: HTMLElement | null = null;
+            r.onclick = () => {
+              if (previewEl) {
+                previewEl.remove();
+                previewEl = null;
+              } else {
+                previewEl = buildSourcePreview(sources[p]);
+                r.append(previewEl);
+              }
+            };
+          }
           sec.append(r);
         }
         asideBody.append(sec);
@@ -683,6 +802,42 @@ export function mountWorkbenchShell(
         for (const iface of n.interfaces!.slice(0, 30)) {
           const r = el('div', null, 'row');
           r.append(el('code', `${iface.qualified_name}${iface.signature}`));
+          if (iface.verdict) r.append(el('span', ` ${iface.verdict}`, 'badge ' + (iface.verdict === 'MATCHED' ? 'ok' : 'warn')));
+          sec.append(r);
+        }
+        asideBody.append(sec);
+      }
+      if ((n.data_types || []).length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `数据类型 (${n.data_types!.length})`));
+        for (const dt of n.data_types!.slice(0, 20)) {
+          const r = el('div', null, 'row');
+          r.append(el('code', `${dt.name} (${dt.kind || 'class'})`));
+          if (dt.verdict) r.append(el('span', ` ${dt.verdict}`, 'badge ' + (dt.verdict === 'MATCHED' ? 'ok' : 'warn')));
+          sec.append(r);
+        }
+        asideBody.append(sec);
+      }
+      if ((n.oracles || []).length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `关联预言机 (${n.oracles!.length})`));
+        for (const orc of n.oracles!) {
+          const r = el('div', null, 'row' + (orc.stale ? ' warn' : ''));
+          r.append(el('code', `${orc.design_id}: ${orc.path}`));
+          if (orc.stale) r.append(el('span', ' STALE', 'badge warn'));
+          sec.append(r);
+        }
+        asideBody.append(sec);
+      }
+      const modFindings = curModel.problems.get(n.design_id) || [];
+      if (modFindings.length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `模块违规与告警 (${modFindings.length})`));
+        for (const f of modFindings.slice(0, 20)) {
+          const r = el('div', null, 'row ' + (f.severity === 'hard_block' ? 'bad' : 'warn'));
+          r.append(el('code', `${f.file}:${f.line ?? 1}`), el('div', f.message));
+          const fix = f.suggested_fix || f.remediation;
+          if (fix) r.append(el('div', fix, 'subline'));
           sec.append(r);
         }
         asideBody.append(sec);
@@ -918,15 +1073,104 @@ export function mountWorkbenchShell(
     }
 
     if (state.tab === 'overview') {
-      asideBody.append(el('h2', '架构总览与循环依赖'));
-      if (curModel.cycles.length) {
+      asideBody.append(el('h2', '架构总览、治理与证据'));
+      const bd = curModel.report.burn_down?.change;
+      if (bd) {
         const sec = el('div', null, 'section');
-        sec.append(el('h3', `循环依赖 (${curModel.cycles.length})`));
-        for (const c of curModel.cycles) sec.append(el('div', c.join(' ↔ '), 'row warn'));
+        sec.append(el('h3', '相对基线变化 (Burn-down)'));
+        sec.append(
+          el(
+            'div',
+            `匹配契约 ${bd.matched && bd.matched > 0 ? '+' : ''}${bd.matched ?? 0} · 违规边 ${bd.forbidden_edges && bd.forbidden_edges > 0 ? '+' : ''}${bd.forbidden_edges ?? 0} · 未归属文件 ${bd.unowned_files && bd.unowned_files > 0 ? '+' : ''}${bd.unowned_files ?? 0}`,
+            'row',
+          ),
+        );
         asideBody.append(sec);
-      } else {
-        asideBody.append(el('div', '未检测到模块级循环依赖。', 'row'));
       }
+
+      const allFindings = (curModel.report.findings || [])
+        .slice()
+        .sort((a, b) => (a.severity === 'hard_block' ? 0 : 1) - (b.severity === 'hard_block' ? 0 : 1));
+      const fSec = el('div', null, 'section');
+      fSec.append(el('h3', `护栏发现 (${allFindings.length})`));
+      if (allFindings.length === 0) {
+        fSec.append(el('div', '当前快照无护栏违规或告警。', 'row'));
+      } else {
+        for (const f of allFindings.slice(0, 30)) {
+          const ownerId = curModel.fileToOwner.get(f.file);
+          const r = el('div', null, `row ${f.severity === 'hard_block' ? 'bad' : 'warn'}${ownerId ? ' clickable-row' : ''}`);
+          r.append(el('code', `${f.file}:${f.line ?? 1} [${f.rule_id || f.severity}]`), el('div', f.message));
+          const fix = f.suggested_fix || f.remediation;
+          if (fix) r.append(el('div', fix, 'subline'));
+          if (ownerId) r.onclick = () => focusModuleById(ownerId);
+          fSec.append(r);
+        }
+      }
+      asideBody.append(fSec);
+
+      const evRows = curModel.report.evidence || [];
+      const orcRows = curModel.report.oracles || [];
+      if (evRows.length || orcRows.length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `验证证据与预言机 (${evRows.length || orcRows.length})`));
+        for (const ev of evRows) {
+          const cls = ev.validity === 'VALID' && ev.result === 'passed' ? '' : ev.validity === 'STALE' ? ' warn' : ' bad';
+          const r = el('div', null, 'row' + cls);
+          r.append(el('code', `${ev.design_id} (${ev.path})`), el('div', `${ev.validity} / ${ev.result}`, 'subline'));
+          if (ev.triage?.halted) r.append(el('div', '⚠️ 验证预算已熔断，需要人工审查恢复 (review-triage)', 'subline'));
+          sec.append(r);
+        }
+        if (!evRows.length) {
+          for (const orc of orcRows) {
+            const r = el('div', null, 'row' + (orc.stale ? ' warn' : ''));
+            r.append(el('code', `${orc.design_id} (${orc.path})`), el('div', orc.stale ? 'STALE' : orc.status || 'declared', 'subline'));
+            sec.append(r);
+          }
+        }
+        asideBody.append(sec);
+      }
+
+      const slices = curModel.report.slices || [];
+      if (slices.length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `并行工作切片 (${slices.length})`));
+        for (const s of slices.slice(0, 20)) {
+          const r = el('div', null, 'row');
+          r.append(
+            el('code', s.design_ids.join(', ')),
+            el('div', `写域 ${(s.write_scope || []).length} 文件 · 前置里程碑 ${(s.depends_on_milestones || []).length}`, 'subline'),
+          );
+          sec.append(r);
+        }
+        asideBody.append(sec);
+      }
+
+      const navEntries = curModel.report.navigation?.entries || [];
+      if (navEntries.length) {
+        const sec = el('div', null, 'section');
+        sec.append(el('h3', `程序入口 (${navEntries.length})`));
+        for (const ent of navEntries.slice(0, 15)) {
+          const ownerId = curModel.fileToOwner.get(ent.file);
+          const r = el('div', null, 'row' + (ownerId ? ' clickable-row' : ''));
+          r.append(el('code', `${ent.label} → ${ent.file}:${ent.line ?? 1}`));
+          if (ownerId) r.onclick = () => focusModuleById(ownerId);
+          sec.append(r);
+        }
+        asideBody.append(sec);
+      }
+
+      const sigSec = el('div', null, 'section');
+      sigSec.append(el('h3', '结构信号'));
+      const blindCount = (curModel.report.blind_spots || []).length;
+      if (curModel.cycles.length) {
+        for (const c of curModel.cycles) sigSec.append(el('div', `循环依赖: ${c.join(' ↔ ')}`, 'row warn'));
+      } else {
+        sigSec.append(el('div', '未检测到模块级循环依赖。', 'row'));
+      }
+      if (curModel.godSet.size) sigSec.append(el('div', `God 节点: ${[...curModel.godSet].join(', ')}`, 'row warn'));
+      if (curModel.bridgeSet.size) sigSec.append(el('div', `SAR 桥接节点: ${[...curModel.bridgeSet].join(', ')}`, 'row'));
+      if (blindCount > 0) sigSec.append(el('div', `未知模态盲区调用点: ${blindCount} 处`, 'row warn'));
+      asideBody.append(sigSec);
       return;
     }
 
@@ -979,6 +1223,11 @@ export function mountWorkbenchShell(
     curPayload = nextPayload;
     curModel = nextModel;
     sublineEl.textContent = formatMetaLine(curModel);
+    diffLbl.style.display = curModel.hasDelta ? '' : 'none';
+    if (!curModel.hasDelta) {
+      state.diffOnly = false;
+      diffChk.checked = false;
+    }
     for (const id of curModel.archContainerIds) state.treeExpanded.add(id);
     if (state.selectedNode && !curModel.allNodesMap.has(state.selectedNode)) {
       state.selectedNode = null;
@@ -1024,6 +1273,10 @@ export function mountWorkbenchShell(
   };
   infraChk.onchange = () => {
     state.showInfra = infraChk.checked;
+    onStateChange();
+  };
+  diffChk.onchange = () => {
+    state.diffOnly = diffChk.checked;
     onStateChange();
   };
 

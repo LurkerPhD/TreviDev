@@ -54,6 +54,7 @@ type FlowModuleData = {
   vertical?: boolean;
   expandable: boolean;
   childCount: number;
+  diffStatus?: 'added' | 'modified' | 'removed';
   isLive: boolean;
   canPin: boolean;
   onPin?: () => void;
@@ -137,6 +138,11 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
             <span className="rf-card-title">{n.name || k}</span>
           </div>
           <div className="rf-card-actions">
+            {data.diffStatus && (
+              <span className={`rf-diff-pill ${data.diffStatus}`}>
+                {data.diffStatus === 'added' ? '+新增' : data.diffStatus === 'removed' ? '-删除' : '~变更'}
+              </span>
+            )}
             {data.isSevere ? (
               <span className="rf-sev-pill bad">阻断</span>
             ) : (
@@ -485,16 +491,36 @@ function buildEdge(
     opacity?: number;
     zIndex?: number;
     muted?: boolean;
+    diffKind?: 'added' | 'removed';
     elkPoints?: Point[];
     expectedSource?: Point;
     expectedTarget?: Point;
   },
 ): Edge {
   const isBad = !opts?.muted && severeEdge(e);
-  const stroke = isBad ? '#c53030' : strokeColor;
-  const dashed = !isBad && (e.modalities.may > 0 || e.modalities.unknown > 0) && e.modalities.must === 0;
-  const baseW = isBad ? 2.5 : opts?.muted ? 1.5 : 1.9;
+  const stroke =
+    opts?.diffKind === 'removed'
+      ? '#e11d48'
+      : opts?.diffKind === 'added'
+        ? '#059669'
+        : isBad
+          ? '#c53030'
+          : strokeColor;
+  const dashed =
+    opts?.diffKind === 'removed' ||
+    (!isBad && (e.modalities.may > 0 || e.modalities.unknown > 0) && e.modalities.must === 0);
+  const baseW = isBad || opts?.diffKind ? 2.4 : opts?.muted ? 1.5 : 1.9;
   const opacity = opts?.opacity ?? 1;
+  const label =
+    opts?.diffKind === 'removed'
+      ? '已移除'
+      : opts?.diffKind === 'added'
+        ? e.count > 1
+          ? `+${e.count}`
+          : '+新增'
+        : e.count > 1
+          ? String(e.count)
+          : undefined;
   return {
     id: `${opts?.keyPrefix || 'edge'}_${idx}_${e.source}_${e.target}`,
     source: e.source,
@@ -502,8 +528,13 @@ function buildEdge(
     type: 'adhCurve',
     animated: false,
     zIndex: opts?.zIndex ?? 1,
-    label: e.count > 1 ? String(e.count) : undefined,
-    style: { stroke, strokeWidth: baseW, strokeDasharray: dashed ? '5 4' : undefined, opacity },
+    label,
+    style: {
+      stroke,
+      strokeWidth: baseW,
+      strokeDasharray: opts?.diffKind === 'removed' ? '6 4' : dashed ? '5 4' : undefined,
+      opacity,
+    },
     markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
     data: {
       rawEdge: e,
@@ -511,6 +542,7 @@ function buildEdge(
       baseStroke: stroke,
       baseWidth: baseW,
       baseOpacity: opacity,
+      diffKind: opts?.diffKind,
       elkPoints: opts?.elkPoints,
       expectedSource: opts?.expectedSource,
       expectedTarget: opts?.expectedTarget,
@@ -525,6 +557,7 @@ function FlowBoard({
   focusStack,
   selectedNode,
   showInfra,
+  diffOnly,
   query,
   layoutNonce,
   onSelectNode,
@@ -541,6 +574,7 @@ function FlowBoard({
   focusStack: string[];
   selectedNode: string | null;
   showInfra: boolean;
+  diffOnly: boolean;
   query: string;
   layoutNonce: number;
   onSelectNode: (id: string) => void;
@@ -770,6 +804,7 @@ function FlowBoard({
               vertical: false,
               expandable: childExpandable,
               childCount: childExpandable ? childSub.items.length : 0,
+              diffStatus: model.nodeDiffStatus.get(child.design_id),
               isLive,
               canPin: canPinNode(child),
               onPin: canPinNode(child) ? () => onPinRef.current(child) : undefined,
@@ -800,6 +835,7 @@ function FlowBoard({
               externalMuted: true,
               expandable: outerExpandable,
               childCount: outerExpandable ? outerSub.items.length : 0,
+              diffStatus: model.nodeDiffStatus.get(n.design_id),
               isLive,
               canPin: canPinNode(n),
               onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
@@ -953,6 +989,7 @@ function FlowBoard({
             vertical: innerLayout.direction === 'DOWN',
             expandable: childExpandable,
             childCount: childExpandable ? childSub.items.length : 0,
+            diffStatus: model.nodeDiffStatus.get(child.design_id),
             isLive,
             canPin: canPinNode(child),
             onPin: canPinNode(child) ? () => onPinRef.current(child) : undefined,
@@ -984,6 +1021,7 @@ function FlowBoard({
             externalMuted: true,
             expandable: outerExpandable,
             childCount: outerExpandable ? outerSub.items.length : 0,
+            diffStatus: model.nodeDiffStatus.get(n.design_id),
             isLive,
             canPin: canPinNode(n),
             onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
@@ -1077,7 +1115,11 @@ function FlowBoard({
       return;
     }
 
-    const layout = await layoutFlatGraph(visibleNodes, visEdges, 'RIGHT');
+    const flatEdges =
+      !useParentContext && model.hasDelta
+        ? [...visEdges, ...model.removedPhantomEdges.filter(e => visSet.has(e.source) && visSet.has(e.target))]
+        : visEdges;
+    const layout = await layoutFlatGraph(visibleNodes, flatEdges, 'RIGHT');
     const coords = layout.coords;
     const colorMap = assignNodeColors(visibleNodes.map(n => n.design_id));
     const rfNodes: FlowNode[] = visibleNodes.map(n => {
@@ -1101,6 +1143,7 @@ function FlowBoard({
           externalMuted: false,
           expandable,
           childCount: expandable ? sub.items.length : 0,
+          diffStatus: model.nodeDiffStatus.get(n.design_id),
           isLive,
           canPin: canPinNode(n),
           onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
@@ -1110,7 +1153,7 @@ function FlowBoard({
       };
     });
     const edgeOffsets = computeEdgeCurveOffsets(
-      visEdges.map((e, i) => ({ key: String(i), source: e.source, target: e.target })),
+      flatEdges.map((e, i) => ({ key: String(i), source: e.source, target: e.target })),
       coords,
     );
     const flatAnchor = (id: string, side: 'source' | 'target'): Point | undefined => {
@@ -1120,19 +1163,28 @@ function FlowBoard({
     };
     animateNodesTo(rfNodes, shouldAnimate);
     setEdges(
-      visEdges.map((e, i) =>
-        buildEdge(
+      flatEdges.map((e, i) => {
+        const pairKey = `${e.source}->${e.target}`;
+        const isPhantomRemoved = !useParentContext && i >= visEdges.length;
+        const diffKind = isPhantomRemoved
+          ? 'removed'
+          : model.addedEdgeKeys.has(pairKey)
+            ? 'added'
+            : undefined;
+        return buildEdge(
           e,
           i,
           edgeOffsets.get(String(i)) || { srcDy: 0, dstDy: 0, bow: 0 },
           colorForNode(e.source, colorMap).stroke,
           {
-            elkPoints: layout.edgePaths.get(`${e.source}->${e.target}`),
+            keyPrefix: isPhantomRemoved ? 'rem' : 'edge',
+            diffKind,
+            elkPoints: layout.edgePaths.get(pairKey),
             expectedSource: flatAnchor(e.source, 'source'),
             expectedTarget: flatAnchor(e.target, 'target'),
           },
-        ),
-      ),
+        );
+      }),
     );
     if (visibleNodes.length > 0) {
       let minX = Infinity;
@@ -1196,7 +1248,9 @@ function FlowBoard({
         const nid = nd.data.item.design_id;
         const nextSel = selectedNode === nid;
         const nextNeighbor = Boolean(selectedNode) && !nextSel && neighborIds.has(nid);
-        const nextDim = Boolean(query) ? !matchesQ(nd.data.item) : false;
+        const queryDim = Boolean(query) ? !matchesQ(nd.data.item) : false;
+        const diffDim = diffOnly && model.hasDelta && !model.diffOneHopIds.has(model.rootOf(nid));
+        const nextDim = queryDim || diffDim;
         if (
           nd.data.selected === nextSel &&
           Boolean(nd.data.neighbor) === nextNeighbor &&
@@ -1209,12 +1263,19 @@ function FlowBoard({
     );
     setEdges(prev =>
       prev.map(ed => {
-        const d = ed.data as { baseWidth?: number; baseOpacity?: number } | undefined;
+        const d = ed.data as { baseWidth?: number; baseOpacity?: number; diffKind?: 'added' | 'removed' } | undefined;
         const baseW = d?.baseWidth || 1.9;
         const baseOpacity = d?.baseOpacity ?? 1;
         const isOut = Boolean(selectedNode) && ed.source === selectedNode;
         const isIn = Boolean(selectedNode) && ed.target === selectedNode;
-        const opacity = !selectedNode ? baseOpacity : isOut || isIn ? 1 : Math.min(baseOpacity, 0.16);
+        const diffHidden = diffOnly && model.hasDelta && !d?.diffKind && !isOut && !isIn;
+        const opacity = selectedNode
+          ? isOut || isIn
+            ? 1
+            : Math.min(baseOpacity, 0.16)
+          : diffHidden
+            ? Math.min(baseOpacity, 0.15)
+            : baseOpacity;
         const strokeWidth = isOut ? baseW + 1.0 : isIn ? baseW + 0.6 : baseW;
         return {
           ...ed,
@@ -1224,7 +1285,7 @@ function FlowBoard({
         };
       }),
     );
-  }, [selectedNode, query, setNodes, setEdges, getEdges]);
+  }, [selectedNode, query, diffOnly, model, setNodes, setEdges, getEdges]);
 
   const onConnect = useCallback(
     (conn: Connection) => {
@@ -1426,6 +1487,7 @@ function bootstrap() {
             focusStack={[...state.focusStack]}
             selectedNode={state.selectedNode}
             showInfra={state.showInfra}
+            diffOnly={state.diffOnly}
             query={state.query}
             layoutNonce={layoutNonce}
             onPinModule={item => {

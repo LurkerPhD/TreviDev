@@ -510,3 +510,61 @@ def test_workbench_xyflow_direct_edit_roundtrip(tmp_path: Path) -> None:
     assert any(i["design_id"] == "a.total" for i in nodes["a"]["interfaces"])
     assert any(t["design_id"] == "a.Item" for t in nodes["a"]["data_types"])
 
+
+def test_diff_html_xyflow_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import adh.interfaces  # noqa: F401
+
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    if not dist_bundle.is_file():
+        pytest.skip("web/dist/xyflow.html bundle not built")
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git.git(repo, "init", "-b", "main")
+    git.git(repo, "config", "user.name", "Test")
+    git.git(repo, "config", "user.email", "test@example.invalid")
+    config.initialize(repo, "main")
+    (repo / "core.py").write_text("def calc(x: int) -> int:\n    return x\n", encoding="utf-8")
+    (repo / "old_helper.py").write_text("def helper() -> int:\n    return 1\n", encoding="utf-8")
+    (repo / "app.py").write_text("from old_helper import helper\n\ndef run() -> int:\n    return helper()\n", encoding="utf-8")
+    update_graph(
+        repo,
+        [
+            {"op": "create_module", "design_id": "core", "members": ["core.py"]},
+            {"op": "create_module", "design_id": "helper", "members": ["old_helper.py"]},
+            {"op": "create_module", "design_id": "app", "members": ["app.py"]},
+            {"op": "pin", "actor": "human"},
+        ],
+        approved=True,
+    )
+    git.git(repo, "add", "--", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml", ".gitignore", "core.py", "old_helper.py", "app.py")
+    git.git(repo, "commit", "-m", "baseline")
+
+    (repo / "extra.py").write_text("def bonus() -> int:\n    return 2\n", encoding="utf-8")
+    (repo / "app.py").write_text("from core import calc\nfrom extra import bonus\n\ndef run() -> int:\n    # </script><script>alert(1)</script>\n    return calc(bonus())\n", encoding="utf-8")
+    git.git(repo, "add", "--", "extra.py", "app.py")
+    git.git(repo, "commit", "-m", "second")
+
+    monkeypatch.chdir(repo)
+    diff_html = tmp_path / "diff-xyflow.html"
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        ["diff", "HEAD~1", "--html", "--renderer", "xyflow", "--out", str(diff_html), "--json"],
+        catch_exceptions=False,
+    )
+    assert res.exit_code == 0
+    html = diff_html.read_text(encoding="utf-8")
+    assert "</script><script>alert(1)</script>" not in html
+    match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    assert match is not None
+    decoded = json.loads(match.group(1))
+    assert decoded["renderer"] == "xyflow"
+    delta = decoded["report"]["delta"]
+    assert "extra.py" in delta["added_files"]
+    assert "app.py" in delta["modified_files"]
+    assert ["app", "core"] in delta["added_edges"]
+    assert ["app", "helper"] in delta["removed_edges"]
+    assert decoded["report"]["burn_down"] is not None
+    assert "app.py" in decoded["report"]["navigation"]["sources"]
+

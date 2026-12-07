@@ -16,6 +16,13 @@ export interface ArchModel {
   bridgeSet: Set<string>;
   godSet: Set<string>;
   cycles: string[][];
+  hasDelta: boolean;
+  nodeDiffStatus: Map<string, 'added' | 'modified' | 'removed'>;
+  addedEdgeKeys: Set<string>;
+  removedEdgeKeys: Set<string>;
+  removedPhantomEdges: ReportEdge[];
+  diffOneHopIds: Set<string>;
+  fileToOwner: Map<string, string>;
   isLooseFileNode: (n: ReportNode | undefined) => boolean;
   archChildren: (mod: ReportNode) => ReportNode[];
   focusPathFor: (modId: string) => string[];
@@ -189,6 +196,97 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
 
   const infra = (k: string): boolean => allNodesMap.get(k)?.module_role === 'infrastructure';
   const topEdges = aggregateEdges(rawEdges, rootOf);
+
+  const fileToOwner = new Map<string, string>();
+  for (const [filePath, owners] of fileOwners) {
+    const first = [...owners][0];
+    if (first) fileToOwner.set(filePath, first);
+  }
+
+  const delta = report.delta || {};
+  const addedFiles = Array.isArray(delta.added_files) ? delta.added_files : [];
+  const modifiedFiles = Array.isArray(delta.modified_files) ? delta.modified_files : [];
+  const removedFiles = Array.isArray(delta.removed_files) ? delta.removed_files : [];
+  const addedEdgesRaw = Array.isArray(delta.added_edges) ? delta.added_edges : [];
+  const removedEdgesRaw = Array.isArray(delta.removed_edges) ? delta.removed_edges : [];
+  const hasDelta =
+    addedFiles.length > 0 ||
+    modifiedFiles.length > 0 ||
+    removedFiles.length > 0 ||
+    addedEdgesRaw.length > 0 ||
+    removedEdgesRaw.length > 0;
+
+  const nodeDiffStatus = new Map<string, 'added' | 'modified' | 'removed'>();
+  const markNodeDiff = (id: string, status: 'added' | 'modified' | 'removed') => {
+    const prev = nodeDiffStatus.get(id);
+    if (!prev || (prev !== 'modified' && status === 'modified')) {
+      nodeDiffStatus.set(id, status);
+    }
+    const r = rootOf(id);
+    if (r !== id && !nodeDiffStatus.has(r)) {
+      nodeDiffStatus.set(r, 'modified');
+    }
+  };
+  for (const p of addedFiles) {
+    for (const ownerId of fileOwners.get(p) || []) markNodeDiff(ownerId, 'added');
+  }
+  for (const p of modifiedFiles) {
+    for (const ownerId of fileOwners.get(p) || []) markNodeDiff(ownerId, 'modified');
+  }
+  for (const p of removedFiles) {
+    for (const ownerId of fileOwners.get(p) || []) markNodeDiff(ownerId, 'removed');
+  }
+
+  const addedEdgeKeys = new Set<string>();
+  for (const pair of addedEdgesRaw) {
+    if (!Array.isArray(pair) || pair.length < 2) continue;
+    const [s, t] = pair;
+    addedEdgeKeys.add(`${s}->${t}`);
+    const rs = rootOf(s);
+    const rt = rootOf(t);
+    if (rs !== rt) addedEdgeKeys.add(`${rs}->${rt}`);
+    if (!nodeDiffStatus.has(s)) markNodeDiff(s, 'modified');
+    if (!nodeDiffStatus.has(t)) markNodeDiff(t, 'modified');
+  }
+
+  const removedEdgeKeys = new Set<string>();
+  const topEdgeKeys = new Set(topEdges.map(e => `${e.source}->${e.target}`));
+  const removedPhantomMap = new Map<string, ReportEdge>();
+  for (const pair of removedEdgesRaw) {
+    if (!Array.isArray(pair) || pair.length < 2) continue;
+    const [s, t] = pair;
+    removedEdgeKeys.add(`${s}->${t}`);
+    const rs = rootOf(s);
+    const rt = rootOf(t);
+    if (rs !== rt) {
+      const rKey = `${rs}->${rt}`;
+      removedEdgeKeys.add(rKey);
+      if (!topEdgeKeys.has(rKey) && allNodesMap.has(rs) && allNodesMap.has(rt) && !removedPhantomMap.has(rKey)) {
+        removedPhantomMap.set(rKey, {
+          source: rs,
+          target: rt,
+          count: 1,
+          modalities: { must: 1, may: 0, unknown: 0 },
+          issues: [],
+          payload_types: [],
+          target_symbols: [],
+          observations: [],
+        });
+      }
+    }
+    if (!nodeDiffStatus.has(s)) markNodeDiff(s, 'modified');
+    if (!nodeDiffStatus.has(t)) markNodeDiff(t, 'modified');
+  }
+  const removedPhantomEdges = [...removedPhantomMap.values()];
+
+  const diffOneHopIds = new Set<string>();
+  for (const id of nodeDiffStatus.keys()) diffOneHopIds.add(rootOf(id));
+  for (const e of [...topEdges, ...removedPhantomEdges]) {
+    if (diffOneHopIds.has(e.source) || diffOneHopIds.has(e.target)) {
+      diffOneHopIds.add(e.source);
+      diffOneHopIds.add(e.target);
+    }
+  }
 
   const archRootModules = topNodes.filter(n => !n.isSyntheticGroup && !isLooseFileNode(n));
   const archModuleIds = new Set(rawNodes.filter(n => !isLooseFileNode(n)).map(n => n.design_id));
@@ -440,6 +538,13 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     bridgeSet,
     godSet,
     cycles,
+    hasDelta,
+    nodeDiffStatus,
+    addedEdgeKeys,
+    removedEdgeKeys,
+    removedPhantomEdges,
+    diffOneHopIds,
+    fileToOwner,
     isLooseFileNode,
     archChildren,
     focusPathFor,

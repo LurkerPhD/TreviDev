@@ -506,6 +506,47 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
   font-size: 12px;
   min-width: 150px;
 }
+.rf-diff-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.rf-diff-pill.added { background: rgba(209, 250, 229, 0.88); color: #047857; border: 1px solid rgba(16, 185, 129, 0.36); }
+.rf-diff-pill.modified { background: rgba(219, 234, 254, 0.88); color: #1d4ed8; border: 1px solid rgba(59, 130, 246, 0.36); }
+.rf-diff-pill.removed { background: rgba(254, 226, 226, 0.90); color: #be123c; border: 1px solid rgba(244, 63, 94, 0.40); }
+.clickable-row { cursor: pointer; transition: background .14s ease; }
+.clickable-row:hover { background: rgba(255, 255, 255, 0.86); }
+.source-preview {
+  margin-top: 6px;
+  background: rgba(248, 250, 252, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  border-radius: 9px;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.source-line {
+  display: flex;
+  gap: 8px;
+  white-space: pre;
+}
+.source-line.hl {
+  background: rgba(254, 243, 199, 0.85);
+  border-radius: 4px;
+}
+.source-ln {
+  color: #94a3b8;
+  min-width: 32px;
+  text-align: right;
+  user-select: none;
+  flex-shrink: 0;
+}
 .rf-handle {
   width: 8px !important; height: 8px !important;
   border: 1.5px solid rgba(255, 255, 255, 0.95) !important; border-radius: 999px !important;

@@ -24,6 +24,69 @@ export interface DataTypeItem {
   verdict?: string;
 }
 
+export interface OracleRecord {
+  design_id: string;
+  path: string;
+  targets: string[];
+  status?: string;
+  stale?: boolean;
+}
+
+export interface EvidenceRecord {
+  design_id: string;
+  path: string;
+  targets: string[];
+  validity: string;
+  result: string;
+  scheduling?: string;
+  classification?: string;
+  diagnostic?: string;
+  triage?: { halted?: boolean; failures?: number; signature?: string | null };
+}
+
+export interface VerificationDebt {
+  stale?: number;
+  blocked?: number;
+  backlog?: number;
+}
+
+export interface WorkSlice {
+  slice_id: string;
+  design_ids: string[];
+  write_scope?: string[];
+  depends_on_milestones?: Array<{ slice_id?: string; design_id: string; required: string }>;
+}
+
+export interface NavigationEntry {
+  label: string;
+  basis?: string;
+  file: string;
+  line?: number;
+  symbol?: string | null;
+}
+
+export interface NavigationPayload {
+  repository?: string;
+  files?: string[];
+  patterns?: string[];
+  entries?: NavigationEntry[];
+  sources?: Record<string, string>;
+}
+
+export interface ReportDelta {
+  added_files?: string[];
+  removed_files?: string[];
+  modified_files?: string[];
+  added_edges?: Array<[string, string]>;
+  removed_edges?: Array<[string, string]>;
+}
+
+export interface BurnDown {
+  basis?: string;
+  baseline?: Record<string, unknown>;
+  change?: { matched?: number; forbidden_edges?: number; unowned_files?: number };
+}
+
 export interface ReportNode {
   design_id: string;
   name: string;
@@ -39,6 +102,7 @@ export interface ReportNode {
   language: string;
   effect_purity: string;
   mutation_lock: string;
+  onboarding_tier?: string;
   target_path?: string | null;
   confirmed_by?: string | null;
   cohesion?: number;
@@ -46,6 +110,7 @@ export interface ReportNode {
   exports?: string[];
   interfaces?: InterfaceItem[];
   data_types?: DataTypeItem[];
+  oracles?: OracleRecord[];
   isSyntheticGroup?: boolean;
   syntheticChildren?: ReportNode[];
   isFileSubmodule?: boolean;
@@ -67,7 +132,15 @@ export interface ReportEdge {
   issues: EdgeIssue[];
   payload_types: string[];
   target_symbols: string[];
-  observations: Array<{ file?: string; line?: number; target_file?: string; symbol?: string; modality?: string }>;
+  observations: Array<{
+    file?: string;
+    line?: number;
+    target_file?: string;
+    symbol?: string;
+    modality?: string;
+    kind?: string;
+    resolution_note?: string | null;
+  }>;
 }
 
 export interface FileEdge {
@@ -79,11 +152,13 @@ export interface FileEdge {
 }
 
 export interface Finding {
+  rule_id?: string;
   file: string;
   line?: number;
   severity: string;
   message: string;
   remediation?: string;
+  suggested_fix?: string;
 }
 
 export interface ViewerReport {
@@ -107,6 +182,16 @@ export interface ViewerReport {
     unowned_files?: number;
   };
   modalities?: { must?: number; may?: number; unknown?: number };
+  delta?: ReportDelta;
+  burn_down?: BurnDown | null;
+  focus?: string[];
+  oracles?: OracleRecord[];
+  evidence?: EvidenceRecord[];
+  verification_debt?: VerificationDebt;
+  slices?: WorkSlice[];
+  blind_spots?: Array<Record<string, unknown>>;
+  navigation?: NavigationPayload;
+  unowned_files?: string[];
 }
 
 export interface ViewerPayload {
