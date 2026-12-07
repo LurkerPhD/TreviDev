@@ -14,6 +14,7 @@ from adh.rules.evaluate import cpp_suppression, diff_rules, module_rules, source
 from adh.rules.python_policy import capability_findings, references
 from adh.rules.source import Source, block, matches, parse
 from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding
+from adh.contracts.ownership import effective_status
 from adh.storage import config
 from adh.interfaces.workflow import assess_pair, inspect_snapshot
 
@@ -235,16 +236,16 @@ def _check_bash_tamper(repo: Path) -> list[GuardrailFinding]:
     head_c, head_r = head_files.get(config.CONTRACT), head_files.get(config.RULES)
     live_c = (repo / config.CONTRACT).read_bytes() if (repo / config.CONTRACT).is_file() else None
     live_r = (repo / config.RULES).read_bytes() if (repo / config.RULES).is_file() else None
-    if live_c == head_c and live_r == head_r:
+    if policy_digest(live_c, live_r) == policy_digest(head_c, head_r):
         return []
-    if live_r == head_r and _allow_bash_contract_delta(head_c, live_c, ref):
+    if policy_digest(None, live_r) == policy_digest(None, head_r) and _allow_bash_contract_delta(head_c, live_c, ref):
         return []
     if (repo / ".adh/state.db").is_file():
         with closing(database(repo)) as store, store.writer():
             store.set_policy_digest(ref, policy_digest(head_c, head_r))
     findings: list[GuardrailFinding] = []
     for path_str, live_val, head_val in ((config.CONTRACT, live_c, head_c), (config.RULES, live_r, head_r)):
-        if live_val != head_val:
+        if policy_digest(live_val, None) != policy_digest(head_val, None):
             if head_val is not None:
                 config.atomic_write(repo / path_str, head_val.decode("utf-8"))
             findings.append(block("policy.unapproved_change", path_str, 1,
@@ -266,11 +267,11 @@ def _feedback(repo: Path, payload: dict) -> list[GuardrailFinding]:
     if old == new:
         return []
     policies = _policies(base, after)
-    if any(m.contract_origin == "human_pinned" for graph, _ in policies for m in graph.modules):
+    if any(effective_status(graph, item) == "pinned" for graph, _ in policies
+           for item in [*graph.modules, *graph.interfaces, *graph.data_types]):
         assessment = assess_pair(repo, candidate, baseline)
-        return [GuardrailFinding.model_validate(f) for f in assessment["findings"]
-                if f["file"] == rel and f["severity"] == "hard_block"]
-    return [f for f in _local_feedback(rel, old, new, policies) if f.severity == "hard_block"]
+        return [GuardrailFinding.model_validate(f) for f in assessment["findings"] if f["file"] == rel]
+    return _local_feedback(rel, old, new, policies)
 
 
 def _local_feedback(rel: str, old: bytes | None, new: bytes | None,

@@ -14,10 +14,10 @@ import yaml
 
 from adh.adapters import git
 from adh.engine.projection import render_html
-from adh.engine.viewer import build_viewer_payload, get_renderer, live_capabilities, render_viewer_html
+from adh.engine.viewer import build_viewer_payload, get_renderer, live_capabilities, offline_capabilities, render_viewer_html
 from adh.interfaces.mcp import mutate
 from adh.interfaces.workbench_page import CONTROLS, LIVE_HOST_BRIDGE_SCRIPT, SCRIPT
-from adh.interfaces.workflow import cached_projection
+from adh.interfaces.workflow import cached_projection, observe_baseline
 from adh.storage import config
 from adh.storage.state import StorageError
 
@@ -33,7 +33,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from pathlib import Path
 
 
-def create_app(repo: Path, origin: str, secret: str) -> FastAPI:
+def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
+               scope: list[str] | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -52,14 +53,20 @@ def create_app(repo: Path, origin: str, secret: str) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def workspace(renderer: str = "legacy") -> str:
+        report = observe_baseline(repo, scope) if observe else cached_projection(repo)
         if renderer == "legacy":
-            html = render_html(cached_projection(repo))
+            html = render_html(report)
+            if observe:
+                return html
             return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
         try:
             get_renderer(renderer)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
-        html = render_viewer_html(cached_projection(repo), renderer=renderer, capabilities=live_capabilities())
+        caps = offline_capabilities() if observe else live_capabilities()
+        html = render_viewer_html(report, renderer=renderer, capabilities=caps)
+        if observe:
+            return html
         bridge = '<script src="/live-host.js"></script>'
         if "<!-- ADH_HOST_BOOTSTRAP -->" in html:
             return html.replace("<!-- ADH_HOST_BOOTSTRAP -->", bridge, 1)
@@ -75,15 +82,21 @@ def create_app(repo: Path, origin: str, secret: str) -> FastAPI:
 
     @app.get("/api/payload")
     def payload() -> dict[str, object]:
-        return dict(build_viewer_payload(cached_projection(repo), renderer="simple", capabilities=live_capabilities()))
+        report = observe_baseline(repo, scope) if observe else cached_projection(repo)
+        caps = offline_capabilities() if observe else live_capabilities()
+        return dict(build_viewer_payload(report, renderer="simple", capabilities=caps))
 
     @app.get("/api/graph")
     def graph() -> dict[str, object]:
+        if observe:
+            raise HTTPException(404)
         raw = (repo / config.CONTRACT).read_bytes()
         data = config.graph_from(raw, git.branch(repo)).model_dump(mode="json", by_alias=True)
         return {"graph": data, "version": sha256(raw).hexdigest()}
 
     def change(edit: Edit, preview: bool) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
         try:
             return mutate(repo, edit.operations, human=True, preview=preview, confirmation=edit.review_id,
                           expected_graph=edit.graph_version)
@@ -173,10 +186,10 @@ class LocalHTTP(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
-def serve(repo: Path, port: int) -> None:
+def serve(repo: Path, port: int, *, observe: bool = False, scope: list[str] | None = None) -> None:
     with _AppServer(("127.0.0.1", port), LocalHTTP) as server:
         origin = f"http://127.0.0.1:{server.server_port}"
         secret = secrets.token_urlsafe(32)
-        server.app = create_app(repo, origin, secret)
+        server.app = create_app(repo, origin, secret, observe=observe, scope=scope)
         print(f"{origin}/#{secret}", flush=True)
         server.serve_forever()

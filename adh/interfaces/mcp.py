@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
@@ -13,7 +14,8 @@ from adh.contracts.models import ContractGraph, ObservationIR, ObservedEdge, Pro
 from adh.contracts.ownership import effective_status
 from adh.engine.analysis import analyze
 from adh.engine.mutations import apply_delta, diff
-from adh.interfaces.workflow import cached_projection, database, policy_digest
+from adh.interfaces.navigation import summarize_drift
+from adh.interfaces.workflow import cached_projection, database, policy_digest, trusted_policy
 from adh.rules.boundaries import preflight
 from adh.storage import config
 from adh.storage.state import StorageError, Store
@@ -38,6 +40,8 @@ class Proposal(Arguments):
 
 class Snapshot(Arguments):
     base_snapshot: str | None = None
+    full: bool = False
+    report_id: str | None = None
 
 
 class RuleSpec(Arguments):
@@ -54,7 +58,7 @@ TOOLS = {
     "get_pinned_contracts": (Scope, "Read approved module boundaries, signatures, data types and rules."),
     "preflight_check": (Edit, "Check a planned edit and imports against current path and dependency rules."),
     "propose_contract_graph": (Proposal, "Apply an unapproved draft delta; pinned boundaries are protected."),
-    "explain_drift": (Snapshot, "Explain current findings and drift from an optional baseline."),
+    "explain_drift": (Snapshot, "Summarize drift. Use the returned arguments in this session for full snapshot evidence."),
     "propose_constraint_rule": (Constraint, "Preview a forbidden dependency for a local human reviewer."),
 }
 
@@ -66,7 +70,10 @@ def _identity(ref: str, fingerprint: str, operations: list[dict]) -> str:
 
 def _pinned(graph: ContractGraph) -> dict[str, dict]:
     records = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
-    return {i.design_id: i.model_dump() for i in records if effective_status(graph, i) == "pinned"}
+    return {
+        i.design_id: {**i.model_dump(), "effective_status": "pinned"}
+        for i in records if effective_status(graph, i) == "pinned"
+    }
 
 
 def _reaches(adj: dict[str, set[str]], start: str, target: str) -> bool:
@@ -108,16 +115,6 @@ def _proposal(graph: ContractGraph, operations: list[dict]) -> ContractGraph:
     return candidate
 
 
-def _trusted(repo: Path, ref: str, store: Store, contract: bytes, rules: bytes) -> str:
-    fingerprint = policy_digest(contract, rules)
-    if store.policy_digest(ref) == fingerprint:
-        return fingerprint
-    baseline = git.blobs(repo, git.tree(repo))
-    if config.CONTRACT in baseline and policy_digest(baseline.get(config.CONTRACT), baseline.get(config.RULES)) != fingerprint:
-        raise ValueError("local policy differs from the approved policy; review it first")
-    return fingerprint
-
-
 def mutate(repo: Path, operations: list[dict], *, human: bool = False, preview: bool = False,
            confirmation: str | None = None, expected_graph: str | None = None) -> dict[str, object]:
     """Compare-and-apply using the same locked graph state for validation and persistence."""
@@ -127,7 +124,7 @@ def mutate(repo: Path, operations: list[dict], *, human: bool = False, preview: 
         contract, rules = path.read_bytes(), (repo / config.RULES).read_bytes()
         if expected_graph is not None and hashlib.sha256(contract).hexdigest() != expected_graph:
             raise ValueError("graph changed since display; refresh before reviewing")
-        base = _trusted(repo, ref, store, contract, rules)
+        base = trusted_policy(repo, ref, store, contract, rules)
         graph = config.graph_from(contract, ref)
         candidate = apply_delta(graph, operations, approved=True) if human else _proposal(graph, operations)
         candidate.baseline_ref = ref
@@ -161,7 +158,7 @@ def constraint(repo: Path, rule_spec: dict, approval: str | None = None) -> dict
     with closing(database(repo)) as store, store.writer():
         path = repo / config.CONTRACT
         previous, rules = path.read_bytes(), (repo / config.RULES).read_bytes()
-        base = _trusted(repo, ref, store, previous, rules)
+        base = trusted_policy(repo, ref, store, previous, rules)
         graph = config.graph_from(previous, ref)
         pinned = {m.design_id for m in graph.modules if effective_status(graph, m) == "pinned"}
         if not {spec["source"], spec["target"]} <= pinned or spec["source"] == spec["target"]:
@@ -201,6 +198,7 @@ class Cooperation:
     def __init__(self, repo: Path) -> None:
         self.repo = repo
         self.stamp: list[tuple[int, int, int]] | None = None
+        self.last_report: tuple[str, dict[str, object]] | None = None
 
     def refresh(self) -> None:
         paths = [self.repo / n for n in (config.CONTRACT, config.RULES)]
@@ -234,26 +232,19 @@ class Cooperation:
     def propose_contract_graph(self, operations: list[dict]) -> dict[str, object]:
         return mutate(self.repo, operations)
 
-    def explain_drift(self, base_snapshot: str | None = None) -> dict[str, object]:
-        report = cached_projection(self.repo, base_snapshot)
-        return {
-            "snapshot_identity": report["snapshot_identity"],
-            "base_snapshot": report.get("base_snapshot"),
-            "spec_revision": report.get("spec_revision"),
-            "ok": report["ok"],
-            "progress": report["progress"],
-            "burn_down": report.get("burn_down"),
-            "verification_debt": report.get("verification_debt"),
-            "findings": report["findings"][:50],
-            "findings_total": len(report["findings"]),
-            "graph_delta": report.get("graph_delta"),
-            "delta": report.get("delta"),
-            "cycles": report.get("cycles"),
-            "focus": report.get("focus", [])[:50],
-            "unowned_files": report.get("unowned_files", [])[:50],
-            "unowned_files_total": len(report.get("unowned_files", [])),
-            "analysis_errors": report.get("analysis_errors"),
-        }
+    def explain_drift(self, base_snapshot: str | None = None, full: bool = False,
+                      report_id: str | None = None) -> dict[str, object]:
+        if report_id is not None:
+            if base_snapshot is not None or self.last_report is None or report_id != self.last_report[0]:
+                raise ValueError("Unknown report in this session. Request a new summary.")
+            report = self.last_report[1]
+        else:
+            report = cached_projection(self.repo, base_snapshot)
+            report_id = uuid4().hex
+            self.last_report = (report_id, report)
+        if full:
+            return report
+        return summarize_drift(report, report_id)
 
     def propose_constraint_rule(self, rule_spec: dict) -> dict[str, object]:
         return constraint(self.repo, rule_spec)

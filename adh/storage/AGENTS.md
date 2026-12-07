@@ -8,6 +8,6 @@
 
 ## Invariants
 - `sqlite3` is whitelisted exclusively in `state.py` (`WAL` mode, `BEGIN IMMEDIATE` writer lock, generation-fenced `begin()`/`publish()`).
-- `tempfile` is whitelisted in `config.py` for `atomic_write` (`mkstemp` + `fsync` + `os.replace`) and `_destination` path-traversal/symlink/`.git` guards.
+- `tempfile` is whitelisted in `config.py` for `atomic_write` (`mkstemp` + `fsync` + `os.replace`), `_destination` path-traversal/symlink/`.git` guards, `initialization_files`, and `observation_html` external cache path selection.
 - Keep `spec_revision`, `state_version`, and `policy_digest` strictly orthogonal.
 - Never overwrite `.adh/contracts.yaml` implicitly.

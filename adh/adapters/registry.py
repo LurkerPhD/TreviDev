@@ -107,7 +107,7 @@ def registered_frontends() -> tuple[LanguageFrontend, ...]:
 
 
 def _in_scan_paths(path: str, rules: GuardrailConfig) -> bool:
-    return any(fnmatchcase(path, pattern) for pattern in rules.scan_paths)
+    return any(fnmatchcase(path, pattern) or path.startswith(pattern.rstrip("/") + "/") for pattern in rules.scan_paths)
 
 
 def _extension_owners() -> dict[str, LanguageFrontend]:

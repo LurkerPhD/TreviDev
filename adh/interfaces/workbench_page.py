@@ -128,7 +128,8 @@ async function attach(){
  source.addEventListener('snapshot',e=>{const s=JSON.parse(e.data);
   if(s.tree!==initial.snapshot_identity||s.branch!==initial.baseline_ref){
    if(busy||pending){el('feedback').textContent='Workspace changed. Refresh before approving.'}
-   else {source.close();location.reload()}
+   else {source.close();const button=document.createElement('button');button.textContent='Open updated snapshot';
+    button.onclick=()=>location.reload();(el('navigator')||el('metrics')).prepend(button)}
   }
  });
 }

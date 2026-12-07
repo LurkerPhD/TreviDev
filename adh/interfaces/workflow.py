@@ -17,20 +17,17 @@ from adh.engine.analysis import analyze
 from adh.engine.bootstrap import bootstrap_graph
 from adh.engine.mutations import apply_delta, diff
 from adh.engine.report_md import render_report_markdown
+from adh.engine.scope import prepare_observation_scope
 from adh.engine.viewer import build_viewer_payload, render_viewer_html
+from adh.interfaces.adopt import (
+    observation_outputs, observe_for_scope, policy_approved, policy_digest, trusted_policy,
+)
+from adh.interfaces.navigation import attach_navigation, observe_declared_graph
 from adh.interfaces.semantics import describe_modules
 from adh.interfaces.verification import evidence, strict_type_findings
 from adh.rules import evaluate
 from adh.storage import config
 from adh.storage.state import Store
-
-
-def policy_digest(contract_bytes: bytes | None, rules_bytes: bytes | None) -> str:
-    h = hashlib.sha256()
-    h.update(contract_bytes or b"")
-    h.update(b"\0")
-    h.update(rules_bytes or b"")
-    return h.hexdigest()
 
 
 def database(repo: Path) -> Store:
@@ -131,8 +128,7 @@ def _baseline_diagnostics(store: Store | None, ref: str, candidate: SnapshotInpu
     if candidate.rules != baseline.rules:
         current = observation(store, candidate.oid, candidate.files, baseline.rules, adapter)
         earlier = observation(store, baseline.oid, baseline.files, baseline.rules, adapter)
-    approved = (store is not None and store.policy_digest(ref) == policy_digest(
-        candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    approved = policy_approved(store, ref, candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES))
     results = [
         f.model_dump() for f in evaluate(baseline.graph, baseline.rules, baseline.files,
                                          candidate.files, earlier, current)
@@ -199,9 +195,8 @@ def _collect_diagnostics(repo: Path, store: Store | None, ref: str, candidate: S
                          layout: dict, adapter: LanguageAdapter, approved_oracles: set[str],
                          approved_manifests: set[str], historical: bool, initial: list[dict]) -> list[dict]:
     diagnostics = list(initial)
-    approved_contract = (candidate.graph != baseline.graph and store is not None
-                         and store.policy_digest(ref) == policy_digest(
-                             candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
+    approved_contract = (candidate.graph != baseline.graph and policy_approved(
+        store, ref, candidate.files.get(config.CONTRACT), candidate.files.get(config.RULES)))
     for finding in evaluate(candidate.graph, candidate.rules, baseline.files, candidate.files, earlier, current):
         if _keep_finding(finding, approved_contract, approved_oracles, approved_manifests, historical):
             diagnostics.append(finding.model_dump())
@@ -227,6 +222,9 @@ def _assessment(repo: Path, store: Store | None, ref: str, oid: str, base: str,
     earlier = current if oid == base else observation(cache_store, base, baseline.files, candidate.rules, adapter)
     layout = config.layout_from(candidate.files.get(config.LAYOUT))
     report = analyze(candidate.graph, current, earlier, layout)
+    if cached or store is None:
+        observed = bootstrap_graph(current, ref)
+        attach_navigation(report, repo, candidate.files, candidate.rules, current.files, observed, candidate.graph)
     approved_oracles = _approved_oracles(store, ref, baseline, candidate)
     approved_manifests = _approved_manifests(store, ref, candidate)
     diagnostics = _collect_diagnostics(repo, store, ref, candidate, baseline, current, earlier,
@@ -309,27 +307,35 @@ def observe_baseline(repo: Path, scope_paths: list[str] | None = None,
                      out_report: Path | None = None, renderer: str | None = None,
                      out_payload: Path | None = None, describe: bool = False,
                      agent: str | None = None) -> dict:
+    repo = repo.resolve()
+    observation_outputs(repo, out_contract, out_html)
     ref = git.branch(repo)
     head_tree = git.tree(repo)
     oid = git.capture_from_tree(repo, head_tree, staged=False)
     files = git.blobs(repo, oid)
     rules = config.rules_from(files.get(config.RULES))
-    ir = observation(None, oid, files, rules, observe)
-    graph, semantic_status = _maybe_describe(bootstrap_graph(ir, ref, scope_paths or None), files, repo, agent, describe)
-    if out_contract is not None:
-        config.atomic_write(out_contract, config.dump(graph))
-    elif (repo / ".adh").is_dir():
-        config.atomic_write(repo / config.CONTRACT, config.dump(graph))
-        sync_policy_digest(repo)
-    report = analyze(graph, ir)
-    report.update(snapshot_identity=oid, base_snapshot=head_tree, baseline_ref=ref,
+    ir = observe_for_scope(oid, files, rules, scope_paths)
+    scoped, boundary, scope_meta = prepare_observation_scope(
+        ir, files, scope_paths, repo, default_paths=rules.scan_paths,
+    )
+    graph, semantic_status = _maybe_describe(bootstrap_graph(scoped, ref), files, repo, agent, describe)
+    report = analyze(graph, scoped)
+    report["scope"] = scope_meta
+    report["boundary_dependencies"] = boundary
+    declared, read_error = observe_declared_graph(files, ref)
+    if read_error is not None:
+        report["contract_read_error"] = read_error
+    attach_navigation(report, repo, files, rules, scoped.files, graph, declared)
+    report.update(repository=str(repo), branch=ref, snapshot_identity=oid, base_snapshot=head_tree,
+                  baseline_ref=ref, design_source="observation",
                   spec_revision=graph.spec_revision, graph_delta={}, ok=True)
     if semantic_status is not None:
         report["semantic_enrichment"] = {k: v for k, v in semantic_status.items() if k != "operations"}
     if out_contract is not None:
-        report["contract_file"] = str(out_contract)
+        config.atomic_write(out_contract, config.dump(graph))
+        report["contract_file"] = str(out_contract.resolve())
     if out_html is not None:
-        export_html(repo, report, "architecture.html", out=out_html, renderer=renderer)
+        export_html(repo, report, "architecture.html", out=out_html.resolve(), renderer=renderer)
     if out_report is not None:
         export_report(repo, report, out=out_report)
     if out_payload is not None:
@@ -428,6 +434,7 @@ def approve_manifest(repo: Path, path: str) -> dict[str, object]:
 def export_html(repo: Path, report: dict, name: str, out: Path | None = None,
                 renderer: str | None = None) -> None:
     path = out if out is not None else repo / ".adh/out" / name
+    observation_outputs(repo, None, path)
     config.atomic_write(path, render_viewer_html(report, renderer=renderer))
     report["html"] = str(path)
 

@@ -8,7 +8,7 @@ import typer
 
 from adh.adapters import git
 from adh.adapters.agent_runner import list_profiles, resolve_profile
-from adh.interfaces import graph, hooks
+from adh.interfaces import adopt as adopt_cmd, graph, hooks
 from adh.interfaces.output import emit, protected, repo
 from adh.interfaces.workflow import (
     approve_manifest as approve_manifest_file, approve_oracle as approve_oracle_file,
@@ -22,6 +22,7 @@ agent_app = typer.Typer(no_args_is_help=True)
 app.add_typer(agent_app, name="agent", help="Inspect configured LLM/Agent CLI profiles.")
 app.add_typer(graph.app, name="graph")
 app.command("pin")(graph.pin)
+app.command("adopt")(adopt_cmd.adopt)
 
 
 @agent_app.command("list")
@@ -70,6 +71,16 @@ def _load_report(project: Path, base: str | None, gate: bool, staged: bool, cont
     return cached_projection(project, base)
 
 
+def _readonly_html(project: Path, filename: str, contract: Path | None, html: bool, out: Path | None, gate: bool) -> Path | None:
+    if gate or (contract is None and (project / ".adh").is_dir()):
+        return out
+    if html and out is None:
+        out = config.observation_html(project).with_name("xray.html" if filename == "architecture.html" else filename)
+    if contract is not None and out is not None and out.resolve() == contract.resolve():
+        raise ValueError("--out must be a different file from the mounted --contract")
+    return out
+
+
 def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
              gate: bool = False, staged: bool = False,
              target_repo: Path | None = None, out: Path | None = None,
@@ -77,6 +88,7 @@ def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
              report: bool = False, out_report: Path | None = None,
              renderer: str | None = None, out_payload: Path | None = None) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
+    out = _readonly_html(project, filename, contract, html, out, gate)
     result = _load_report(project, base, gate, staged, contract)
     if html or out is not None:
         export_html(project, result, filename, out=out, renderer=renderer)
@@ -131,7 +143,7 @@ def observe(target_repo: Path | None = typer.Option(None, "--repo"),
             describe: bool = typer.Option(False, "--describe", help="Enrich module names/summaries via configured LLM/Agent"),
             agent: str | None = typer.Option(None, "--agent", help="Agent profile name for --describe")) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
-    html_out = out if out is not None else (project / ".adh/out/architecture.html" if html else None)
+    html_out = out if out is not None else (config.observation_html(project) if html else None)
     report_out = out_report if out_report is not None else (project / ".adh/out/report.md" if report and (project / ".adh").is_dir() else None)
     emit(observe_baseline(project, scope, out_contract, html_out, report_out, renderer=renderer,
                           out_payload=out_payload, describe=describe, agent=agent), json)
@@ -226,7 +238,8 @@ def mcp() -> None:
 
 @app.command()
 @protected
-def ui(port: int = typer.Option(0, min=0, max=65535)) -> None:
+def ui(port: int = typer.Option(0, min=0, max=65535), observe: bool = False,
+       scope: list[str] | None = typer.Option(None, "--scope")) -> None:
     """Serve the local review workbench and print its private loopback URL."""
     try:
         from adh.interfaces.workbench import serve
@@ -234,7 +247,7 @@ def ui(port: int = typer.Option(0, min=0, max=65535)) -> None:
         if error.name == "fastapi":
             raise ValueError("Install the declared FastAPI extra with pip install -e '.[test]' to use adh ui") from error
         raise
-    serve(repo(), port)
+    serve(repo(), port, observe=observe or bool(scope), scope=scope)
 
 
 @app.command(hidden=True)
@@ -247,20 +260,22 @@ def hook(event: str, json: bool = False) -> None:
         payload = jsonlib.load(sys.stdin)
         if not isinstance(payload, dict):
             raise ValueError("hook input must be a JSON object")
-        failures = hooks.handle(repo(), event, payload)
+        findings = hooks.handle(repo(), event, payload)
     except (ValueError, OSError, KeyError, TypeError, StorageError, yaml.YAMLError) as error:
         if json:
             emit({"ok": False, "error": str(error)}, True)
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
-    if failures:
-        if json:
-            emit({"ok": False, "findings": failures}, True)
-        typer.echo(jsonlib.dumps(failures, ensure_ascii=True), err=True)
-        raise typer.Exit(2)
+    blocked = any(item["severity"] == "hard_block" for item in findings)
+    if findings:
+        typer.echo(jsonlib.dumps(findings, ensure_ascii=True), err=True)
     if json:
-        emit({"ok": True}, True)
+        emit({"ok": not blocked, "findings": findings}, True)
+    if blocked:
+        raise typer.Exit(2)
 
 
 def main() -> None:
-    app()
+    # Observe and ui resolve globs against the target snapshot. Other commands keep
+    # Typer's normal Windows shell argument expansion for local file operands.
+    app(windows_expand_args=sys.argv[1:2] not in (["observe"], ["ui"]))

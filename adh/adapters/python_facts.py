@@ -43,6 +43,7 @@ class Call:
     column: int
     # Ordered chain, e.g. ["factory", "()", "emit"]. Empty for dynamic targets.
     chain: list[str]
+    expression: str = ""
 
 
 @dataclass
@@ -54,6 +55,7 @@ class FileFacts:
     exports: list[str] | None = None
     assignments: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    bindings: dict[str, int] = field(default_factory=dict)
 
 
 FACTS_FORMAT = TypeAdapter(FileFacts)
@@ -244,7 +246,7 @@ class FactVisitor(ast.NodeVisitor):
     visit_ImportFrom = visit_Import
 
     def visit_Call(self, node: ast.Call) -> None:
-        self.facts.calls.append(Call(self.scope, node.lineno, node.col_offset, expression(node.func)))
+        self.facts.calls.append(Call(self.scope, node.lineno, node.col_offset, expression(node.func), ast.unparse(node.func)))
         self.generic_visit(node)
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
@@ -310,6 +312,33 @@ def parse_file(data: bytes) -> FileFacts:
                and (m := ANCHOR.fullmatch(t.line.rstrip()))}
     visitor = FactVisitor(tree, anchors)
     visitor.visit(tree)
+    visitor.facts.bindings = binding_counts(tree)
     for line, design_id in anchors.items():
         visitor.facts.errors.append(f"line {line}: unattached @adh design_id={design_id}")
     return visitor.facts
+
+
+def _bound_name(node: ast.AST) -> str | None:
+    if isinstance(node, ast.alias):
+        return node.asname or node.name.split(".")[0]
+    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        return node.id
+    if isinstance(node, (*FUNCTIONS, ast.ClassDef, ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return node.name
+    if isinstance(node, ast.MatchMapping):
+        return node.rest
+    if isinstance(node, ast.arg):
+        return node.arg
+    return None
+
+
+def binding_counts(tree: ast.AST) -> dict[str, int]:
+    """Conservatively reject even unrelated lexical shadows when attributing external calls."""
+    from collections import Counter
+
+    names: Counter[str] = Counter()
+    for node in ast.walk(tree):
+        bound = _bound_name(node)
+        if bound is not None:
+            names[bound] += 1
+    return dict(names)

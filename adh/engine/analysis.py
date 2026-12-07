@@ -146,11 +146,28 @@ def _type_identities(graph: ContractGraph, ir: ObservationIR) -> dict[str, str]:
     return identities
 
 
-def _channels(graph: ContractGraph, ir: ObservationIR, arcs: dict, markers: dict) -> list[dict]:
+def _channels(graph: ContractGraph, ir: ObservationIR, arcs: dict, markers: dict,
+              offsets: dict[int, int]) -> list[dict]:
     payloads = {(r.source, r.target): r.payload_types for r in graph.relations if r.payload_types}
     type_identities = _type_identities(graph, ir)
-    return [_channel(pair, observations, markers.get(pair, []), payloads.get(pair, []), type_identities)
+    return [dict(_channel(pair, observations, markers.get(pair, []), payloads.get(pair, []), type_identities),
+                 locations=[offsets[id(e)] for e in observations])
             for pair, observations in sorted(arcs.items())]
+
+
+def _locations(ir: ObservationIR) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    provenance: list[dict[str, object]] = []
+    indices: dict[str, int] = {}
+    rows: list[dict[str, object]] = []
+    for edge in ir.edges:
+        record = edge.model_dump(exclude={"provenance"}, exclude_none=True)
+        key = edge.provenance.model_dump_json()
+        if key not in indices:
+            indices[key] = len(provenance)
+            provenance.append(edge.provenance.model_dump(mode="json"))
+        record["provenance_index"] = indices[key]
+        rows.append(record)
+    return rows, provenance
 
 
 def _progress(mappings: list[dict], markers: dict, unowned: list[str]) -> dict:
@@ -236,7 +253,7 @@ def _slice_details(graph: ContractGraph, modules: dict[str, Module], group: list
                    needs: dict[str, str], protected: set[str]) -> dict[str, object]:
     scope = {p for key in group if modules[key].mutation_lock != "frozen" for p in modules[key].members}
     visible = set(group) | needs.keys()
-    context = [item.model_dump() for item in [*graph.interfaces, *graph.data_types]
+    context = [{**item.model_dump(), "effective_status": "pinned"} for item in [*graph.interfaces, *graph.data_types]
                if item.module in visible and effective_status(graph, item) == "pinned"]
     return {"contract_context": context,
             "write_scope": sorted(p for p in scope - protected if not p.startswith("tests/protected/"))}
@@ -283,6 +300,12 @@ def _file_edges(ir: ObservationIR) -> list[dict[str, object]]:
     return items
 
 
+def _edge_modalities(ir: ObservationIR) -> tuple[dict[str, int], list[dict[str, object]]]:
+    modalities = dict(Counter(edge.relation_modality for edge in ir.edges))
+    blind_spots = [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"][:MAX_BLIND_SPOT_SAMPLES]
+    return modalities, blind_spots
+
+
 def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None = None,
             layout: dict[str, int] | None = None) -> dict:
     """Analyze the given snapshot only. Files without contracts remain X-Ray nodes."""
@@ -299,17 +322,23 @@ def analyze(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | No
     nodes, ids, unowned = _nodes(graph, ir, arcs, layout or {}, _node_contracts(graph, mappings, oracles), fg, support_files)
     delta = _delta(ir, base_ir, arcs, before)
     progress = _progress(mappings, markers, unowned)
+    rows, provenance = _locations(ir)
+    offsets = {id(edge): i for i, edge in enumerate(ir.edges)}
+    modalities, blind_spots = _edge_modalities(ir)
     return {
         "snapshot_identity": ir.snapshot_identity, "baseline_snapshot": base_ir.snapshot_identity if base_ir else None,
         "graph_layers": list(graph.layers),
-        "nodes": nodes, "edges": _channels(graph, ir, arcs, markers), "file_edges": _file_edges(ir),
+        "nodes": nodes, "edges": _channels(graph, ir, arcs, markers, offsets), "file_edges": _file_edges(ir),
         "mappings": mappings, "findings": mapping_findings + findings,
+        "locations": rows, "location_provenance": provenance,
+        "symbols": [s.model_dump(include={"file", "line", "symbol_identity", "signature"}) for s in ir.symbols],
+        "exports": ir.exports,
         "delta": delta, "focus": _affected(graph, delta, mappings, markers),
         "progress": progress, "burn_down": _burn_down(graph, ir, base_ir, old_issues, progress),
         "oracles": oracles, "slices": _work_slices(graph, mappings, set(ir.linkable_languages)),
         "unowned_files": unowned, "analysis_errors": dict(sorted(ir.errors.items())),
-        "modalities": dict(Counter(edge.relation_modality for edge in ir.edges)),
-        "blind_spots": [e.model_dump(mode="json") for e in ir.edges if e.relation_modality == "unknown"][:MAX_BLIND_SPOT_SAMPLES],
+        "modalities": modalities,
+        "blind_spots": blind_spots,
         "sar": sar,
         **topology(ids, arcs, {m.design_id for m in graph.modules if m.module_role == "infrastructure"}),
     }
