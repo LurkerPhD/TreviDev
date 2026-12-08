@@ -80,6 +80,15 @@ const GROUP_HEADER_H = 44;
 const GROUP_PAD = 22;
 const USE_COMPOUND_CROSS_EDGES = true;
 
+function hexToRgb(hex: string): string {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '15, 118, 110';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `${r}, ${g}, ${b}`;
+}
+
 function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
   const n = data.item;
   const k = n.design_id;
@@ -101,6 +110,7 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
     '--stack-border': borderCol,
     '--card-ring': borderCol,
     '--accent-color': accentStroke,
+    '--accent-rgb': hexToRgb(accentStroke),
   } as CSSProperties;
 
   return (
@@ -129,7 +139,7 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
         <Handle
           type="target"
           position={data.vertical ? Position.Top : Position.Left}
-          className="rf-handle"
+          className={data.isLive && !muted ? 'rf-handle rf-handle-live' : 'rf-handle'}
           style={{ background: accentStroke }}
         />
         <div className="rf-card-top">
@@ -184,7 +194,7 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
         <Handle
           type="source"
           position={data.vertical ? Position.Bottom : Position.Right}
-          className="rf-handle"
+          className={data.isLive && !muted ? 'rf-handle rf-handle-live' : 'rf-handle'}
           style={{ background: accentStroke }}
         />
       </div>
