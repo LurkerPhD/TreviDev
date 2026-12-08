@@ -626,7 +626,7 @@ function FlowBoard({
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const { fitView, fitBounds, getNodes, getEdges } = useReactFlow<FlowNode, Edge>();
+  const { fitView, fitBounds, setCenter, getZoom, getNodes, getEdges } = useReactFlow<FlowNode, Edge>();
   const rafRef = useRef<number | null>(null);
   const mountedRef = useRef(false);
   const onExpandRef = useRef(onExpandNode);
@@ -1363,6 +1363,35 @@ function FlowBoard({
     );
   }, [selectedNode, query, diffOnly, model, setNodes, setEdges, getEdges]);
 
+  const centerOnNode = useCallback(
+    (nodeId: string) => {
+      const all = getNodes();
+      const target = all.find(n => n.id === nodeId || n.id === 'exp:' + nodeId);
+      if (!target) return;
+      const byId = new Map(all.map(n => [n.id, n]));
+      let absX = target.position.x;
+      let absY = target.position.y;
+      let curParent = target.parentId ? byId.get(target.parentId) : undefined;
+      while (curParent) {
+        absX += curParent.position.x;
+        absY += curParent.position.y;
+        curParent = curParent.parentId ? byId.get(curParent.parentId) : undefined;
+      }
+      const w = target.measured?.width ?? (typeof target.style?.width === 'number' ? target.style.width : CARD_W);
+      const h = target.measured?.height ?? (typeof target.style?.height === 'number' ? target.style.height : CARD_H);
+      void setCenter(absX + w / 2, absY + h / 2, { zoom: Math.max(getZoom(), 0.9), duration: 320 });
+    },
+    [getNodes, getZoom, setCenter],
+  );
+
+  useEffect(() => {
+    if (!selectedNode) return;
+    const expandedId = focusStack.length > 0 ? focusStack[focusStack.length - 1] : null;
+    if (selectedNode === expandedId) return;
+    const id = requestAnimationFrame(() => centerOnNode(selectedNode));
+    return () => cancelAnimationFrame(id);
+  }, [selectedNode, focusStack, centerOnNode]);
+
   const onConnect = useCallback(
     (conn: Connection) => {
       if (conn.source && conn.target && conn.source !== conn.target) {
@@ -1383,6 +1412,7 @@ function FlowBoard({
       onConnect={onConnect}
       onNodeClick={(_, node) => {
         onSelectNode(node.id);
+        centerOnNode(node.id);
       }}
       onNodeDoubleClick={(_, node) => {
         if (node.type === 'groupBox') {
