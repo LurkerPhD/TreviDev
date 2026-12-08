@@ -149,20 +149,6 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
         />
         <div className="rf-card-top">
           <div className="rf-card-title-wrap">
-            <span className="rf-card-dot" style={{ background: accentStroke }} />
-            <span className="rf-card-title">{n.name || k}</span>
-          </div>
-          <div className="rf-card-actions">
-            {data.diffStatus && (
-              <span className={`rf-diff-pill ${data.diffStatus}`}>
-                {data.diffStatus === 'added' ? '+新增' : data.diffStatus === 'removed' ? '-删除' : '~变更'}
-              </span>
-            )}
-            {data.isSevere ? (
-              <span className="rf-sev-pill bad">阻断</span>
-            ) : (
-              data.hasIssue && <span className="rf-sev-pill warn">告警</span>
-            )}
             {data.isLive && data.canTogglePin && !muted && (
               <button
                 type="button"
@@ -175,6 +161,23 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
               >
                 {data.isPinned ? '🔒' : '🔓'}
               </button>
+            )}
+            <span className="rf-card-dot" style={{ background: accentStroke }} />
+            <span className="rf-card-title">{n.name || k}</span>
+          </div>
+          <div className="rf-card-actions">
+            {data.isLive && data.canTogglePin && !data.isPinned && !muted && (
+              <span className="rf-draft-pill">草稿</span>
+            )}
+            {data.diffStatus && (
+              <span className={`rf-diff-pill ${data.diffStatus}`}>
+                {data.diffStatus === 'added' ? '+新增' : data.diffStatus === 'removed' ? '-删除' : '~变更'}
+              </span>
+            )}
+            {data.isSevere ? (
+              <span className="rf-sev-pill bad">阻断</span>
+            ) : (
+              data.hasIssue && <span className="rf-sev-pill warn">告警</span>
             )}
             {data.expandable && !muted && (
               <button
@@ -213,7 +216,9 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
 
   return (
     <div
-      className={['expanded-group', data.selected ? 'selected' : ''].filter(Boolean).join(' ')}
+      className={['expanded-group', data.isPinned ? 'is-pinned' : 'is-draft', data.selected ? 'selected' : '']
+        .filter(Boolean)
+        .join(' ')}
       style={{ borderColor: `${data.accent.stroke}66` }}
       title={k}
     >
@@ -225,11 +230,6 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
       />
       <div className="expanded-group-header">
         <div className="expanded-group-title">
-          <span className="rf-card-dot" style={{ background: data.accent.stroke }} />
-          <span>{n.name || k}</span>
-          <span className="expanded-group-sub">
-            {data.childCount} {data.kindLabel}
-          </span>
           {data.isLive && data.canTogglePin && (
             <button
               type="button"
@@ -243,6 +243,12 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
               {data.isPinned ? '🔒' : '🔓'}
             </button>
           )}
+          <span className="rf-card-dot" style={{ background: data.accent.stroke }} />
+          <span>{n.name || k}</span>
+          {data.isLive && data.canTogglePin && !data.isPinned && <span className="rf-draft-pill">草稿</span>}
+          <span className="expanded-group-sub">
+            {data.childCount} {data.kindLabel}
+          </span>
         </div>
         <button
           type="button"

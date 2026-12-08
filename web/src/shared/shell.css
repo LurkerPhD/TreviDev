@@ -318,7 +318,27 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
   border-color: transparent !important;
   box-shadow: 0 4px 10px -2px rgba(15, 23, 42, 0.22);
 }
-.rf-card.assumed { border-style: dashed; }
+.rf-card.pinned {
+  background: rgba(255, 255, 255, 0.80);
+  border-width: 1.5px;
+}
+.rf-card.assumed {
+  border: 2px dashed rgba(217, 119, 6, 0.82) !important;
+  background:
+    repeating-linear-gradient(-45deg, rgba(245, 158, 11, 0.06) 0 8px, transparent 8px 16px),
+    linear-gradient(135deg, rgba(255, 251, 235, 0.92), rgba(254, 243, 199, 0.72));
+  box-shadow:
+    0 0 0 3px rgba(245, 158, 11, 0.14),
+    0 8px 20px -8px rgba(217, 119, 6, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+.rf-card.assumed:hover {
+  border-color: #d97706 !important;
+  box-shadow:
+    0 0 0 3px rgba(245, 158, 11, 0.24),
+    0 16px 32px -8px rgba(217, 119, 6, 0.36),
+    inset 0 1px 0 #ffffff;
+}
 .rf-card.bad { background: rgba(254, 242, 242, 0.72); }
 .rf-card.warn { background: rgba(255, 251, 235, 0.72); }
 .rf-card.selected {
@@ -381,19 +401,26 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
 .rf-expand-btn:hover { transform: translateY(-0.5px); background: rgba(255, 255, 255, 0.94); }
 .rf-lock-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 20px; padding: 0; border-radius: 999px; font-size: 11px;
+  width: 22px; height: 22px; padding: 0; border-radius: 999px; font-size: 11px;
   cursor: pointer; flex-shrink: 0;
   transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
 .rf-lock-btn.pinned {
-  background: rgba(209, 250, 229, 0.80);
-  border: 1px solid rgba(16, 185, 129, 0.42);
+  background: rgba(209, 250, 229, 0.85);
+  border: 1px solid rgba(16, 185, 129, 0.45);
 }
 .rf-lock-btn.draft {
-  background: rgba(254, 243, 199, 0.90);
-  border: 1px solid rgba(245, 158, 11, 0.52);
+  background: #f59e0b;
+  color: #ffffff;
+  border: 1px solid #d97706;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.34);
 }
 .rf-lock-btn:hover { transform: scale(1.1); }
+.rf-draft-pill {
+  display: inline-flex; align-items: center; border-radius: 999px;
+  padding: 1px 6px; font-size: 10px; font-weight: 700;
+  background: #f59e0b; color: #ffffff; border: 1px solid #d97706;
+}
 .rf-status-badge {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 650;
@@ -567,6 +594,19 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
 }
 .expanded-group.selected {
   box-shadow: 0 26px 52px -10px rgba(15, 23, 42, 0.22), inset 0 1px 0 #ffffff, 0 0 0 2.5px rgba(37, 99, 235, 0.38);
+}
+.expanded-group.is-draft {
+  border: 2px dashed rgba(217, 119, 6, 0.82) !important;
+  background: rgba(255, 251, 235, 0.62);
+}
+.expanded-group.is-draft .expanded-group-header {
+  background: rgba(254, 243, 199, 0.72);
+  border-bottom-color: rgba(217, 119, 6, 0.28);
+}
+.tree-draft-tag {
+  font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 999px;
+  background: rgba(254, 243, 199, 0.92); color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.50); flex-shrink: 0;
 }
 .expanded-group-header {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

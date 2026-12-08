@@ -561,6 +561,7 @@ export function mountWorkbenchShell(
       }
       const icon = mod.mutation_lock === 'frozen' ? '❄️' : mod.status === 'pinned' ? '🔒' : hasKids ? '📦' : '🧩';
       row.append(el('span', `${icon} ${mod.name || k}`, 'tree-label'));
+      if (isPinnableModule(mod)) row.append(el('span', '🔓 草稿', 'tree-draft-tag'));
       const hits = curModel.problems.get(k) || [];
       if (hits.some(h => h.severity === 'hard_block')) row.append(el('span', '', 'tree-dot bad'));
       else if (hits.length > 0) row.append(el('span', '', 'tree-dot warn'));
