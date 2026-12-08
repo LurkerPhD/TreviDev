@@ -134,11 +134,13 @@ modules:
     adh/adapters/agent_runner.py: 统一配置驱动的 CLI LLM/Agent 调用适配器。
     adh/adapters/cpp.py: 基于 libclang 解析 C++ 并生成规范签名与 USR。
     adh/adapters/cpp_build.py: 将编译数据库参数转换为私有快照树编译命令。
+    adh/adapters/cpp_tests.py: 面向不可变快照的 C/C++ 测试文件静态识别适配器。
     adh/adapters/git.py: 捕获不可变 Git 树并按树批量读取 blob。
     adh/adapters/oracles.py: 在全新快照目录内以有界方式重放受保护测试。
     adh/adapters/python.py: 面向不可变快照内容的 Python 语言适配器。
     adh/adapters/python_facts.py: 在绑定项目名之前提取单文件可缓存词法事实。
     adh/adapters/python_index.py: 将逐文件事实绑定到单一快照的模块表。
+    adh/adapters/python_tests.py: 面向不可变快照的 Python 测试文件静态识别适配器。
     adh/adapters/registry.py: 惰性语言前端注册、确定性合并与工具探测。
     adh/adapters/sampling_worker.py: 在隔离测试进程及其子进程中采样类型信息。
     adh/adapters/type_sampling.py: 在隔离物化的快照字节中运行测试与 Pyright。
@@ -149,10 +151,12 @@ modules:
   - adh/adapters/python.py
   - adh/adapters/python_facts.py
   - adh/adapters/python_index.py
+  - adh/adapters/python_tests.py
   - adh/adapters/type_sampling.py
   - adh/adapters/sampling_worker.py
   - adh/adapters/cpp.py
   - adh/adapters/cpp_build.py
+  - adh/adapters/cpp_tests.py
   - adh/adapters/oracles.py
   - adh/adapters/registry.py
   - adh/adapters/agent_runner.py
@@ -1037,6 +1041,16 @@ interfaces:
   qualified_name: adh.adapters.registry.merge_observations
   signature: '(oid: str, items: list[ObservationIR]) -> ObservationIR'
   language: null
+- design_id: adapters.classify_test_files
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Language-bound test classification refactor
+  module: adapters
+  qualified_name: adh.adapters.registry.classify_test_files
+  signature: '(files: dict[str, bytes], file_edges: list[dict[str, object]], declared_files: set[str] | None = None, *, blind: bool = False) -> dict[str, list[str]]'
+  language: null
 - design_id: adapters.list_profiles
   status: pinned
   contract_origin: human_pinned
@@ -1423,6 +1437,8 @@ data_types:
     load_observer: Callable[[], LanguageAdapter]
     probe: Callable[[], dict[str, str | None]]
     linkable: bool
+    classify_tests: Callable[[dict[str, bytes], bool], dict[str, list[str]]] | None
+    package_marker_files: tuple[str, ...]
   language: null
 - design_id: adapters.AgentUnavailable
   status: pinned

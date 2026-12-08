@@ -121,6 +121,25 @@ def test_classify_test_files_blind_mode_and_false_positive_guards() -> None:
     assert "declared_tests/custom.py" not in res
 
 
+def test_cpp_test_classification_via_language_frontend() -> None:
+    from adh.adapters.registry import classify_test_files
+
+    files = {
+        "src/core.cpp": b"int add(int a, int b) { return a + b; }\n",
+        "spec/helpers.hpp": b"inline int expected_sum() { return 5; }\n",
+        "spec/math_spec.cpp": b'#include <gtest/gtest.h>\n#include "helpers.hpp"\nTEST(Math, Add) { EXPECT_EQ(5, expected_sum()); }\n',
+    }
+    file_edges: list[dict[str, object]] = [
+        {"source": "spec/math_spec.cpp", "target": "src/core.cpp"},
+        {"source": "spec/math_spec.cpp", "target": "spec/helpers.hpp"},
+    ]
+    res = classify_test_files(files, file_edges, blind=True)
+    assert set(res) == {"spec/math_spec.cpp", "spec/helpers.hpp"}
+    assert res["spec/helpers.hpp"] == ["graph:test_only_support"]
+    assert any("ast:framework:gtest" in sig for sig in res["spec/math_spec.cpp"])
+    assert "src/core.cpp" not in res
+
+
 def test_attach_navigation_emits_test_files_for_viewer(tmp_path: Path) -> None:
     from adh.adapters.python import observe
     from adh.contracts.models import ContractGraph, GuardrailConfig

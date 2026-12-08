@@ -29,6 +29,8 @@ class LanguageFrontend:
     load_observer: Callable[[], LanguageAdapter]
     probe: Callable[[], dict[str, str | None]]
     linkable: bool = False
+    classify_tests: Callable[[dict[str, bytes], bool], dict[str, list[str]]] | None = None
+    package_marker_files: tuple[str, ...] = ()
 
 
 def _probe_pyright() -> str | None:
@@ -66,6 +68,18 @@ def _probe_cpp_tools() -> dict[str, str | None]:
     return {"libclang": libclang_ok, "clang++": shutil.which("clang++"), "nm": shutil.which("nm")}
 
 
+def _classify_python_tests(files: dict[str, bytes], blind: bool) -> dict[str, list[str]]:
+    from adh.adapters.python_tests import classify_python_test_seeds
+
+    return classify_python_test_seeds(files, blind=blind)
+
+
+def _classify_cpp_tests(files: dict[str, bytes], blind: bool) -> dict[str, list[str]]:
+    from adh.adapters.cpp_tests import classify_cpp_test_seeds
+
+    return classify_cpp_test_seeds(files, blind=blind)
+
+
 PYTHON_FRONTEND = LanguageFrontend(
     language="python",
     extensions=PYTHON_EXTS,
@@ -73,6 +87,8 @@ PYTHON_FRONTEND = LanguageFrontend(
     load_observer=_load_python_observer,
     probe=_probe_python_tools,
     linkable=False,
+    classify_tests=_classify_python_tests,
+    package_marker_files=("__init__.py",),
 )
 
 CPP_FRONTEND = LanguageFrontend(
@@ -82,6 +98,8 @@ CPP_FRONTEND = LanguageFrontend(
     load_observer=_load_cpp_observer,
     probe=_probe_cpp_tools,
     linkable=True,
+    classify_tests=_classify_cpp_tests,
+    package_marker_files=(),
 )
 
 _FRONTENDS: list[LanguageFrontend] = [PYTHON_FRONTEND, CPP_FRONTEND]
@@ -226,3 +244,102 @@ def observe_languages(oid: str, files: dict[str, bytes], rules: GuardrailConfig,
             sub.linkable_languages.append(lang)
         sub_reports.append(sub)
     return merge_observations(oid, sub_reports)
+
+
+def _parent_dir(path: str) -> str:
+    return path.rsplit("/", 1)[0] if "/" in path else ""
+
+
+def _edge_adjacency(source_files: list[str], file_edges: list[dict[str, object]]) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    in_map: dict[str, set[str]] = {p: set() for p in source_files}
+    out_map: dict[str, set[str]] = {p: set() for p in source_files}
+    for fe in file_edges:
+        src, dst = str(fe.get("source", "")), str(fe.get("target", ""))
+        if src != dst and src in in_map and dst in in_map:
+            in_map[dst].add(src)
+            out_map[src].add(dst)
+    return in_map, out_map
+
+
+def _is_test_support_candidate(
+    path: str, callers: set[str], out_targets: set[str], reasons: dict[str, list[str]], test_dirs: set[str],
+) -> bool:
+    if not callers or not (callers <= set(reasons)):
+        return False
+    pdir = _parent_dir(path)
+    return (bool(pdir) and any(pdir == td or pdir.startswith(td + "/") for td in test_dirs)) or bool(out_targets & set(reasons))
+
+
+def _all_siblings_marked(path: str, source_files: list[str], reasons: dict[str, list[str]]) -> bool:
+    prefix = _parent_dir(path) + "/"
+    siblings = [q for q in source_files if q != path and q.startswith(prefix)]
+    return bool(siblings) and all(q in reasons for q in siblings)
+
+
+def _close_test_packages(source_files: list[str], reasons: dict[str, list[str]],
+                         declared: set[str], markers: set[str]) -> None:
+    if not markers:
+        return
+    pkg_files = sorted(
+        (p for p in source_files if "/" in p and p.rsplit("/", 1)[-1] in markers and p not in declared),
+        key=lambda p: (-p.count("/"), p),
+    )
+    changed = True
+    while changed:
+        changed = False
+        for path in pkg_files:
+            if path not in reasons and _all_siblings_marked(path, source_files, reasons):
+                reasons[path] = ["graph:test_package_init"]
+                changed = True
+
+
+def _collect_seed_reasons(
+    files: dict[str, bytes], owners: dict[str, LanguageFrontend], declared: set[str], blind: bool,
+) -> tuple[list[str], dict[str, list[str]]]:
+    by_fe: dict[str, dict[str, bytes]] = {}
+    owned_sources: list[str] = []
+    for path in sorted(files):
+        fe = _file_owner(path, owners)
+        if fe is not None:
+            owned_sources.append(path)
+            if path not in declared:
+                by_fe.setdefault(fe.language, {})[path] = files[path]
+    reasons: dict[str, list[str]] = {}
+    for fe in _FRONTENDS:
+        if fe.classify_tests is None or fe.language not in by_fe:
+            continue
+        subset = {**by_fe[fe.language], **{cfg: files[cfg] for cfg in fe.config_files if cfg in files}}
+        reasons.update(fe.classify_tests(subset, blind))
+    return owned_sources, reasons
+
+
+def _close_test_support(
+    owned_sources: list[str], file_edges: list[dict[str, object]], reasons: dict[str, list[str]], declared: set[str],
+) -> None:
+    in_map, out_map = _edge_adjacency(owned_sources, file_edges)
+    changed = True
+    while changed:
+        changed = False
+        test_dirs = {d for p in reasons if (d := _parent_dir(p))}
+        for path in owned_sources:
+            if path not in reasons and path not in declared and _is_test_support_candidate(
+                path, in_map[path], out_map[path], reasons, test_dirs,
+            ):
+                reasons[path] = ["graph:test_only_support"]
+                changed = True
+
+
+def classify_test_files(
+    files: dict[str, bytes],
+    file_edges: list[dict[str, object]],
+    declared_files: set[str] | None = None,
+    *,
+    blind: bool = False,
+) -> dict[str, list[str]]:
+    """Classify test and test-support files deterministically via language frontends and graph closure."""
+    declared = declared_files or set()
+    markers = {m for fe in _FRONTENDS for m in fe.package_marker_files}
+    owned_sources, reasons = _collect_seed_reasons(files, _extension_owners(), declared, blind)
+    _close_test_support(owned_sources, file_edges, reasons, declared)
+    _close_test_packages(owned_sources, reasons, declared, markers)
+    return {path: reasons[path] for path in sorted(reasons)}
