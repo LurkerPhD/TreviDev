@@ -57,7 +57,8 @@ class ViewerRenderer(Protocol):
 ```
 
 Built-in renderers:
-- `simple` (default): Temporary self-contained zero-dependency SVG/HTML viewer (`trevidev/engine/viewer_simple.py`).
+- `web` (default when `web/dist/index.html` is built, registered from `Host` lane via `trevidev/interfaces/viewer_bundles.py`): Self-contained Vite + React Flow + ELK interactive workbench featuring VS Code-style collapsible left/right activity bars (left: Module Tree; right: Git-tree Version Control & Overview), top-left multi-project switcher, click-to-center module selection, `<Controls>` integrated `A` auto-layout, compact semi-transparent MiniMap, upward command history & quick-preset popovers, FIFO wish queue, and the two-phase 「✨ 许愿 (`plan_graph`) → 🔒 Pin → 🪙 投掷硬币 (`implement`)」 controls.
+- `simple` (fallback when `web/dist/index.html` is absent): Self-contained zero-dependency SVG/HTML viewer (`trevidev/engine/viewer_simple.py`).
 - `legacy`: Original Phase 1 flexbox-and-canvas renderer (`trevidev/engine/projection.py`).
 
 New frontends (e.g., Phase 2 Sugiyama SVG renderer or bundled React/Webview shell) register via `register_renderer(...)` and switch via `--renderer <name>` on `trevidev xray`, `trevidev diff`, `trevidev observe`, or `/?renderer=<name>` on `trevidev ui`.
@@ -71,9 +72,15 @@ Any renderer reading `#trevidev-viewer-payload` interacts exclusively with `wind
 | Method / Property | Purpose |
 |---|---|
 | `capabilities` | `ViewerCapabilities` object gating UI controls |
-| `getPayload()` | Returns `Promise<ViewerPayload>` |
+| `getPayload(base?)` | Returns `Promise<ViewerPayload>` (optionally diffed against snapshot tree `base`) |
+| `getGraph()` | Returns `{ graph, version }` for live contract edits |
 | `getStagedOps()` / `stageOp(op)` / `removeStagedOp(i)` / `clearStagedOps()` | Declarative `GraphOp[]` draft queue |
-| `previewDelta(ops)` | Dry-run preview (`offline_stub` summary or `POST /api/preview`) |
+| `previewDelta(ops)` | Dry-run preview (`offline_stub` summary or `POST /api/preview` with `trevidev-review-token`) |
 | `commitDelta(ops, reviewId?)` | Generates `delta.json` + CLI command (offline) or commits (`POST /api/apply`) |
 | `subscribe(onSnapshot)` | Subscribes to workspace snapshot updates (`SSE /api/events` in live mode; no-op offline) |
 | `governanceAction(action, params)` | Reserved Phase 3 capability-gated governance seam |
+| `runAgentTask(prompt, targetModule?, mode?)` / `getAgentStatus(taskId?)` / `cancelAgentTask(taskId?)` / `resetAgentSession()` / `removeQueuedWish(taskId)` | Two-phase workbench Agent execution (`plan_graph` vs `implement`), persistent `--resume` session management, and FIFO wish queue |
+| `listSnapshots()` / `saveSnapshot(label?)` / `restoreSnapshot(snapshotId)` / `deleteSnapshot(snapshotId)` | Git-tree workspace + contract snapshot version control (`/api/snapshots*`) |
+| `listProjects()` / `browseDirectory(path?)` / `openProject(path)` | Recent project persistence, local directory browsing, and dynamic project switching (`/api/projects*`) |
+
+In live non-observe mode (`trevidev ui`), `GET /` injects `<meta name="trevidev-review-token" content="...">` into same-origin HTML so browser reloads after server restarts self-heal the `X-TreviDev-Review` header without weakening cross-origin `POST` CSRF protection.

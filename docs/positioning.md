@@ -1,13 +1,18 @@
-# TreviDev 产品定位与证据分级
+# 许愿池（TreviDev）产品定位与证据分级
 
-**状态**：分析文档，非规范　**日期**：2026-12-01
-**上位文档**：[HLD v2.0](../architecture/hld.md)、[需求规格](requirements.md)
+**状态**：权威产品定位基线　**日期**：2026-12-08  
+**仓库**：`LurkerPhD/TreviDev`（原 `CodeMap` / `ADH` 名称已全面退役）  
+**上位文档**：[HLD v2.1](architecture/hld.md)、[需求规格](specs/requirements.md)
 
 ## 1. 一句话定位
 
-**把「设计里说好的结构」和「代码里实际的结构」各自变成可机器比对的数据，在代码被接受之前做一次确定性比对，不一致就拦下。**
+**「许愿池 · TreviDev」是一个「图协议先行、机械门禁执法」的 Vibe Coding 架构工作台与确定性工程内核：把人类意图先落成可审阅的接口级图协议，人拍板 `Pin` 后再放行编码，并在代码落地前后做确定性静态比对与锁校验——不一致就拦下。**
 
-它不替 agent 写代码，Phase 1–2 不内置编排调度（核心层对执行来源无感知，仅预留 `WorkSlice` / `verify-snapshot` 供开发模式远期调度挂接），不做安全扫描，也不承诺「让你更懂代码」。
+- **核心交互隐喻（「许愿 → Pin → 投掷硬币」）**：
+  1. **许愿（`plan_graph`）**：用户输入需求并进入只读/提议沙盒（禁用 `Edit`/`Write`/`Bash`，仅允许 `Read` 与 `mcp__trevidev__*`），由 Agent 提出草稿模块与 `Contract Delta`（遵循开闭原则 `new -> old_pinned`，严禁擅改或解 `Pin` 已有契约），支持多轮 `--resume` 连续对话与 FIFO 许愿队列。
+  2. **画布审阅与 `Pin`**：人类在交互式架构图上点击模块卡片左上角 `🔒/🔓` 或批量 `Pin` 锁定红线（`unpin` 权限严格仅限人类）。
+  3. **投掷硬币（`implement`）**：仅当全图所有模块均已 `Pin` 且存在未实现契约时才高亮可用；放行后 Agent 在宿主 Hooks 与 `trevidev check` 护栏约束下照图施工，结束后自动刷新画布并清算检查结果。
+- **Prompt 包装与硬边界的分工**：工作台对用户愿望包装一层模式与边界说明只负责**对齐任务、减少空转**；真正的结构边界（禁止修改已 Pin 契约、禁止 `unpin`、禁止越界 `import` 与锁篡改）**绝不靠 Prompt 自觉**，而是由工具隔离、MCP 权限校验、宿主 Hooks 与 `trevidev check` 确定性门禁机械执法。
 
 ## 2. 产品实际有两个，共用一个内核
 
@@ -51,6 +56,7 @@
 | 按输入闭包失效比全库重算精确 | S06：改注释 0 失效；无关文件推进 HEAD 0 失效；函数体变化精确失效 | 强（实测） |
 | 越界写可以在执行层被拦 | S02：`WriteScopeViolationError`，精确文件列表 | 强（实测） |
 | 缺构建前置时应判 UNKNOWN 而非 MISMATCHED | S04 #8、S09 #0b：缺 `.mod` → 5 项 UNKNOWN，零误报 | 强（实测） |
+| 全生命周期 Agent Harness 闭环（冷启动观测 → Pin → 越权拦截 → 开闭扩建 → 债务切片 → 安全硬化） | `tools/run_harness_sim.py` 与 `tests/test_harness_sim.py`（6 阶段确定性回归全部通过，且 `trevidev check --staged` 自举 117/117 PASS） | 强（实测） |
 
 ### 4.2 未证明
 
@@ -87,23 +93,17 @@
 | 3（HLD Phase 3） | **受保护验收闭包 + 规则棘轮 + C++ 扩展 + 并行切片插槽**（修复模式流程参考外部案例 `deepf2c`） | 取决于独立 Test Oracle 与多语言扩展边界 |
 | 4+（远期） | **开发模式原生 Agent 启动与拓扑调度上层** | 挂接在 `WorkSlice` / `verify-snapshot` 之上，不侵入确定性内核 |
 
-## 7. 当前代码状态（截至 2026-12-01）
+## 7. 当前代码状态（截至 2026-12-08）
 
 | 组件 | 状态 |
 |---|---|
-| `trevidev/` 生产代码 | **不存在** |
-| 快照捕获 | S08 原型 |
-| C++ 符号提取 + 映射 | S04 原型 |
-| Fortran 符号提取 | S04 原型 |
-| 接口签名门禁 | S09 原型（`QualityGate`） |
-| Python 符号/依赖边提取 | **不存在** |
-| SCC / 社区发现 / 分层 | **不存在** |
-| Glass-Box Linter | **不存在** |
-| Host Guardrail Pack | **不存在** |
-| 视图 | S03 原型（单页 HTML） |
-| 文档门禁 | 已实现（G1–G7 + pre-commit） |
-
-**结论：唯一的可运行门禁是 `QualityGate`（接口签名漂移）与本仓库自己的术语一致性门禁。** HLD 中其余 Gate 名称目前是规范中的承诺。
+| `trevidev/` 确定性内核与外壳 | **已实现并全量自举通过**（`contracts`、`engine`、`rules`、`adapters`、`storage`、`interfaces`；`pyright` 0 errors，`trevidev check --staged` 117/117 PASS） |
+| 快照捕获与工作区版本控制 | **已实现**（`git.py` 不可变快照 + `workbench_snapshots.py` 工作台快照保存/画布对比/回滚/删除） |
+| 多语言前端（Python / C++） | **已实现**（`registry.py` 惰性加载；Python `ast`+`Pyright` / C++ `libclang`；语言绑定静态测试识别位于 `python_tests.py` / `cpp_tests.py`） |
+| 图码差分、SAR、硬门禁与安全硬化 | **已实现**（`trevidev check/lint/diff/xray/observe/harden/status/adopt`；`Host Guardrail Pack` + 严类型 + `Body-Invariance Lock`） |
+| 许愿池在线工作台（`web` 渲染器） | **已实现**（Vite + React Flow + ELK 单文件包：`许愿 → Pin → 投掷硬币` 双阶段闭环、`--resume` 多轮会话、FIFO 许愿队列、VS Code 活动栏、快照版本控制、多项目切换与本地目录浏览、同源 CSRF 会话自愈） |
+| 真实多模块人类对照评估（S03 复测） | **待实测**（仍需在 20+ 模块真实项目上对比人工排障效率） |
+| 文档与术语门禁 | **已实现**（G1–G7 + `pre-commit` + 61 项 Spike + 163 项单元/端到端测试） |
 
 ## 8. 对外表述的边界
 

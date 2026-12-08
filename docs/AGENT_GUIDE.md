@@ -1,6 +1,6 @@
-# TreviDev Agent 使用与大模型接入指南
+# 许愿池 · TreviDev Agent 使用与工作台协作指南
 
-本文档面向接入 TreviDev 受管仓库的 Coding Agent（如 Claude Code、OpenCode、Codex、Copilot 等），说明**如何配置统一的大语言模型调用口**，以及**如何由 Agent 自主填写模块名称与职责说明**。
+本文档面向接入 许愿池（TreviDev）受管仓库的 Coding Agent（如 Claude Code、OpenCode、Codex、Copilot 等），说明**如何配置统一的大语言模型调用口**、**工作台「许愿 → Pin → 投掷硬币」双阶段协议**，以及**如何由 Agent 自主填写模块名称与职责说明**。
 
 ---
 
@@ -113,11 +113,11 @@ Agent 可通过以下**两条标准路径**补齐描述：
 
 | 命令 | 用途 |
 |---|---|
-| `trevidev init --install-hooks` | 初始化 `.trevidev/` 并自动注入宿主 Hooks、`.mcp.json` 与 `.claude/skills/` |
-| `trevidev xray --html` | 基于当前快照导出自包含 HTML 架构视图（含左侧模块树与最小交叉自由画布） |
+| `trevidev init --install-hooks` | 初始化 `.trevidev/` 并自动注入宿主 Hooks、`.mcp.json` 与 `.claude/skills/`（`trevidev-agent-guide`、`trevidev-folder-sync`） |
+| `trevidev xray --html` | 基于当前快照导出自包含 HTML 架构视图（默认使用 `web` 交互视图） |
 | `trevidev diff HEAD --html` | 对比当前工作区与基线的结构差异并导出视图 |
 | `trevidev check --staged` | 提交前强制门禁校验（图码对齐、严类型、纯度隔离、防篡改） |
-| `trevidev ui` | 启动本地工作台（`/?renderer=simple` 接入新版交互视图） |
+| `trevidev ui` | 启动许愿池本地工作台（`web` 渲染器：支持许愿/`--resume` 会话/FIFO 队列、投掷硬币实现、Git-Tree 快照版本控制与多项目切换） |
 | `trevidev mcp` | 启动本地 MCP 协作服务 |
 | `python3 tools/run_examples.py --serve-bg --json` | 运行示例案例并拉起本地汇总预览入口（默认 `http://127.0.0.1:8765/`） |
 

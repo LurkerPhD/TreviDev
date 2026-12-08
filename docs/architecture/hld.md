@@ -1,10 +1,10 @@
-# Agentic Development Harness（TreviDev）
+# 许愿池 · TreviDev
 
-## 面向 Vibe Coding 的架构控制、偏离度量与可视化框架
+## 面向 Vibe Coding 的架构控制、偏离度量与可视化工作台
 
-**总体架构与技术规范 v2.0（Candidate Baseline · 候选架构基线）**  
-**文档状态：Candidate Baseline v2.0（取代 v1.0 通用过程平台基线；核心聚焦 Vibe Coding 架构透视、玻璃房静态可分析约束、图码差分门禁与渐进硬化，待真实多模块工程实测后收敛定版）**  
-**日期：2026-12-01**
+**总体架构与技术规范 v2.1（Authoritative Baseline · 权威基线）**  
+**文档状态：Authoritative Baseline v2.1（由 v2.0 候选基线收敛升级，纳入 2026-12-08 确立的「许愿 → Pin → 投掷硬币」双阶段工作台、多轮会话、快照版本控制、多项目切换与语言绑定静态规则边界）**  
+**仓库**：`LurkerPhD/TreviDev`（原 `CodeMap` / `ADH` 名称已退役） · **日期：2026-12-08**
 
 > 本文总结了 HLD v1.0 及 Stage 0 十项原型验证（`S01`–`S10`，实测报告见 [docs/spikes/](../spikes/wave3-s05-s06-s07.md)）后的根本性范围重聚焦：果断剥离脱离软件领域的通用无代码 Checklist 内核与自研 Workflow DSL，将开发模式下的多 Agent 调度运行时延后至 Phase 1–2 之后的独立上层，回归 **“以确定性图协议后端与机械硬门禁牢牢握住 Vibe Coding 控制权”** 这一第一需求。所有核心术语与闭合枚举受 [docs/glossary.yaml](../glossary.yaml) 单一权威源与 `tools/glossary_sync.py` 声明式对齐校验。
 
@@ -97,7 +97,11 @@ flowchart TD
 2. **以“经实证对齐的架构图”作为跨轮敏捷纠偏靶子**：内环交付时，TreviDev 向人类展示由真代码静态提取与门禁校验双重背书的架构演化 Diff 图。人类不必通读数千行源码，即可随时看图发起下一轮需求细化或局部重构指令。
 3. **契约来源显式分流（`contract_origin`）**：所有受管契约严格区分两种状态与权限语义：
    - **`agent_assumed`**：Agent 起草提议的模块边界、数据类型与公开接口（在视图中以**虚线高亮**呈现），待人类拍板认可。
-   - **`human_pinned`**：经人类拍板锁定（`trevidev pin`）的生效架构红线与核心契约（在视图中以**实线加锁**呈现），后续任何轮次均严禁 Agent 擅自修改其边界或签名。
+   - **`human_pinned`**：经人类拍板锁定（`trevidev pin` 或画布卡片 `🔒`）的生效架构红线与核心契约（在视图中以**实线加锁**呈现），后续任何轮次均严禁 Agent 擅自修改其边界、签名或调用 `unpin`（`unpin` 权限严格仅限人类）。
+4. **工作台双阶段闭环（「许愿 → Pin → 投掷硬币」）与 Prompt/门禁分工**：
+   - **许愿（`plan_graph`）**：仅开放 `Read` 与 `mcp__trevidev__*`（物理禁用 `Edit`/`Write`/`Bash`），遵循开闭原则（新建草稿模块对接已有 `human_pinned` 公开接口 `new -> old_pinned`）；支持 `--resume <session_id>` 跨轮延续同一 Agent 会话（可显式重置为新会话）以及运行中自动追加至 FIFO 许愿队列。
+   - **投掷硬币（`implement`）**：仅当全图模块均已 `Pin` 且存在待实现契约（且无运行/排队愿望）时才解锁可用，放行 Agent 在宿主 Hooks 与 `trevidev check` 下照图施工。
+   - **Prompt 包装边界**：指令包装层仅负责对齐当前阶段任务与减少空转；真正的架构与文件边界完全由工具隔离、MCP 权限校验、宿主 Hooks 与确定性内核门禁机械执法。
 
 ## 2.2 内环（Agent 内部执行）：带编译/验证逆向反馈的闭环微瀑布
 
@@ -452,7 +456,10 @@ Agent 跨多文件连续改代码时（例如先改数据结构文件、再改�
 架构可视化不是独立数据来源，而是由 `Projection Engine` 从 `Contract Graph`、最新 `Observation IR`、`Evidence` 与布局锚点实时派生的只读 `View`。为消除程序员在 IDE/终端与独立浏览器窗口之间来回切换的心流摩擦（历史代码地图工具失败的重要诱因之一），同一前端投影核支持**双模同源交付**：
 
 1. **零外部依赖自包含单文件交互 HTML（`.trevidev/out/architecture.html`）**：支持随 `trevidev xray --html` / `trevidev diff --html` 或提交钩子离线生成，可直接在 **VS Code / Cursor 侧边栏 Webview** 中常驻嵌入打开，或随关键快照留档，无需联网 CDN 与额外服务进程；
-2. **`trevidev ui` 本地双向工作台**：复用同一套交互前端视图核，通过本地 HTTP + SSE 与内核直连，进一步提供图上一键 `Pin`（将 `agent_assumed` 锁定写入 `.trevidev/contracts.yaml`）、触发重验与发起纠偏指令等写操作通道。
+2. **`trevidev ui` 本地双向工作台（默认自包含 React Flow + ELK `web` 视图核）**：通过本地 HTTP + SSE 与内核直连，内置同源 `trevidev-review-token` 会话自愈保护（所有写 `POST` 校验 `Host`、`Origin` 与 `X-TreviDev-Review`），提供：
+   - **VS Code 风格活动栏双侧边栏**（默认折叠为 `44px` 图标条）：左侧为**架构模块树**，右侧第一标签为基于不可变 Git Tree 的**版本控制**（随时 `保存当前` 快照、在画布上 `对比 / 退出对比`、一键 `回滚` 与 `删除`），第二标签为**架构总览**；
+   - **左上角多项目切换器**：记忆最近编辑项目，支持弹出本地目录浏览器切换至任意 Git 仓库；
+   - **画布交互与双阶段命令坞**：卡片左上角独立 `🔒/🔓` 一键 `Pin / 解 Pin`、点击模块平滑居中聚焦、右上角控制组集成 `A` 自动排布、左下角紧凑半透明缩略图；底部命令坞集成上拉历史轨迹抽屉（`▲`）、点击输入栏上拉快捷愿望模板、FIFO 排队条、会话徽标/新会话重置，以及并排「✨ 许愿」与右下角圆形「🪙 投掷硬币」（全图已 Pin 且存在待实现契约时亮绿可用，否则置灰）。
 
 在 Stage 0 `S03`（见 [Wave 2 实测报告](../spikes/wave2-s10-s02-s09-s03.md)）的 4 节点微型样例实验中，纯图界面相对 CI 日志并未体现明显优势；进一步审视发现，原 v1.0 第 15 章罗列的 14 种平铺视图与完成率百分比色块，一方面容易在施工阶段营造虚假的 `100%` 掌控感，另一方面项目规模一旦突破 20 个模块，若无严格视觉降噪策略，拓扑图必然退化为无法阅读的“蜘蛛网”。
 
@@ -586,9 +593,9 @@ trevidev/
 ├── contracts/                # [pure · domain_core] Contract Graph / Observation IR / Evidence Pydantic 模型与枚举
 ├── engine/                   # [pure · domain] 图差分、边上卷、Tarjan SCC/Condensation、Body-Invariance 校验、投影裁剪、切片规划
 ├── rules/                    # [pure · domain] Python AST 玻璃房检查纯规则与反糊弄扫描核
-├── adapters/                 # [effectful] git write-tree 快照、Pyright/libclang 外部工具驱动、Test Oracle 执行器
+├── adapters/                 # [effectful] git write-tree 快照、LanguageFrontend 惰性注册表 (Python/C++ 含各自静态测试识别)、agent_runner、Test Oracle 执行器
 ├── storage/                  # [effectful] .trevidev/contracts.yaml 读写、SQLite WAL 状态与证据持久化
-└── interfaces/               # [effectful] trevidev CLI、trevidev mcp Server 与 FastAPI 本地 Web/SSE 服务
+└── interfaces/               # [effectful] trevidev CLI、trevidev mcp Server、FastAPI 本地工作台 (workbench*.py / viewer_bundles.py) 与宿主 Hooks
 ```
 
 上述划分保证 `trevidev/contracts/`、`trevidev/engine/` 与 `trevidev/rules/` 中所有领域计算逻辑 **100% 为 `pure`**（零文件系统写入、零 `subprocess`、零数据库句柄、零外部网络），既可在内存快照上毫秒级完成全部单测，也能由 `trevidev check` 对自身实施零豁免监管。
@@ -642,6 +649,7 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 | **ADR-209** | **继承 Stage 0 验证的核心工程不变量**：三类对象与三重身份分离（`@trevidev` 锚点规则）、不可变快照与 `analysis_generation` 围栏、独立 `Test Oracle`、正交 `Evidence` 有效性/闭包与有界归因棘轮 | Accepted | 完整保留 Stage 0 实证最硬核的正确性根基，防止“只有看图、没有真凭实据”的架构退化 |
 | **ADR-210** | **五规则防蜘蛛网双模投影与客观实证燃尽指标取代 LLM 自报百分比** | Accepted | 以 `infrastructure` 沉底、`Delta + 1-Hop`、边聚合冒泡、固定泳道与假设/偏离高亮作为单一投影核，同时输出可嵌入 IDE 的离线单文件 HTML、薄交互 `trevidev ui` 与客观契约/违禁边燃尽指标 |
 | **ADR-211** | **零 LLM 确定性软件架构恢复（SAR）模块聚类流水线（底座剥离 + SCC/支配树 + TurboMQ + 结构等价）** | Accepted | 放弃由 LLM 划分模块拓扑，也放弃单步无向 Leiden / Louvain（丢失调用方向、拆散平行同层模块、被公共底座污染）；模块划分、内聚度、桥接点与意外耦合全部由纯确定性图论计算，驱动存量摸底、`trevidev observe` 冷启动与可视化下钻 |
+| **ADR-212** | **许愿池（TreviDev）工作台交互闭环与语言绑定边界**：① 确立「许愿 (`plan_graph`) → 人工 `Pin`（仅人类 `unpin`）→ 投掷硬币 (`implement`)」双阶段工作流；② 支持 `--resume` 多轮会话保持、FIFO 许愿队列、Git-Tree 快照版本控制与多项目切换；③ 将语言专属静态测试文件识别下沉至 `LanguageFrontend.classify_tests`；④ 同源注入 `trevidev-review-token` 防止重启后误报 `Local review session required` | Accepted | 将产品交互与底层适配器边界正式定版：Prompt 包装仅做任务对齐，硬边界由工具隔离、MCP 与 `trevidev check` 机械执法；前端 `web` 渲染器默认采用 VS Code 风格折叠活动栏与防遮挡底部命令坞 |
 
 ---
 

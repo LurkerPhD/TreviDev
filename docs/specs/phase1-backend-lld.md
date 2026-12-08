@@ -56,7 +56,7 @@ SQLite 使用 WAL。分支状态表按当前 Git ref 隔离，保存 spec_revisi
 
 可选 Python 语义增强器实现 `trevidev.adapters.LanguageAdapter(snapshot_identity, files, cache) -> ObservationIR`，可传给 `assess_pair(repo, candidate, baseline, adapter=...)`。该扩展点和内置 AST 使用相同的快照与来源校验。
 
-使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`（可选扩展：`[python]` 含 `pytest`/`pyright`，`[cpp]` 含 `libclang`，`[ui]` 含 `fastapi`/`httpx`，`[all]` 安装全量工具链），然后切到要监督的 Git 仓库。语言适配器由 `trevidev.adapters.registry` 按快照语言惰性加载（纯 Python 仓库或 `languages: ["python"]` 不加载 C++ / `libclang`），并通过 `probe_tools` 探测运行时工具（`pyright` 支持 `TREVIDEV_PYRIGHT`、`PATH` 与当前 Python 环境目录；C++ 探测 `libclang`/`clang++`/`nm`）。以下命令可在新仓库直接使用。
+使用 Python 3.12+ 和 Git。在 TreviDev 根目录安装 `python -m pip install -e .`（可选扩展：`[python]` 含 `pytest`/`pyright`，`[cpp]` 含 `libclang`，`[ui]` 含 `fastapi`/`httpx`，`[all]` 安装全量工具链），然后切到要监督的 Git 仓库。语言适配器由 `trevidev.adapters.registry` 按快照语言惰性加载（纯 Python 仓库或 `languages: ["python"]` 不加载 C++ / `libclang`），并通过 `probe_tools` 探测运行时工具（`pyright` 支持 `TREVIDEV_PYRIGHT`、`PATH` 与当前 Python 环境目录；C++ 探测 `libclang`/`clang++`/`nm`）。以下命令可在新仓库直接使用。
 
 ```sh
 trevidev init --json
