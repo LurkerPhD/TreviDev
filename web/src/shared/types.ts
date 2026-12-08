@@ -115,6 +115,7 @@ export interface ReportNode {
   syntheticChildren?: ReportNode[];
   isFileSubmodule?: boolean;
   parentModuleId?: string;
+  isTestNode?: boolean;
 }
 
 export interface EdgeIssue {
@@ -192,6 +193,8 @@ export interface ViewerReport {
   blind_spots?: Array<Record<string, unknown>>;
   navigation?: NavigationPayload;
   unowned_files?: string[];
+  test_files?: string[];
+  test_classification?: Record<string, string[]>;
 }
 
 export interface ViewerPayload {

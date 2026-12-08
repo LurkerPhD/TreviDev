@@ -557,6 +557,7 @@ function FlowBoard({
   focusStack,
   selectedNode,
   showInfra,
+  showTests,
   diffOnly,
   query,
   layoutNonce,
@@ -574,6 +575,7 @@ function FlowBoard({
   focusStack: string[];
   selectedNode: string | null;
   showInfra: boolean;
+  showTests: boolean;
   diffOnly: boolean;
   query: string;
   layoutNonce: number;
@@ -719,9 +721,10 @@ function FlowBoard({
     const visibleNodes = rawPool.filter(
       n =>
         n.design_id === expandedId ||
-        showInfra ||
-        n.module_role !== 'infrastructure' ||
-        (model.problems.get(n.design_id) || []).length > 0,
+        ((showTests || !model.isTestNode(n)) &&
+          (showInfra ||
+            n.module_role !== 'infrastructure' ||
+            (model.problems.get(n.design_id) || []).length > 0)),
     );
     const visSet = new Set(visibleNodes.map(n => n.design_id));
     const baseEdges = useParentContext ? parentInternal!.edges : model.topEdges;
@@ -1215,7 +1218,7 @@ function FlowBoard({
     } else {
       requestAnimationFrame(() => void fitView({ duration: 340, padding: 0.12 }));
     }
-  }, [model, focusKey, showInfra, layoutNonce, animateNodesTo, setEdges, fitView, fitBounds]);
+  }, [model, focusKey, showInfra, showTests, layoutNonce, animateNodesTo, setEdges, fitView, fitBounds]);
 
   useEffect(() => {
     void computeScene();
@@ -1487,6 +1490,7 @@ function bootstrap() {
             focusStack={[...state.focusStack]}
             selectedNode={state.selectedNode}
             showInfra={state.showInfra}
+            showTests={state.showTests}
             diffOnly={state.diffOnly}
             query={state.query}
             layoutNonce={layoutNonce}

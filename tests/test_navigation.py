@@ -73,3 +73,69 @@ def test_summary_detail_is_bound_to_the_measured_snapshot(tmp_path: Path) -> Non
     assert "return 1" in full["navigation"]["sources"]["api.py"]
     assert summary["location_count"] == len(full["locations"])
     assert summary["delta_counts"] == {k: len(v) for k, v in full["delta"].items()}
+
+
+def test_classify_test_files_blind_mode_and_false_positive_guards() -> None:
+    from adh.interfaces.navigation import classify_test_files
+
+    files: dict[str, bytes] = {
+        "pkg/core.py": b"def calc(x: int) -> int:\n    return x + 1\n",
+        "pkg/new_unreferenced.py": b"def helper(x: int) -> int:\n    return x * 2\n",
+        "examples/demo.py": b"def test_demo() -> None:\n    print('hi')\n",
+        "spec/__init__.py": b"",
+        "spec/sub/__init__.py": b"",
+        "spec/sub/helpers.py": b"def make_value() -> int:\n    return 3\n",
+        "spec/sub/check_core.py": (
+            b"import pytest\n"
+            b"from pkg.core import calc\n"
+            b"from pkg.new_unreferenced import helper\n"
+            b"from spec.sub.helpers import make_value\n\n"
+            b"def test_ok() -> None:\n"
+            b"    assert calc(helper(make_value())) == 7\n"
+        ),
+        "declared_tests/custom.py": b"import pytest\n\ndef test_custom() -> None:\n    assert True\n",
+    }
+    file_edges: list[dict[str, object]] = [
+        {"source": "spec/sub/check_core.py", "target": "pkg/core.py"},
+        {"source": "spec/sub/check_core.py", "target": "pkg/new_unreferenced.py"},
+        {"source": "spec/sub/check_core.py", "target": "spec/sub/helpers.py"},
+    ]
+    res = classify_test_files(
+        files,
+        file_edges,
+        declared_files={"declared_tests/custom.py"},
+        blind=True,
+    )
+    assert set(res) == {
+        "spec/__init__.py",
+        "spec/sub/__init__.py",
+        "spec/sub/helpers.py",
+        "spec/sub/check_core.py",
+    }
+    assert res["spec/sub/helpers.py"] == ["graph:test_only_support"]
+    assert res["spec/__init__.py"] == ["graph:test_package_init"]
+    assert res["spec/sub/__init__.py"] == ["graph:test_package_init"]
+    assert "pkg/core.py" not in res
+    assert "pkg/new_unreferenced.py" not in res
+    assert "examples/demo.py" not in res
+    assert "declared_tests/custom.py" not in res
+
+
+def test_attach_navigation_emits_test_files_for_viewer(tmp_path: Path) -> None:
+    from adh.adapters.python import observe
+    from adh.contracts.models import ContractGraph, GuardrailConfig
+    from adh.engine.analysis import analyze
+    from adh.engine.bootstrap import bootstrap_graph
+    from adh.interfaces.navigation import attach_navigation
+
+    files = {
+        "pkg/core.py": b"def calc(x: int) -> int:\n    return x\n",
+        "tests/test_core.py": b"import pytest\nfrom pkg.core import calc\n\ndef test_calc() -> None:\n    assert calc(1) == 1\n",
+    }
+    ir = observe("snap-nav-test", files)
+    declared = ContractGraph(baseline_ref="main")
+    observed = bootstrap_graph(ir, "main")
+    report = analyze(declared, ir)
+    attach_navigation(report, tmp_path, files, GuardrailConfig(), ir.files, observed, declared)
+    assert report["test_files"] == ["tests/test_core.py"]
+    assert "tests/test_core.py" in report["test_classification"]

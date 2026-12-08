@@ -16,6 +16,7 @@ export interface ShellState {
   selectedNode: string | null;
   selectedEdge: ReportEdge | null;
   showInfra: boolean;
+  showTests: boolean;
   diffOnly: boolean;
   query: string;
   lastPreview: Record<string, unknown> | null;
@@ -139,6 +140,7 @@ export function mountWorkbenchShell(
     selectedNode: null,
     selectedEdge: null,
     showInfra: true,
+    showTests: false,
     diffOnly: curModel.hasDelta,
     query: '',
     lastPreview: null,
@@ -188,6 +190,14 @@ export function mountWorkbenchShell(
   infraChk.checked = true;
   infraLbl.append(infraChk, document.createTextNode(' 显示基础设施依赖'));
 
+  const testsLbl = el('label', null, 'chk');
+  const testsChk = el('input');
+  testsChk.type = 'checkbox';
+  testsChk.checked = state.showTests;
+  const testsChkText = document.createTextNode(` 显示测试 (${curModel.testFileSet.size})`);
+  testsLbl.append(testsChk, testsChkText);
+  testsLbl.style.display = curModel.testFileSet.size > 0 ? '' : 'none';
+
   const diffLbl = el('label', null, 'chk');
   const diffChk = el('input');
   diffChk.type = 'checkbox';
@@ -222,9 +232,9 @@ export function mountWorkbenchShell(
   if (isLive) {
     deltaBtn.style.display = 'none';
     updatePinAllBtn();
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, diffLbl, toggleInspBtn, createModBtn, pinAllBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, toggleInspBtn, createModBtn, pinAllBtn);
   } else {
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, diffLbl, toggleInspBtn, createModBtn, deltaBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, toggleInspBtn, createModBtn, deltaBtn);
   }
   header.append(brand, toolbar);
 
@@ -235,13 +245,20 @@ export function mountWorkbenchShell(
     metricsEl.replaceChildren();
     const prog = curModel.report.progress || {};
     const mods = curModel.report.modalities || {};
+    const unownedList = curModel.report.unowned_files || [];
+    const businessUnowned = unownedList.length
+      ? unownedList.filter(p => !curModel.testFileSet.has(p)).length
+      : Math.max(0, (prog.unowned_files ?? 0) - curModel.testFileSet.size);
     const metricCards: Array<[string, string, string]> = [
       ['契约匹配度', `${prog.matched ?? 0} / ${prog.total ?? 0}`, ''],
       ['违规依赖', String(prog.forbidden_edges ?? 0), (prog.forbidden_edges || 0) > 0 ? 'bad' : ''],
-      ['未归属文件', String(prog.unowned_files ?? 0), (prog.unowned_files || 0) > 0 ? 'warn' : ''],
+      ['未归属文件', String(businessUnowned), businessUnowned > 0 ? 'warn' : ''],
       ['循环依赖组', String(curModel.cycles.length), curModel.cycles.length > 0 ? 'warn' : ''],
       ['确定/推测/未知边', `${mods.must ?? 0}/${mods.may ?? 0}/${mods.unknown ?? 0}`, ''],
     ];
+    if (curModel.testFileSet.size > 0) {
+      metricCards.push(['已排除测试文件', String(curModel.testFileSet.size), '']);
+    }
     for (const [k, v, cls] of metricCards) {
       const mc = el('div', null, 'metric-card ' + cls);
       mc.append(el('div', k, 'k'), el('div', v, 'v'));
@@ -1171,6 +1188,19 @@ export function mountWorkbenchShell(
       if (curModel.bridgeSet.size) sigSec.append(el('div', `SAR 桥接节点: ${[...curModel.bridgeSet].join(', ')}`, 'row'));
       if (blindCount > 0) sigSec.append(el('div', `未知模态盲区调用点: ${blindCount} 处`, 'row warn'));
       asideBody.append(sigSec);
+
+      if (curModel.testFileSet.size > 0) {
+        const tDetails = el('details', null, 'edit-group');
+        tDetails.append(el('summary', `已排除测试文件 (${curModel.testFileSet.size})`));
+        for (const p of [...curModel.testFileSet].sort()) {
+          const r = el('div', null, 'row');
+          r.append(el('code', p));
+          const reasons = curModel.testClassification[p] || [];
+          if (reasons.length) r.append(el('div', reasons.join(', '), 'subline'));
+          tDetails.append(r);
+        }
+        asideBody.append(tDetails);
+      }
       return;
     }
 
@@ -1223,6 +1253,8 @@ export function mountWorkbenchShell(
     curPayload = nextPayload;
     curModel = nextModel;
     sublineEl.textContent = formatMetaLine(curModel);
+    testsLbl.style.display = curModel.testFileSet.size > 0 ? '' : 'none';
+    testsChkText.textContent = ` 显示测试 (${curModel.testFileSet.size})`;
     diffLbl.style.display = curModel.hasDelta ? '' : 'none';
     if (!curModel.hasDelta) {
       state.diffOnly = false;
@@ -1273,6 +1305,10 @@ export function mountWorkbenchShell(
   };
   infraChk.onchange = () => {
     state.showInfra = infraChk.checked;
+    onStateChange();
+  };
+  testsChk.onchange = () => {
+    state.showTests = testsChk.checked;
     onStateChange();
   };
   diffChk.onchange = () => {

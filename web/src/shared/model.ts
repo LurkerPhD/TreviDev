@@ -23,7 +23,10 @@ export interface ArchModel {
   removedPhantomEdges: ReportEdge[];
   diffOneHopIds: Set<string>;
   fileToOwner: Map<string, string>;
+  testFileSet: Set<string>;
+  testClassification: Record<string, string[]>;
   isLooseFileNode: (n: ReportNode | undefined) => boolean;
+  isTestNode: (n: ReportNode | undefined) => boolean;
   archChildren: (mod: ReportNode) => ReportNode[];
   focusPathFor: (modId: string) => string[];
   rootOf: (id: string) => string;
@@ -114,18 +117,35 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     n!.members[0] === n!.design_id &&
     !childrenMap.has(n!.design_id);
 
+  const testFileSet = new Set(Array.isArray(report.test_files) ? report.test_files : []);
+  const testClassification =
+    report.test_classification && typeof report.test_classification === 'object' ? report.test_classification : {};
+  const isTestNode = (n: ReportNode | undefined): boolean =>
+    Boolean(
+      n &&
+        (n.isTestNode ||
+          (n.status === 'observed' &&
+            (n.members || []).length > 0 &&
+            (n.members || []).every(m => testFileSet.has(m)))),
+    );
+
   const looseBuckets = new Map<string, ReportNode[]>();
+  const testLooseBuckets = new Map<string, ReportNode[]>();
   const topNodes: ReportNode[] = [];
   const topOwnerOfRaw = new Map<string, string>();
 
   for (const n of rawNodes) {
     if (n.parent) continue;
     const slash = n.design_id.indexOf('/');
-    if (isLooseFileNode(n) && slash > 0) {
+    const loose = isLooseFileNode(n);
+    const isTest = loose && testFileSet.has(n.design_id);
+    if (isTest) n.isTestNode = true;
+    if (loose && slash > 0) {
       const dir = n.design_id.slice(0, slash);
-      const arr = looseBuckets.get(dir) || [];
+      const targetBuckets = isTest ? testLooseBuckets : looseBuckets;
+      const arr = targetBuckets.get(dir) || [];
       arr.push(n);
-      looseBuckets.set(dir, arr);
+      targetBuckets.set(dir, arr);
     } else {
       topNodes.push(n);
       topOwnerOfRaw.set(n.design_id, n.design_id);
@@ -133,39 +153,46 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
   }
 
   const syntheticGroups = new Map<string, ReportNode>();
-  for (const [dir, items] of looseBuckets) {
-    if (items.length < 2) {
-      for (const item of items) {
-        topNodes.push(item);
-        topOwnerOfRaw.set(item.design_id, item.design_id);
+  const registerBucket = (buckets: Map<string, ReportNode[]>, isTestBucket: boolean) => {
+    for (const [dir, items] of buckets) {
+      if (items.length < 2) {
+        for (const item of items) {
+          topNodes.push(item);
+          topOwnerOfRaw.set(item.design_id, item.design_id);
+        }
+        continue;
       }
-      continue;
+      const gid = isTestBucket ? `group:tests:${dir}` : `group:${dir}`;
+      const groupNode: ReportNode = {
+        design_id: gid,
+        name: `${dir}/`,
+        summary: isTestBucket
+          ? `测试目录（${dir}/，共 ${items.length} 个测试文件，已从架构视图排除）`
+          : `未归属目录（${dir}/，共 ${items.length} 个未纳入契约的文件）`,
+        module_role: 'domain',
+        lane: isTestBucket ? '测试目录' : '未归属目录',
+        parent: null,
+        members: items.flatMap(i => i.members || []),
+        contract_origin: null,
+        status: 'observed',
+        language: items[0]?.language || 'python',
+        effect_purity: 'effectful',
+        mutation_lock: 'unlocked',
+        cohesion: 1.0,
+        is_support_base: false,
+        interfaces: [],
+        data_types: [],
+        isSyntheticGroup: true,
+        syntheticChildren: items,
+        isTestNode: isTestBucket,
+      };
+      topNodes.push(groupNode);
+      syntheticGroups.set(gid, groupNode);
+      for (const item of items) topOwnerOfRaw.set(item.design_id, gid);
     }
-    const gid = `group:${dir}`;
-    const groupNode: ReportNode = {
-      design_id: gid,
-      name: `${dir}/`,
-      summary: `未归属目录（${dir}/，共 ${items.length} 个未纳入契约的文件）`,
-      module_role: 'domain',
-      lane: '未归属目录',
-      parent: null,
-      members: items.flatMap(i => i.members || []),
-      contract_origin: null,
-      status: 'observed',
-      language: items[0]?.language || 'python',
-      effect_purity: 'effectful',
-      mutation_lock: 'unlocked',
-      cohesion: 1.0,
-      is_support_base: false,
-      interfaces: [],
-      data_types: [],
-      isSyntheticGroup: true,
-      syntheticChildren: items,
-    };
-    topNodes.push(groupNode);
-    syntheticGroups.set(gid, groupNode);
-    for (const item of items) topOwnerOfRaw.set(item.design_id, gid);
-  }
+  };
+  registerBucket(looseBuckets, false);
+  registerBucket(testLooseBuckets, true);
 
   const rootOf = (id: string): string => {
     let cur = id;
@@ -598,7 +625,10 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     removedPhantomEdges,
     diffOneHopIds,
     fileToOwner,
+    testFileSet,
+    testClassification,
     isLooseFileNode,
+    isTestNode,
     archChildren,
     focusPathFor,
     rootOf,
