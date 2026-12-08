@@ -54,21 +54,21 @@ SQLite 使用 WAL。分支状态表按当前 Git ref 隔离，保存 spec_revisi
 
 ## 本地运行
 
-可选 Python 语义增强器实现 `adh.adapters.LanguageAdapter(snapshot_identity, files, cache) -> ObservationIR`，可传给 `assess_pair(repo, candidate, baseline, adapter=...)`。该扩展点和内置 AST 使用相同的快照与来源校验。
+可选 Python 语义增强器实现 `trevidev.adapters.LanguageAdapter(snapshot_identity, files, cache) -> ObservationIR`，可传给 `assess_pair(repo, candidate, baseline, adapter=...)`。该扩展点和内置 AST 使用相同的快照与来源校验。
 
-使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`（可选扩展：`[python]` 含 `pytest`/`pyright`，`[cpp]` 含 `libclang`，`[ui]` 含 `fastapi`/`httpx`，`[all]` 安装全量工具链），然后切到要监督的 Git 仓库。语言适配器由 `adh.adapters.registry` 按快照语言惰性加载（纯 Python 仓库或 `languages: ["python"]` 不加载 C++ / `libclang`），并通过 `probe_tools` 探测运行时工具（`pyright` 支持 `ADH_PYRIGHT`、`PATH` 与当前 Python 环境目录；C++ 探测 `libclang`/`clang++`/`nm`）。以下命令可在新仓库直接使用。
+使用 Python 3.12+ 和 Git。在 CodeMap 根目录安装 `python -m pip install -e .`（可选扩展：`[python]` 含 `pytest`/`pyright`，`[cpp]` 含 `libclang`，`[ui]` 含 `fastapi`/`httpx`，`[all]` 安装全量工具链），然后切到要监督的 Git 仓库。语言适配器由 `trevidev.adapters.registry` 按快照语言惰性加载（纯 Python 仓库或 `languages: ["python"]` 不加载 C++ / `libclang`），并通过 `probe_tools` 探测运行时工具（`pyright` 支持 `TREVIDEV_PYRIGHT`、`PATH` 与当前 Python 环境目录；C++ 探测 `libclang`/`clang++`/`nm`）。以下命令可在新仓库直接使用。
 
 ```sh
-adh init --json
-adh graph create-module domain --member src/core.py --purity pure --json
-adh pin domain --actor maintainer --json
-adh lock tests/protected/oracle.py --path --lock frozen --json
-adh check --json
-adh observe [--repo /path/to/repo --scope "src/*" --out-contract /tmp/c.yaml --out /tmp/xray.html]
-adh xray --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/xray.html]
-adh diff HEAD --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/diff.html]
+trevidev init --json
+trevidev graph create-module domain --member src/core.py --purity pure --json
+trevidev pin domain --actor maintainer --json
+trevidev lock tests/protected/oracle.py --path --lock frozen --json
+trevidev check --json
+trevidev observe [--repo /path/to/repo --scope "src/*" --out-contract /tmp/c.yaml --out /tmp/xray.html]
+trevidev xray --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/xray.html]
+trevidev diff HEAD --html [--repo /path/to/repo --contract /tmp/c.yaml --out /tmp/diff.html]
 ```
 
-运行 `adh init --install-hooks` 会合并 Claude Code 的 Edit/Write/NotebookEdit 与 Stop 配置，并接续既有 Git pre-commit。宿主事件通过 stdin 传入 JSON；PreToolUse 可拒绝写入，PostToolUse 在写入后返回诊断，Stop 和 Git 执行终审。见 [Claude Code Hooks 协议](https://code.claude.com/docs/en/hooks)。终审从 Git blob 重新解析，离线投影可复用带校验的每文件 SHA256 缓存。锁定文件与策略同批改动时仍校验原基线策略。`adh check`/`lint` 遇到 hard_block 返回 1，参数或运行错误返回 2；xray/diff 保留违规供检查。单文件 HTML 分别写入 `.adh/out/architecture.html` 和 `.adh/out/diff.html`。
+运行 `trevidev init --install-hooks` 会合并 Claude Code 的 Edit/Write/NotebookEdit 与 Stop 配置，并接续既有 Git pre-commit。宿主事件通过 stdin 传入 JSON；PreToolUse 可拒绝写入，PostToolUse 在写入后返回诊断，Stop 和 Git 执行终审。见 [Claude Code Hooks 协议](https://code.claude.com/docs/en/hooks)。终审从 Git blob 重新解析，离线投影可复用带校验的每文件 SHA256 缓存。锁定文件与策略同批改动时仍校验原基线策略。`trevidev check`/`lint` 遇到 hard_block 返回 1，参数或运行错误返回 2；xray/diff 保留违规供检查。单文件 HTML 分别写入 `.trevidev/out/architecture.html` 和 `.trevidev/out/diff.html`。
 
-SQLite 的 `state(baseline_ref PRIMARY KEY, spec_revision, state_version, analysis_generation, snapshot_identity)` 记录分支状态，`syntax_cache(key PRIMARY KEY, value)` 保存解析事实。图命令在 `BEGIN IMMEDIATE` 内重新读取 YAML。设计变更作废在途分析代数，下一次新快照发布才推进 state_version。批量修改可用 `adh graph apply-delta changes.yaml --approve --expected-revision N` 拒绝过时的期望态修订。
+SQLite 的 `state(baseline_ref PRIMARY KEY, spec_revision, state_version, analysis_generation, snapshot_identity)` 记录分支状态，`syntax_cache(key PRIMARY KEY, value)` 保存解析事实。图命令在 `BEGIN IMMEDIATE` 内重新读取 YAML。设计变更作废在途分析代数，下一次新快照发布才推进 state_version。批量修改可用 `trevidev graph apply-delta changes.yaml --approve --expected-revision N` 拒绝过时的期望态修订。

@@ -9,19 +9,19 @@ from pathlib import Path
 import yaml
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.engine.analysis import analyze
-from adh.engine.bootstrap import bootstrap_graph
-from adh.engine.clustering import SARParams, run_sar
-from adh.engine.mutations import apply_delta
-from adh.engine.report_md import render_report_markdown
-from adh.interfaces.cli import app
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.engine.analysis import analyze
+from trevidev.engine.bootstrap import bootstrap_graph
+from trevidev.engine.clustering import SARParams, run_sar
+from trevidev.engine.mutations import apply_delta
+from trevidev.engine.report_md import render_report_markdown
+from trevidev.interfaces.cli import app
+from trevidev.storage import config
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests" / "benchmarks" / "corpus.yaml"
-CORPUS_CACHE = ROOT / ".adh_tmp" / "corpus"
+CORPUS_CACHE = ROOT / ".trevidev_tmp" / "corpus"
 
 
 def _workspace_files(base: Path, subdir: str, exclude_parts: list[str]) -> dict[str, bytes]:
@@ -54,7 +54,7 @@ def _blob_files(repo_dir: Path, commit_sha: str, subdir: str, exclude_parts: lis
 def test_corpus_manifest_schema_and_replay() -> None:
     data = yaml.safe_load(MANIFEST.read_text(encoding="utf-8"))
     entries = data["entries"]
-    assert [e["id"] for e in entries] == ["adh", "httpx", "rich", "pdm"]
+    assert [e["id"] for e in entries] == ["trevidev", "httpx", "rich", "pdm"]
 
     for entry in entries:
         if entry["local"]:
@@ -134,7 +134,7 @@ def test_httpx_two_version_graph_edit_and_diff_non_overwrite() -> None:
     assert "httpx/_compat.py" in report["delta"]["removed_files"]
     assert "httpx/_client.py" in report["delta"]["modified_files"]
     assert ["httpx.core._types", "httpx.core._decoders"] in report["delta"]["removed_edges"]
-    assert "# ADH Architecture Brief" in md and "## Delta & Findings" in md
+    assert "# TreviDev Architecture Brief" in md and "## Delta & Findings" in md
 
 
 def test_cli_markdown_report_export(tmp_path: Path, monkeypatch) -> None:
@@ -160,17 +160,17 @@ def test_cli_markdown_report_export(tmp_path: Path, monkeypatch) -> None:
     )
     assert res.exit_code == 0
     assert ext_contract.is_file() and ext_report.is_file()
-    assert not (repo_dir / ".adh").exists()
-    assert "# ADH Architecture Brief" in ext_report.read_text(encoding="utf-8")
+    assert not (repo_dir / ".trevidev").exists()
+    assert "# TreviDev Architecture Brief" in ext_report.read_text(encoding="utf-8")
 
-    # Inside an initialized repo, --report writes .adh/out/report.md for xray and diff
+    # Inside an initialized repo, --report writes .trevidev/out/report.md for xray and diff
     config.initialize(repo_dir, "main")
-    git.git(repo_dir, "add", ".adh", ".gitignore")
-    git.git(repo_dir, "commit", "-qm", "init adh")
+    git.git(repo_dir, "add", ".trevidev", ".gitignore")
+    git.git(repo_dir, "commit", "-qm", "init trevidev")
     monkeypatch.chdir(repo_dir)
     xray_res = runner.invoke(app, ["xray", "--report", "--json"], catch_exceptions=False)
     assert xray_res.exit_code == 0
-    assert (repo_dir / ".adh/out/report.md").is_file()
+    assert (repo_dir / ".trevidev/out/report.md").is_file()
 
     (repo_dir / "src/a.py").write_text("def greet(name: str) -> str:\n    return name\n")
     diff_report = tmp_path / "diff.md"

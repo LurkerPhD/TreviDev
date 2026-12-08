@@ -1,4 +1,4 @@
-"""Declarative glossary generator and alignment checker for ADH.
+"""Declarative glossary generator and alignment checker for TreviDev.
 
 Usage:
   python3 tools/glossary_sync.py --generate   # regenerate docs/glossary.md and schemas/vocabulary.json
@@ -39,7 +39,7 @@ def render_glossary_md(data: dict[str, Any], source_hash: str) -> str:
     lines = [
         f"<!-- GENERATED FROM docs/glossary.yaml | source_hash: {source_hash} | DO NOT EDIT DIRECTLY -->",
         "",
-        "# ADH 全局统一术语表（自动生成）",
+        "# TreviDev 全局统一术语表（自动生成）",
         "",
         f"> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v{data.get('hld_version', '?')} · **Source Hash**：`{source_hash}`  ",
         "> 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。",
@@ -140,8 +140,8 @@ def extract_python_enum_values(py_path: Path, symbol: str, kind: str) -> list[st
 # ------------------------------------------------------------------ 5 alignment gates
 _IGNORED_AGENT_MD_PREFIXES = (
     ".git/",
-    ".adh/",
-    ".adh_tmp/",
+    ".trevidev/",
+    ".trevidev_tmp/",
     "docs/research/",
     "docs/plan/",
     ".venv/",
@@ -160,10 +160,10 @@ def _scan_files(root: Path) -> list[Path]:
         d = root / folder
         if d.is_dir():
             candidates.extend(sorted(d.glob("*.md")))
-    contract = root / ".adh" / "contracts.yaml"
+    contract = root / ".trevidev" / "contracts.yaml"
     if contract.is_file():
         candidates.append(contract)
-    for subtree in ("spikes", "adh", ".adh/rules"):
+    for subtree in ("spikes", "trevidev", ".trevidev/rules"):
         folder = root / subtree
         for pat in ("*.py", "*.yaml", "*.yml"):
             candidates.extend(sorted(folder.rglob(pat)))
@@ -465,7 +465,7 @@ def _gate7_judgment_literals(root: Path, data: dict[str, Any]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ADH glossary generator & declarative alignment checker")
+    parser = argparse.ArgumentParser(description="TreviDev glossary generator & declarative alignment checker")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--generate", action="store_true", help="Regenerate docs/glossary.md and schemas/vocabulary.json")
     group.add_argument("--check", action="store_true", help="Run all 5 deterministic alignment gates")

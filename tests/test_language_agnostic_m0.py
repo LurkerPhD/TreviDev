@@ -4,18 +4,18 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from adh.adapters import FactCache
-from adh.adapters.registry import (
+from trevidev.adapters import FactCache
+from trevidev.adapters.registry import (
     LanguageFrontend, merge_observations, observe_languages, probe_tools,
     register_frontend, unregister_frontend,
 )
-from adh.contracts.models import (
+from trevidev.contracts.models import (
     ContractGraph, DataType, GuardrailConfig, Module, ObservationIR, ObservedEdge,
     ObservedSymbol, Provenance, PublicInterface, Relation,
 )
-from adh.engine.analysis import analyze
-from adh.engine.bootstrap import bootstrap_graph
-from adh.engine.reconciliation import reconcile
+from trevidev.engine.analysis import analyze
+from trevidev.engine.bootstrap import bootstrap_graph
+from trevidev.engine.reconciliation import reconcile
 
 
 def _dummy_observe(oid: str, files: dict[str, bytes], cache: FactCache | None = None) -> ObservationIR:
@@ -183,10 +183,10 @@ def test_engine_core_contains_no_hardcoded_language_checks() -> None:
     root = Path(__file__).resolve().parents[1]
     forbidden = ('"python"', '"cpp"', '".py"', '".cpp"', "'python'", "'cpp'", "'.py'", "'.cpp'")
     for rel in (
-        "adh/engine/reconciliation.py",
-        "adh/engine/bootstrap.py",
-        "adh/engine/analysis.py",
-        "adh/engine/dependencies.py",
+        "trevidev/engine/reconciliation.py",
+        "trevidev/engine/bootstrap.py",
+        "trevidev/engine/analysis.py",
+        "trevidev/engine/dependencies.py",
     ):
         text = (root / rel).read_text(encoding="utf-8")
         for token in forbidden:

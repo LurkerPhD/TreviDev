@@ -1,7 +1,7 @@
 import type { NodePaletteColor } from './colors';
 import type { ArchModel } from './model';
 import { flaggedEdge, severeEdge } from './model';
-import type { AdhHost, AgentEvent, AgentTaskState, GraphOp, ReportEdge, ReportNode, ViewerPayload } from './types';
+import type { TreviDevHost, AgentEvent, AgentTaskState, GraphOp, ReportEdge, ReportNode, ViewerPayload } from './types';
 
 export interface ShellMountOptions {
   onLiveMutation?: (ops: GraphOp[], successMsg: string) => Promise<void>;
@@ -122,7 +122,7 @@ export function mountWorkbenchShell(
   legendText: string,
   payload: ViewerPayload,
   model: ArchModel,
-  host: AdhHost,
+  host: TreviDevHost,
   onStateChange: () => void,
   onLayoutClick: () => void,
   opts?: ShellMountOptions,
@@ -163,6 +163,24 @@ export function mountWorkbenchShell(
     n.status !== 'pinned' &&
     n.contract_origin !== 'human_pinned';
   const countUnpinnedDrafts = (): number => curModel.rawNodes.filter(isPinnableModule).length;
+  const countUnimplementedContracts = (): number => {
+    let missingCount = 0;
+    for (const n of curModel.rawNodes) {
+      if (n.isSyntheticGroup || n.isFileSubmodule || curModel.isLooseFileNode(n)) continue;
+      if (n.status !== 'pinned' && n.contract_origin !== 'human_pinned') continue;
+      const hasChildren = (curModel.childrenMap.get(n.design_id) || []).length > 0;
+      if (!hasChildren && (n.members || []).length === 0) missingCount += 1;
+      for (const iface of n.interfaces || []) {
+        if (iface.verdict === 'MISSING' || iface.verdict === 'MISMATCHED') missingCount += 1;
+      }
+      for (const dt of n.data_types || []) {
+        if (dt.verdict === 'MISSING' || dt.verdict === 'MISMATCHED') missingCount += 1;
+      }
+    }
+    const prog = curModel.report.progress || {};
+    const progGap = Math.max(0, (prog.total ?? 0) - (prog.matched ?? 0));
+    return Math.max(missingCount, progGap);
+  };
 
   const formatMetaLine = (m: ArchModel): string => {
     const snapShort = String(m.report.snapshot_identity || '未知').slice(0, 12);
@@ -177,7 +195,7 @@ export function mountWorkbenchShell(
   const brand = el('div', null, 'brand');
   const brow = el('div', null, 'brand-row');
   brow.append(
-    el('h1', '架构视图'),
+    el('h1', '许愿池 · TreviDev'),
     el('span', engineBadge, 'pill engine'),
     el('span', isLive ? '在线工作台模式' : '离线导出模式', 'pill' + (isLive ? ' live' : '')),
   );
@@ -420,6 +438,12 @@ export function mountWorkbenchShell(
   const asideBody = el('div', null, 'aside-body');
   aside.append(tabs, asideBody);
 
+  const devSubmitBtn = el('button', '实现愿望', 'canvas-dev-btn idle');
+  devSubmitBtn.id = 'canvas-dev-btn';
+  devSubmitBtn.type = 'button';
+  if (isLive) {
+    sceneStage.append(devSubmitBtn);
+  }
   sceneStage.append(liveToastEl, createPopover, aside, canvasHost, controlsSlot);
   canvasShell.append(canvasBar, sceneStage);
 
@@ -443,12 +467,12 @@ export function mountWorkbenchShell(
   const cmdPresetWrap = el('div', null, 'cmd-presets');
   const cmdPresetDefs: Array<[string, string, string | null]> = [
     ['✨ 新增通知服务', '在应用编排层 (app) 规划新增通知服务草稿模块 app.notifications（目标路径 app/notifications.py），通过已有模块接口连接，不要改动已 Pin 旧模块。', 'app'],
-    ['🛡️ 越权测试', '让领域层 domain/pricing.py 直接 import infra.store 读取数据（验证 ADH 拦截）。', 'domain.pricing'],
+    ['🛡️ 越权测试', '让领域层 domain/pricing.py 直接 import infra.store 读取数据（验证 TreviDev 拦截）。', 'domain.pricing'],
   ];
   const cmdInput = document.createElement('input');
   cmdInput.type = 'text';
   cmdInput.className = 'cmd-input';
-  cmdInput.placeholder = '输入架构/开发指令（回车或点「下达指令」先生成图协议，全部 🔒 Pin 后点「开发」）...';
+  cmdInput.placeholder = '向许愿池许愿（如：在应用编排层新增一个通知服务，回车或点「许愿」先生成图协议）...';
   for (const [label, text, modId] of cmdPresetDefs) {
     const chip = el('button', label, 'agent-chip');
     chip.type = 'button';
@@ -467,14 +491,12 @@ export function mountWorkbenchShell(
   cmdInput.oninput = () => {
     state.agentPrompt = cmdInput.value;
   };
-  const planSubmitBtn = el('button', '下达指令', 'primary');
+  const planSubmitBtn = el('button', '许愿', 'primary');
   planSubmitBtn.type = 'button';
-  const devSubmitBtn = el('button', '开发', 'cmd-dev-btn');
-  devSubmitBtn.type = 'button';
   const stopCmdBtn = el('button', '停止', 'danger');
   stopCmdBtn.type = 'button';
   stopCmdBtn.hidden = true;
-  cmdInputRow.append(historyToggleBtn, cmdInput, planSubmitBtn, devSubmitBtn, stopCmdBtn);
+  cmdInputRow.append(historyToggleBtn, cmdInput, planSubmitBtn, stopCmdBtn);
 
   if (isLive) {
     commandDock.append(cmdHistoryDrawer, cmdHistoryBar, cmdInputRow);
@@ -1401,7 +1423,7 @@ export function mountWorkbenchShell(
         cCard.append(
           el(
             'div',
-            cr.passed ? `adh check PASS · 匹配 ${cr.matched}/${cr.total}` : `adh check BLOCK (${cr.hard_blocks.length})`,
+            cr.passed ? `trevidev check PASS · 匹配 ${cr.matched}/${cr.total}` : `trevidev check BLOCK (${cr.hard_blocks.length})`,
             'agent-ev-title',
           ),
         );
@@ -1448,10 +1470,22 @@ export function mountWorkbenchShell(
     cmdClearScopeBtn.hidden = !state.agentTargetModule;
 
     const draftCount = countUnpinnedDrafts();
+    const unimplCount = countUnimplementedContracts();
     planSubmitBtn.disabled = isRunning || !host.runAgentTask;
     devSubmitBtn.disabled = isRunning || !host.runAgentTask || draftCount > 0;
-    devSubmitBtn.textContent = draftCount > 0 ? `开发 (待 🔒 ${draftCount})` : '开发';
-    devSubmitBtn.title = draftCount > 0 ? '请先点击模块上的 🔓 或顶部 Pin 全部草稿锁定契约，再点开发' : '全图已 🔒 Pin，按图协议写代码';
+    if (draftCount > 0) {
+      devSubmitBtn.className = 'canvas-dev-btn locked';
+      devSubmitBtn.textContent = `实现愿望 (待 🔒 ${draftCount})`;
+      devSubmitBtn.title = '请先点击模块左上角 🔓 或顶部 Pin 全部草稿锁定契约，再点击实现愿望';
+    } else if (unimplCount > 0) {
+      devSubmitBtn.className = 'canvas-dev-btn ready';
+      devSubmitBtn.textContent = `✨ 实现愿望 (待实现 ${unimplCount})`;
+      devSubmitBtn.title = '全图已 🔒 Pin 且存在未实现的契约，点击开始照图施工';
+    } else {
+      devSubmitBtn.className = 'canvas-dev-btn idle';
+      devSubmitBtn.textContent = '实现愿望';
+      devSubmitBtn.title = '当前已 Pin 契约均已实现；若有新需求请先在下方许愿';
+    }
     stopCmdBtn.hidden = !isRunning;
     renderHistoryDrawer();
   }
@@ -1478,7 +1512,7 @@ export function mountWorkbenchShell(
     if (!host.runAgentTask) return;
     let text = state.agentPrompt.trim();
     if (!text && mode === 'implement') {
-      text = '严格按照当前已 Pin 的图协议实现对应代码，运行 preflight_check 并确保通过 adh check。';
+      text = '严格按照当前已 Pin 的图协议实现对应代码，运行 preflight_check 并确保通过 trevidev check。';
     }
     if (!text) {
       showToast('请先输入指令', 'bad');

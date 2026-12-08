@@ -57,7 +57,7 @@ def test_render_index_html_escapes_and_includes_metrics_without_showcase() -> No
 def test_load_entries_unknown_id_raises(tmp_path: Path) -> None:
     manifest = tmp_path / "corpus.yaml"
     manifest.write_text(
-        'schema_version: "1.0"\nentries:\n  - id: adh\n    local: true\n',
+        'schema_version: "1.0"\nentries:\n  - id: trevidev\n    local: true\n',
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="unknown example id"):
@@ -115,7 +115,7 @@ def test_run_examples_end_to_end_local_repo_and_bg_server(
             assert resp.status == 200
             html_text = resp.read().decode("utf-8")
             assert "mini.html" in html_text
-            assert "ADH 架构可视化示例汇总" in html_text
+            assert "TreviDev 架构可视化示例汇总" in html_text
     finally:
         if isinstance(server_pid, int) and server_pid > 0:
             try:
@@ -194,7 +194,7 @@ def test_run_examples_defaults_to_live_describe(
 ) -> None:
     manifest = tmp_path / "corpus.yaml"
     manifest.write_text(
-        'schema_version: "1.0"\nentries:\n  - id: adh\n    local: true\n',
+        'schema_version: "1.0"\nentries:\n  - id: trevidev\n    local: true\n',
         encoding="utf-8",
     )
     out_dir = tmp_path / "out"
@@ -212,15 +212,15 @@ def test_run_examples_defaults_to_live_describe(
         seen.append(describe)
         return {
             "id": str(entry["id"]),
-            "title": "adh",
+            "title": "trevidev",
             "description": "desc",
-            "file": "adh.html",
+            "file": "trevidev.html",
             "metrics": {},
         }
 
     monkeypatch.setattr(run_examples, "build_example", fake_build)
-    assert run_examples.main(["--only", "adh", "--manifest", str(manifest), "--out-dir", str(out_dir), "--json"]) == 0
+    assert run_examples.main(["--only", "trevidev", "--manifest", str(manifest), "--out-dir", str(out_dir), "--json"]) == 0
     capsys.readouterr()
-    assert run_examples.main(["--only", "adh", "--manifest", str(manifest), "--out-dir", str(out_dir), "--no-describe", "--json"]) == 0
+    assert run_examples.main(["--only", "trevidev", "--manifest", str(manifest), "--out-dir", str(out_dir), "--no-describe", "--json"]) == 0
     capsys.readouterr()
     assert seen == [True, False]

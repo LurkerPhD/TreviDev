@@ -650,6 +650,7 @@ aside.inspect-popover {
 }
 aside.inspect-popover[hidden] { display: none; }
 .command-dock {
+  position: relative;
   background: rgba(255, 255, 255, 0.66);
   border-top: 1px solid rgba(148, 163, 184, 0.24);
   padding: 8px 12px 10px;
@@ -658,13 +659,23 @@ aside.inspect-popover[hidden] { display: none; }
   gap: 7px;
 }
 .cmd-history-drawer {
-  max-height: 220px;
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(100% + 8px);
+  z-index: 27;
+  max-height: 300px;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.20);
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(148, 163, 184, 0.24);
 }
 .cmd-history-drawer[hidden] { display: none; }
 .cmd-history-item {
@@ -733,16 +744,36 @@ aside.inspect-popover[hidden] { display: none; }
   border-color: rgba(15, 118, 110, 0.65);
   box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
 }
-.cmd-dev-btn {
-  background: #047857;
-  color: #ffffff;
-  border-color: #047857;
-  font-weight: 650;
+.canvas-dev-btn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 22;
+  padding: 7px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
-.cmd-dev-btn:disabled {
-  background: rgba(148, 163, 184, 0.25);
-  color: #64748b;
-  border-color: rgba(148, 163, 184, 0.35);
+.canvas-dev-btn.ready {
+  background: linear-gradient(135deg, #059669, #0f766e);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 10px 26px -6px rgba(5, 150, 105, 0.55), 0 0 0 3px rgba(16, 185, 129, 0.20);
+}
+.canvas-dev-btn.ready:hover { transform: translateY(-1px); }
+.canvas-dev-btn.idle {
+  background: rgba(255, 255, 255, 0.72);
+  color: #475569;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+.canvas-dev-btn.locked {
+  background: rgba(241, 245, 249, 0.72);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.28);
   cursor: not-allowed;
 }
 .tabs { display: flex; align-items: center; border-bottom: 1px solid rgba(148, 163, 184, 0.22); background: var(--glass-bg-soft); }

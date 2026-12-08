@@ -2,8 +2,8 @@ from hashlib import sha256
 
 import pytest
 
-from adh.adapters.python import observe
-from adh.contracts.models import ObservationIR
+from trevidev.adapters.python import observe
+from trevidev.contracts.models import ObservationIR
 from spikes.s11_python_edge_probe.probe import FIXTURE
 
 
@@ -77,9 +77,9 @@ def test_uncertain_imports_shadowing_and_errors_survive_observation():
 
 
 def test_file_anchors_duplicates_and_encoded_sources():
-    src = "# coding: latin1\n# @adh design_id=iface.f\ndef f(v: str) -> str:\n return 'café' + v\n".encode("latin1")
+    src = "# coding: latin1\n# @trevidev design_id=iface.f\ndef f(v: str) -> str:\n return 'café' + v\n".encode("latin1")
     assert observe("tree", {"one.py": src}).symbols[0].design_id == "iface.f"
-    ir = observe("tree", {"one.py": src, "two.py": src, "stray.py": b"# @adh design_id=absent\n"})
+    ir = observe("tree", {"one.py": src, "two.py": src, "stray.py": b"# @trevidev design_id=absent\n"})
     assert set(ir.errors) == {"one.py", "two.py", "stray.py"}
     assert "duplicate" in ir.errors["one.py"] and "unattached" in ir.errors["stray.py"]
 

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from adh.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, Module, ObservationIR, ObservedEdge, Provenance
-from adh.rules import evaluate, preflight
+from trevidev.contracts.models import ContractGraph, GuardrailConfig, GuardrailFinding, Module, ObservationIR, ObservedEdge, Provenance
+from trevidev.rules import evaluate, preflight
 
 
 def scan(before: dict[str, bytes], after: dict[str, bytes], config: GuardrailConfig | None = None,
@@ -63,7 +63,7 @@ def test_relative_import_boundary_frozen_by_public_contract() -> None:
 
 
 def test_frozen_file_member_blocks_any_edit() -> None:
-    from adh.adapters.python import observe
+    from trevidev.adapters.python import observe
 
     old = {"a.py": b"def protected() -> int:\n    return 1\n", "b.py": b"def neighbor() -> int:\n    return 2\n"}
     graph = ContractGraph(modules=[

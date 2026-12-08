@@ -7,19 +7,19 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from adh.adapters.cpp import observe_cpp
-from adh.adapters.cpp_build import compile_flags
-from adh.adapters.oracles import link_artifact, run_oracle
-from adh.contracts.models import ContractGraph, DataType, Module, ObservationIR, PublicInterface
-from adh.engine.analysis import analyze
-from adh.engine.bootstrap import bootstrap_graph
-from adh.engine.hardening import annotate
-from adh.engine.projection import render_html
-from adh.interfaces.cli import app
-from adh.interfaces.workbench import create_app
-from adh.interfaces.workflow import update_graph
-from adh.storage import config
-from adh.adapters import git
+from trevidev.adapters.cpp import observe_cpp
+from trevidev.adapters.cpp_build import compile_flags
+from trevidev.adapters.oracles import link_artifact, run_oracle
+from trevidev.contracts.models import ContractGraph, DataType, Module, ObservationIR, PublicInterface
+from trevidev.engine.analysis import analyze
+from trevidev.engine.bootstrap import bootstrap_graph
+from trevidev.engine.hardening import annotate
+from trevidev.engine.projection import render_html
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.workbench import create_app
+from trevidev.interfaces.workflow import update_graph
+from trevidev.storage import config
+from trevidev.adapters import git
 
 
 class _MemCache:
@@ -112,9 +112,9 @@ def test_annotate_merges_none_and_harden_handles_pinned_and_legacy_files(monkeyp
     adh_root = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(adh_root)
     runner = CliRunner()
-    r1 = runner.invoke(app, ["harden", "adh/engine/folders.py", "--test-command", "python -m pytest -q tests/test_sync_folders.py", "--dry-run", "--json"], catch_exceptions=False)
+    r1 = runner.invoke(app, ["harden", "trevidev/engine/folders.py", "--test-command", "python -m pytest -q tests/test_sync_folders.py", "--dry-run", "--json"], catch_exceptions=False)
     assert r1.exit_code == 0, r1.output
-    r2 = runner.invoke(app, ["harden", "adh/interfaces/mcp.py", "--test-command", "python -m pytest -q tests/test_mcp.py", "--dry-run", "--json"], catch_exceptions=False)
+    r2 = runner.invoke(app, ["harden", "trevidev/interfaces/mcp.py", "--test-command", "python -m pytest -q tests/test_mcp.py", "--dry-run", "--json"], catch_exceptions=False)
     assert r2.exit_code == 0, r2.output
 
 

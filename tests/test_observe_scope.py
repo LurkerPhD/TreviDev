@@ -9,9 +9,9 @@ import sys
 
 import pytest
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.engine.bootstrap import bootstrap_graph, build_observation_report
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.engine.bootstrap import bootstrap_graph, build_observation_report
 
 
 def test_scope_glob_and_existing_file_operands_through_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -20,7 +20,7 @@ def test_scope_glob_and_existing_file_operands_through_cli(tmp_path: Path, monke
     for name in names:
         (tmp_path / name).write_text("n = 1\n")
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
-    cli = [sys.executable, "-m", "adh"]
+    cli = [sys.executable, "-m", "trevidev"]
     observed = subprocess.check_output([*cli, "observe", "--scope", "*.py", "--json"], cwd=tmp_path)
     assert json.loads(observed)["scope"]["files"] == names
     if os.name == "nt":

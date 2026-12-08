@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from adh.adapters.python import observe
-from adh.engine.topology import topology
+from trevidev.adapters.python import observe
+from trevidev.engine.topology import topology
 from spikes.s12_sar_probe.sar_probe import (
     SARParams, build_file_graph, classify_blind_spots, format_sar_markdown, run_sar,
 )
@@ -15,14 +15,14 @@ def _adh_files() -> dict[str, bytes]:
     root = Path(__file__).resolve().parents[2]
     return {
         p.relative_to(root).as_posix(): p.read_bytes()
-        for p in sorted((root / "adh").rglob("*.py"))
+        for p in sorted((root / "trevidev").rglob("*.py"))
     }
 
 
 def test_sar_is_bit_for_bit_deterministic_and_identifies_adh_structure() -> None:
     files = _adh_files()
-    ir = observe("adh-head", files)
-    entry_points = {"adh/__main__.py", "adh/interfaces/cli.py"}
+    ir = observe("trevidev-head", files)
+    entry_points = {"trevidev/__main__.py", "trevidev/interfaces/cli.py"}
     runs = [run_sar(ir, entry_points=entry_points) for _ in range(3)]
     jsons = [json.dumps(r, sort_keys=True) for r in runs]
     mds = [format_sar_markdown(r) for r in runs]
@@ -30,17 +30,17 @@ def test_sar_is_bit_for_bit_deterministic_and_identifies_adh_structure() -> None
     assert mds[0] == mds[1] == mds[2]
 
     sar = runs[0]
-    assert "adh/contracts/models.py" in sar["support_base"]
+    assert "trevidev/contracts/models.py" in sar["support_base"]
     facades = [set(b) for b in sar["facade_blocks"]]
     cluster_sets = [set(c["members"]) for c in sar["clusters"]]
-    assert {"adh/adapters/python.py", "adh/adapters/python_facts.py", "adh/adapters/python_index.py"} in facades
-    assert any({"adh/adapters/cpp.py", "adh/adapters/cpp_build.py"} <= c for c in cluster_sets)
+    assert {"trevidev/adapters/python.py", "trevidev/adapters/python_facts.py", "trevidev/adapters/python_index.py"} in facades
+    assert any({"trevidev/adapters/cpp.py", "trevidev/adapters/cpp_build.py"} <= c for c in cluster_sets)
 
 
 def test_intra_module_drill_down_on_adh_interfaces() -> None:
     files = _adh_files()
-    ir = observe("adh-head", files)
-    iface_members = sorted(p for p in files if p.startswith("adh/interfaces/"))
+    ir = observe("trevidev-head", files)
+    iface_members = sorted(p for p in files if p.startswith("trevidev/interfaces/"))
     r1 = run_sar(ir, nodes=iface_members, drill_down=True)
     r2 = run_sar(ir, nodes=iface_members, drill_down=True)
     assert json.dumps(r1, sort_keys=True) == json.dumps(r2, sort_keys=True)

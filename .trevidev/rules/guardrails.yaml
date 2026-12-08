@@ -1,0 +1,18 @@
+# The Phase 1 dogfood scope is the production package.
+scan_paths: ["trevidev/*"]
+core_paths: ["trevidev/contracts/*", "trevidev/engine/*", "trevidev/rules/*"]
+entry_points: ["trevidev/__main__.py", "trevidev/interfaces/cli.py"]
+path_locks:
+  tests/protected/*: frozen
+capability_whitelist:
+  subprocess: ["trevidev/adapters/git.py", "trevidev/adapters/type_sampling.py", "trevidev/adapters/cpp.py", "trevidev/adapters/oracles.py", "trevidev/adapters/agent_runner.py"]
+  sqlite3: ["trevidev/storage/state.py"]
+  tempfile: ["trevidev/adapters/git.py", "trevidev/adapters/type_sampling.py", "trevidev/adapters/cpp.py", "trevidev/adapters/oracles.py", "trevidev/storage/config.py"]
+manifest_paths: ["pyproject.toml", "requirements*.txt", "CMakeLists.txt"]
+import_packages: {yaml: PyYAML, clang: libclang}
+extra_dependencies: []
+max_changed_modules: 12
+max_deleted_lines: 400
+max_file_lines: 350
+max_function_complexity: 12
+strict_typing: true

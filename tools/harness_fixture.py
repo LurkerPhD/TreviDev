@@ -1,10 +1,10 @@
-"""Rich compact Python sample codebase (ledgerflow) for ADH Agent Harness simulation."""
+"""Rich compact Python sample codebase (ledgerflow) for 许愿池 (TreviDev) Agent Harness simulation."""
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
 
-from adh.adapters import git
+from trevidev.adapters import git
 
 FIXTURE_FILES: dict[str, str] = {
     "pyproject.toml": (

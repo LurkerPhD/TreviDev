@@ -2,10 +2,10 @@ import json
 
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.interfaces.cli import app
-from adh.interfaces.graph import plan_slices, update_graph, verify_snapshot
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.graph import plan_slices, update_graph, verify_snapshot
+from trevidev.storage import config
 
 
 def fixture(repo):
@@ -20,7 +20,7 @@ def fixture(repo):
          "signature": "() -> int"},
         {"op": "add_edge", "source": "caller", "target": "base"},
         {"op": "pin"}], approved=True)
-    git.git(repo, "add", "--", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml",
+    git.git(repo, "add", "--", ".trevidev/contracts.yaml", ".trevidev/layout.json", ".trevidev/rules/guardrails.yaml",
             ".gitignore", "base.py", "caller.py")
     git.git(repo, "-c", "user.name=Tester", "-c", "user.email=test@example.invalid", "commit", "-m", "baseline")
 
@@ -49,7 +49,7 @@ def test_cli_slices_and_immutable_candidate(tmp_path, monkeypatch):
 
 def test_scope_excludes_frozen_paths_and_rejects_mutable_ref(tmp_path):
     import pytest
-    from adh.interfaces.workflow import path_lock
+    from trevidev.interfaces.workflow import path_lock
     fixture(tmp_path)
     path_lock(tmp_path, "base.py", "frozen")
     base = next(s for s in plan_slices(tmp_path)["slices"] if s["design_ids"] == ["base"])
@@ -69,8 +69,8 @@ def test_slice_detects_mode_only_change_outside_write_scope(tmp_path):
 
 def test_constraint_review_binds_exact_rule_and_preserves_ratchet(tmp_path):
     import pytest
-    from adh.interfaces.mcp import Cooperation, constraint
-    from adh.interfaces.workflow import inspect_snapshot
+    from trevidev.interfaces.mcp import Cooperation, constraint
+    from trevidev.interfaces.workflow import inspect_snapshot
     fixture(tmp_path)
     rule = {"source": "caller", "target": "base", "rationale": "Use a service interface"}
     proposal = Cooperation(tmp_path).call("propose_constraint_rule", {"rule_spec": rule})
@@ -85,7 +85,7 @@ def test_constraint_review_binds_exact_rule_and_preserves_ratchet(tmp_path):
     assert "constraint.ratchet" not in {f["rule_id"] for f in result["findings"]}
     (tmp_path / "caller.py").write_text("def run() -> int:\n    return 1\n")
     assert inspect_snapshot(tmp_path)["ok"]
-    git.git(tmp_path, "add", "--", ".adh/contracts.yaml", approved["receipt"], "caller.py")
+    git.git(tmp_path, "add", "--", ".trevidev/contracts.yaml", approved["receipt"], "caller.py")
     git.git(tmp_path, "-c", "user.name=Tester", "-c", "user.email=test@example.invalid", "commit", "-m", "approve rule")
     receipt.unlink()
     assert "constraint.ratchet" in {f["rule_id"] for f in inspect_snapshot(tmp_path)["findings"]}

@@ -1,16 +1,16 @@
 schema_version: "1.0"
 entries:
-  - id: adh
+  - id: trevidev
     local: true
     repo_url: "local"
     pinned_commit_sha: "HEAD"
-    subdir: "adh"
+    subdir: "trevidev"
     exclude_parts: []
     blind_mode: false
     expected_support_base:
-      - "adh/contracts/models.py"
+      - "trevidev/contracts/models.py"
     expected_colocated_groups:
-      - ["adh/adapters/python.py", "adh/adapters/python_facts.py", "adh/adapters/python_index.py"]
+      - ["trevidev/adapters/python.py", "trevidev/adapters/python_facts.py", "trevidev/adapters/python_index.py"]
     max_cluster_size: 12
     max_unknown_ratio: 0.18
     max_runtime_sec: 5.0

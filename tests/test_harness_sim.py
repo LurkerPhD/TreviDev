@@ -1,4 +1,4 @@
-"""Regression test for the full-lifecycle ADH Agent Harness simulation."""
+"""Regression test for the full-lifecycle 许愿池 (TreviDev) Agent Harness simulation."""
 from __future__ import annotations
 
 import json
@@ -55,4 +55,4 @@ def test_harness_simulation_deterministic_full_regression(
         html_path = out_dir / html_name
         assert html_path.is_file(), f"missing {html_name}"
         content = html_path.read_text(encoding="utf-8")
-        assert "adh-viewer-payload" in content or 'id="model"' in content
+        assert "trevidev-viewer-payload" in content or 'id="model"' in content

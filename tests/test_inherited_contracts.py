@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from adh.adapters import git
-from adh.contracts.models import ContractGraph
-from adh.contracts.ownership import effective_status
-from adh.engine.mutations import apply_delta
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.contracts.models import ContractGraph
+from trevidev.contracts.ownership import effective_status
+from trevidev.engine.mutations import apply_delta
+from trevidev.storage import config
 
 
 @pytest.mark.parametrize("collection", ["interfaces", "data_types"])
@@ -71,13 +71,13 @@ def test_cli_mcp_slices_and_edit_feedback_agree_after_reopen(tmp_path: Path, mon
     config.atomic_write(tmp_path / config.CONTRACT, config.dump(graph))
     source = "class Item:\n    n: int\n\ndef approved(x):\n    return x\n\ndef proposal(x):\n    return x\n"
     (tmp_path / "m.py").write_text(source)
-    git.git(tmp_path, "add", ".adh", ".gitignore", "m.py")
+    git.git(tmp_path, "add", ".trevidev", ".gitignore", "m.py")
     git.git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture")
 
     def run(*args: str, stdin: list[dict[str, object]] | dict[str, object] | None = None, expected: int = 0) -> dict:
         messages = stdin if isinstance(stdin, list) else ([stdin] if stdin is not None else [])
         proc = subprocess.run(
-            [sys.executable, "-m", "adh", *args],
+            [sys.executable, "-m", "trevidev", *args],
             cwd=tmp_path,
             capture_output=True,
             input="\n".join(map(json.dumps, messages)) if stdin is not None else None,

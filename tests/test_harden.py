@@ -3,11 +3,11 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.engine.hardening import check_body_invariance
-from adh.interfaces import harden
-from adh.interfaces.cli import app
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.engine.hardening import check_body_invariance
+from trevidev.interfaces import harden
+from trevidev.interfaces.cli import app
+from trevidev.storage import config
 
 
 @pytest.mark.parametrize("change", ["return 0", "return n + 1"])
@@ -42,7 +42,7 @@ def test_cli_samples_types_and_refuses_tampered_candidate(tmp_path, monkeypatch)
 
 
 def test_foreign_type_is_imported_only_for_type_checking():
-    from adh.engine.hardening import annotate
+    from trevidev.engine.hardening import annotate
     source = "def echo(item):\n    return item\n"
     updated = annotate(source, {"1": {"item": ["uninstalled.types.Record"], "return": ["uninstalled.types.Record"]}})
     assert "if TYPE_CHECKING:\n    from uninstalled.types import Record" in updated

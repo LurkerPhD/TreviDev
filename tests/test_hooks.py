@@ -11,8 +11,8 @@ import sys
 import pytest
 import yaml
 
-from adh.interfaces import hooks
-from adh.storage import config
+from trevidev.interfaces import hooks
+from trevidev.storage import config
 
 
 def command(repo: Path, *args: str, stdin: str | None = None, ok: bool = True) -> subprocess.CompletedProcess[str]:
@@ -26,8 +26,8 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bindir = tmp_path / "bin"
     bindir.mkdir()
     # Keep the Git hook pointed at the exact package under test on both OSes.
-    shim = bindir / "adh"
-    shim.write_text("#!/bin/sh\nexec " + shlex.quote(Path(sys.executable).as_posix()) + ' -m adh "$@"\n',
+    shim = bindir / "trevidev"
+    shim.write_text("#!/bin/sh\nexec " + shlex.quote(Path(sys.executable).as_posix()) + ' -m trevidev "$@"\n',
                     encoding="utf8", newline="\n")
     shim.chmod(0o755)
     root = Path(__file__).resolve().parents[1]
@@ -37,21 +37,21 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.delenv(name, raising=False)
     command(project, "git", "init", "-q", "-b", "main")
     command(project, "git", "config", "user.email", "test@example.invalid")
-    command(project, "git", "config", "user.name", "ADH regression")
+    command(project, "git", "config", "user.name", "TreviDev regression")
     command(project, "git", "config", "core.autocrlf", "false")
     config.initialize(project, "main")
     (project / config.RULES).write_text(yaml.safe_dump({"path_locks": {"fixed.py": "frozen", "log.txt": "append_only"}}))
     (project / "fixed.py").write_text("value = 1\n")
     (project / "live.py").write_text("value = 1\n")
     (project / "log.txt").write_bytes(b"first\n")
-    command(project, "git", "add", ".adh", ".gitignore", "fixed.py", "live.py", "log.txt")
+    command(project, "git", "add", ".trevidev", ".gitignore", "fixed.py", "live.py", "log.txt")
     command(project, "git", "commit", "-qm", "Baseline")
     return project
 
 
 def event(repo: Path, name: str, path: str = "fixed.py", **fields: str) -> subprocess.CompletedProcess[str]:
     data = {"cwd": str(repo), "tool_input": {"file_path": path, **fields}, "hook_event_name": name}
-    return command(repo, sys.executable, "-m", "adh", "hook", name, "--json", stdin=json.dumps(data), ok=False)
+    return command(repo, sys.executable, "-m", "trevidev", "hook", name, "--json", stdin=json.dumps(data), ok=False)
 
 
 def test_host_install_and_decisions(project: Path) -> None:
@@ -66,7 +66,7 @@ def test_host_install_and_decisions(project: Path) -> None:
     saved = json.loads(first)
     assert saved["model"] == "keep" and len(saved["hooks"]["Stop"]) == 2
     for name in ("PreToolUse", "PostToolUse", "Stop"):
-        assert saved["hooks"][name][-1]["hooks"][0]["command"] == "adh hook " + name
+        assert saved["hooks"][name][-1]["hooks"][0]["command"] == "trevidev hook " + name
     assert event(project, "PreToolUse").returncode == 2
     assert event(project, "PreToolUse", "live.py", content="value=2").returncode == 0
     assert event(project, "PreToolUse", "log.txt", content="first\nnext\n").returncode == 0
@@ -90,7 +90,7 @@ def test_existing_and_installed_git_hooks_run_on_staged_content(project: Path) -
     hooked = hook.read_bytes()
     hooks.install(project)
     assert hook.read_bytes() == hooked
-    assert hook.with_name("pre-commit.before-adh").read_bytes() == original
+    assert hook.with_name("pre-commit.before-trevidev").read_bytes() == original
     (project / "fixed.py").write_text("value = 2\n")
     command(project, "git", "add", "fixed.py")
     command(project, "git", "show", "HEAD:fixed.py")
@@ -116,7 +116,7 @@ def test_post_reports_pinned_forbidden_and_private_import_with_stop_diagnostics(
     ], "relations": [{"from": "front", "to": "back", "kind": "forbidden_dependency"}]}
     (project / config.CONTRACT).write_text(yaml.safe_dump(graph))
     (project / "fixed.py").write_text("def _internal() -> int:\n    return 1\n")
-    command(project, "git", "add", ".adh/contracts.yaml", "fixed.py")
+    command(project, "git", "add", ".trevidev/contracts.yaml", "fixed.py")
     command(project, "git", "commit", "-qm", "Adopt boundaries")
     (project / "live.py").write_text("from fixed import _internal\n")
     post, stop = event(project, "PostToolUse", "live.py"), event(project, "Stop")

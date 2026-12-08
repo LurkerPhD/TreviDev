@@ -8,10 +8,10 @@ from urllib.request import ProxyHandler, build_opener
 
 from fastapi.testclient import TestClient
 
-from adh.adapters import git
-from adh.interfaces.workbench import create_app
-from adh.interfaces.workflow import database, policy_digest, update_graph
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.interfaces.workbench import create_app
+from trevidev.interfaces.workflow import database, policy_digest, update_graph
+from trevidev.storage import config
 
 
 def setup(repo):
@@ -28,7 +28,7 @@ def setup(repo):
 def test_real_workbench_process_serves_projection_and_events(tmp_path):
     setup(tmp_path)
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
-    proc = subprocess.Popen([sys.executable, "-m", "adh", "ui"], cwd=tmp_path, env=env, text=True, stdout=subprocess.PIPE)
+    proc = subprocess.Popen([sys.executable, "-m", "trevidev", "ui"], cwd=tmp_path, env=env, text=True, stdout=subprocess.PIPE)
     try:
         url = proc.stdout.readline().strip().split("#")[0]
         assert url.startswith("http://127.0.0.1:")
@@ -47,7 +47,7 @@ def test_confirmed_edits_use_protocol_and_keep_slots(tmp_path):
     setup(tmp_path)
     origin = "http://127.0.0.1:8021"
     client = TestClient(create_app(tmp_path, origin, "test-secret"), base_url=origin)
-    headers = {"Origin": origin, "X-ADH-Review": "test-secret"}
+    headers = {"Origin": origin, "X-TreviDev-Review": "test-secret"}
     def submit(op):
         version = client.get("/api/graph").json()["version"]
         body = {"operations": [op], "graph_version": version}

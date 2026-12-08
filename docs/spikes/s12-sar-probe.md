@@ -9,7 +9,7 @@
 
 | 仓库 | URL | 锁定 Commit SHA | 作用域 | 说明 |
 |---|---|---|---|---|
-| **ADH（自举）** | `/home/lurker/ADH` | `b4ceafcfa1e70f804c6d282ad15a72e767e7f8a7` | `adh/**/*.py`（50 文件） | `strict_typing: true` 自举基准 |
+| **TreviDev（自举）** | `/home/lurker/TreviDev` | `b4ceafcfa1e70f804c6d282ad15a72e767e7f8a7` | `trevidev/**/*.py`（50 文件） | `strict_typing: true` 自举基准 |
 | **encode/httpx** | `https://github.com/encode/httpx.git` | `e347fb5e93b91f7cf63a575f595f33db8d90fe20` | `httpx/**/*.py`（23 文件） | 分层小标杆；M3 双版本对标拟用 `0.27.2` (`609df7ecc0f7cb10a1c998aa9c269bba77337c5f`) → `0.28.1` (`26d48e0634e6ee9cdc0533996db289ce4b430177`) |
 | **Textualize/rich** | `https://github.com/Textualize/rich.git` | `3a109ccdffe5b2d0e30684a304fbd388e99ce57b` | `rich/**/*.py`（100 文件；排除 `_unicode_data` 后 77 文件） | 平铺主考题（`dir_affinity = 0.0` 蒙眼测试） |
 | **pdm-project/pdm** | `https://github.com/pdm-project/pdm.git` | `c19b6f77d46ea8a7236e70618b202f6d2e85a68a` | `src/pdm/**/*.py`（136 文件） | 多级大框架 |
@@ -20,9 +20,9 @@
 
 | 语料 | 文件数 | `observe` 耗时 | `must / may / unknown` 边数 | 方案 | `SAR` 耗时 | 簇数 (单文件数) | 最大簇大小 | `support_base` | `Stage 2` 门面数 | `SCC` 循环数 | 多文件簇平均内聚度 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **ADH** | 50 | 194.8ms | 1607 / 131 / 330 | `lld_default (α=0.15)` | 26.3ms | 14 (0) | 9 | `1` (`adh/contracts/models.py`) | 10 | 0 | 0.1798 |
-| **ADH** | 50 | 194.8ms | 1607 / 131 / 330 | `blind_default (α=0.0)` | 2.8ms | 20 (5) | 5 | `1` (`adh/contracts/models.py`) | 10 | 0 | 0.1692 |
-| **ADH** | 50 | 194.8ms | 1607 / 131 / 330 | `old topology._communities` | — | 14 (5) | 16 | — | — | — | — |
+| **TreviDev** | 50 | 194.8ms | 1607 / 131 / 330 | `lld_default (α=0.15)` | 26.3ms | 14 (0) | 9 | `1` (`trevidev/contracts/models.py`) | 10 | 0 | 0.1798 |
+| **TreviDev** | 50 | 194.8ms | 1607 / 131 / 330 | `blind_default (α=0.0)` | 2.8ms | 20 (5) | 5 | `1` (`trevidev/contracts/models.py`) | 10 | 0 | 0.1692 |
+| **TreviDev** | 50 | 194.8ms | 1607 / 131 / 330 | `old topology._communities` | — | 14 (5) | 16 | — | — | — | — |
 | **httpx** | 23 | 97.1ms | 555 / 194 / 250 | `lld_default (α=0.15)` | 2.3ms | 2 (0) | 12 | `2` (`_exceptions.py`, `_transports/base.py`) | 0 | 2 | 0.2964 |
 | **httpx** | 23 | 97.1ms | 555 / 194 / 250 | `blind_default (α=0.0)` | 0.7ms | 2 (0) | 12 | `2` (`_exceptions.py`, `_transports/base.py`) | 0 | 2 | 0.3769 |
 | **httpx** | 23 | 97.1ms | 555 / 194 / 250 | `old topology._communities` | — | 6 (0) | 6 | — | — | — | — |
@@ -42,7 +42,7 @@
 
 ## 3. `unknown` 盲区分类统计与 M2 修复优先级
 
-| 盲区分类 Bucket | ADH (330/2068, 16.0%) | httpx (250/999, 25.0%) | rich (1087/3921, 27.7%) | pdm (1886/6284, 30.0%) | M2 `T2.2` 修复价值 |
+| 盲区分类 Bucket | TreviDev (330/2068, 16.0%) | httpx (250/999, 25.0%) | rich (1087/3921, 27.7%) | pdm (1886/6284, 30.0%) | M2 `T2.2` 修复价值 |
 |---|---|---|---|---|---|
 | `dynamic_or_callable` | 191 | 47 | 759 | 587 | 低（多为真动态/高阶回调/全局对象） |
 | `local_var_from_call` | **19** | **75** | **138** | **263** | **高**：支持 `x = Cls(...)` / `x = typed_fn(...)` 局部赋值返回类型绑定 |
@@ -59,7 +59,7 @@
 ## 4. M2/M3 盲区修复回测与 `httpx`（`0.27.2 -> 0.28.1`）跨版本改图 Diff 验收
 
 1. **M2 静态解析与 `must`-边校准回测（全仓耗时 `< 0.9s`，`max_cluster_size <= 12`）**：
-   - **ADH**（53 文件）：`0.329s`，`unknown = 345/2266 (15.23%)`，`clusters = 13`，`max_cluster_size = 8`，`support_base = ['adh/contracts/models.py']`。
+   - **TreviDev**（53 文件）：`0.329s`，`unknown = 345/2266 (15.23%)`，`clusters = 13`，`max_cluster_size = 8`，`support_base = ['trevidev/contracts/models.py']`。
    - **encode/httpx**（23 文件）：`0.140s`，`unknown` 由 `25.0%` 降至 **`21.11%`**（`221/1047`），`clusters = 5`，`max_cluster_size = 5`，`support_base = ['httpx/_exceptions.py', 'httpx/_types.py', 'httpx/_utils.py']`。
    - **Textualize/rich**（77 文件，`dir_affinity = 0.0` 蒙眼模式）：`0.378s`，`unknown` 由 `27.7%` 降至 **`24.19%`**（`943/3899`），`clusters = 26`，`max_cluster_size = 6`（消除原 `TYPE_CHECKING` 导致的 53 文件假 SCC），`support_base = ['rich/measure.py']`。
    - **pdm-project/pdm**（136 文件）：`0.825s`，`unknown` 由 `30.0%` 降至 **`23.06%`**（`1455/6309`），`clusters = 32`，`max_cluster_size = 12`（消除原 `TYPE_CHECKING` 导致的 63 文件假 SCC），`support_base` 包含 `exceptions.py`、`markers.py`、`termui.py`、`utils.py` 等 7 个底座文件。

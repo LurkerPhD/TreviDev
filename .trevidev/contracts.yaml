@@ -1,0 +1,1692 @@
+schema_version: '2.1'
+baseline_ref: main
+spec_revision: 23
+layers:
+- Host
+- Analysis
+- Adapters
+- Storage
+- Contracts
+modules:
+- design_id: contracts
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 task / HLD section 10.2
+  name: 领域契约模型
+  summary: 定义纯 Pydantic 契约模型、状态词汇与逻辑所有权解析。
+  member_summaries:
+    trevidev/contracts/__init__.py: 聚合导出共享契约的包初始化入口。
+    trevidev/contracts/models.py: 定义契约图、模块、接口与观测等核心数据模型。
+    trevidev/contracts/ownership.py: 依据设计契约解析文件与符号的逻辑归属模块。
+    trevidev/contracts/vocabulary.py: 提供受词汇表约束的封闭状态与关系类型定义。
+  parent: null
+  members:
+  - trevidev/contracts/__init__.py
+  - trevidev/contracts/models.py
+  - trevidev/contracts/ownership.py
+  - trevidev/contracts/vocabulary.py
+  exports: []
+  target_path: trevidev/contracts
+  language: python
+  module_role: domain_core
+  effect_purity: pure
+  onboarding_tier: glass_box_strict
+  mutation_lock: contract_pinned
+  lane: Contracts
+- design_id: engine
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 task / HLD section 10.2
+  name: 图分析引擎
+  summary: 以纯函数完成契约图协调、SAR 聚类、拓扑测量与无损投影。
+  member_summaries:
+    trevidev/engine/__init__.py: 纯契约图与观测变换引擎的包入口。
+    trevidev/engine/analysis.py: 执行快照协调并计算客观 X-Ray 结构度量。
+    trevidev/engine/bootstrap.py: 从静态观测装配观测态契约图基线。
+    trevidev/engine/clustering.py: 实现确定性的四阶段 SAR 聚类流水线。
+    trevidev/engine/dependencies.py: 经 LCA 兄弟聚合检查导出、符号与依赖债。
+    trevidev/engine/evidence.py: 从不可变候选与钉定预言机推导验证输入闭包。
+    trevidev/engine/folders.py: 依逻辑归属规划物理迁移并重写静态导入。
+    trevidev/engine/hardening.py: 生成仅注解编辑并证明可执行 AST 等价。
+    trevidev/engine/mutation_ops.py: 实现契约图协议 v2.1 的纯图变更原语。
+    trevidev/engine/mutations.py: 提供原子图变更 API，无效批量即抛错。
+    trevidev/engine/projection.py: 将 CLI 报告离线只读投影为 HTML。
+    trevidev/engine/reconciliation.py: 不猜测身份地匹配声明边界与公开符号。
+    trevidev/engine/report_md.py: 确定性渲染 Markdown 架构简报。
+    trevidev/engine/sar_metrics.py: 计算 SAR 聚类的确定性结构度量与诊断。
+    trevidev/engine/topology.py: 对观测模块依赖做确定性结构测量。
+    trevidev/engine/viewer.py: 定义可替换的纯可视化契约与渲染器注册表。
+    trevidev/engine/viewer_simple.py: 实现自包含 HTML 的简单渲染器。
+  parent: null
+  members:
+  - trevidev/engine/__init__.py
+  - trevidev/engine/analysis.py
+  - trevidev/engine/bootstrap.py
+  - trevidev/engine/clustering.py
+  - trevidev/engine/dependencies.py
+  - trevidev/engine/mutation_ops.py
+  - trevidev/engine/mutations.py
+  - trevidev/engine/projection.py
+  - trevidev/engine/projection_nav.py
+  - trevidev/engine/reconciliation.py
+  - trevidev/engine/report_md.py
+  - trevidev/engine/sar_metrics.py
+  - trevidev/engine/scope.py
+  - trevidev/engine/topology.py
+  - trevidev/engine/viewer.py
+  - trevidev/engine/viewer_simple.py
+  - trevidev/engine/folders.py
+  - trevidev/engine/hardening.py
+  - trevidev/engine/evidence.py
+  exports: []
+  target_path: trevidev/engine
+  language: python
+  module_role: domain
+  effect_purity: pure
+  onboarding_tier: glass_box_strict
+  mutation_lock: contract_pinned
+  lane: Analysis
+- design_id: rules
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 task / HLD section 10.2
+  name: 主机护栏规则
+  summary: 以纯函数实现变更锁、Python 策略与启发式告警护栏。
+  member_summaries:
+    trevidev/rules/__init__.py: 导出纯宿主护栏的包入口。
+    trevidev/rules/boundaries.py: 实施修改锁与第三方依赖声明校验。
+    trevidev/rules/evaluate.py: 对比候选与基线字节并汇总显式规则输入。
+    trevidev/rules/python_policy.py: 执行候选侧确定性 Python 策略检查。
+    trevidev/rules/source.py: 从不可变 Python 字节提取事实，不执行导入。
+    trevidev/rules/warnings.py: 产出启发式诊断，不授予或拒绝提交。
+  parent: null
+  members:
+  - trevidev/rules/__init__.py
+  - trevidev/rules/boundaries.py
+  - trevidev/rules/evaluate.py
+  - trevidev/rules/python_policy.py
+  - trevidev/rules/source.py
+  - trevidev/rules/warnings.py
+  exports: []
+  target_path: trevidev/rules
+  language: python
+  module_role: domain
+  effect_purity: pure
+  onboarding_tier: glass_box_strict
+  mutation_lock: contract_pinned
+  lane: Analysis
+- design_id: adapters
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 task / HLD section 10.2
+  name: Git 与语言前端适配器层
+  summary: 封装 Git 快照捕获、语言前端解析与测试/构建预言机。
+  member_summaries:
+    trevidev/adapters/__init__.py: 定义快照缓存与语言适配器协议接口。
+    trevidev/adapters/agent_runner.py: 统一配置驱动的 CLI LLM/Agent 调用适配器。
+    trevidev/adapters/cpp.py: 基于 libclang 解析 C++ 并生成规范签名与 USR。
+    trevidev/adapters/cpp_build.py: 将编译数据库参数转换为私有快照树编译命令。
+    trevidev/adapters/cpp_tests.py: 面向不可变快照的 C/C++ 测试文件静态识别适配器。
+    trevidev/adapters/git.py: 捕获不可变 Git 树并按树批量读取 blob。
+    trevidev/adapters/oracles.py: 在全新快照目录内以有界方式重放受保护测试。
+    trevidev/adapters/python.py: 面向不可变快照内容的 Python 语言适配器。
+    trevidev/adapters/python_facts.py: 在绑定项目名之前提取单文件可缓存词法事实。
+    trevidev/adapters/python_index.py: 将逐文件事实绑定到单一快照的模块表。
+    trevidev/adapters/python_tests.py: 面向不可变快照的 Python 测试文件静态识别适配器。
+    trevidev/adapters/registry.py: 惰性语言前端注册、确定性合并与工具探测。
+    trevidev/adapters/sampling_worker.py: 在隔离测试进程及其子进程中采样类型信息。
+    trevidev/adapters/type_sampling.py: 在隔离物化的快照字节中运行测试与 Pyright。
+  parent: null
+  members:
+  - trevidev/adapters/__init__.py
+  - trevidev/adapters/git.py
+  - trevidev/adapters/python.py
+  - trevidev/adapters/python_facts.py
+  - trevidev/adapters/python_index.py
+  - trevidev/adapters/python_tests.py
+  - trevidev/adapters/type_sampling.py
+  - trevidev/adapters/sampling_worker.py
+  - trevidev/adapters/cpp.py
+  - trevidev/adapters/cpp_build.py
+  - trevidev/adapters/cpp_tests.py
+  - trevidev/adapters/oracles.py
+  - trevidev/adapters/registry.py
+  - trevidev/adapters/agent_runner.py
+  exports: []
+  target_path: trevidev/adapters
+  language: python
+  module_role: infrastructure
+  effect_purity: effectful
+  onboarding_tier: glass_box_strict
+  mutation_lock: unlocked
+  lane: Adapters
+- design_id: storage
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 task / HLD section 10.2
+  name: 本地配置与状态存储层
+  summary: 原子写入 Git 托管配置，并提供分支围栏的 SQLite 状态与缓存。
+  member_summaries:
+    trevidev/storage/__init__.py: 本地控制面持久化包初始化。
+    trevidev/storage/config.py: 原子读写 Git 托管的契约与守护配置文件。
+    trevidev/storage/state.py: 分支作用域分析围栏与内容寻址语法缓存。
+  parent: null
+  members:
+  - trevidev/storage/__init__.py
+  - trevidev/storage/config.py
+  - trevidev/storage/state.py
+  exports: []
+  target_path: trevidev/storage
+  language: python
+  module_role: infrastructure
+  effect_purity: effectful
+  onboarding_tier: glass_box_strict
+  mutation_lock: unlocked
+  lane: Storage
+- design_id: interfaces
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 task / HLD section 10.2
+  name: CLI 与宿主集成接口层
+  summary: 提供 CLI、宿主钩子、MCP、工作台与快照工作流编排。
+  member_summaries:
+    trevidev/__init__.py: 面向不可变 Git 快照的架构监督包入口。
+    trevidev/__main__.py: 以模块方式启动 TreviDev 命令行主入口。
+    trevidev/interfaces/__init__.py: 命令行与宿主入口包初始化。
+    trevidev/interfaces/cli.py: 观察并门禁 Git 仓库的 TreviDev 命令集合。
+    trevidev/interfaces/folder_sync.py: 在写锁下预览并应用快照绑定的目录计划。
+    trevidev/interfaces/graph.py: 图变更 API 的 Typer 命令界面。
+    trevidev/interfaces/harden.py: 协调注解提案、独立函数体锁与发布流程。
+    trevidev/interfaces/hooks.py: 安装增量钩子配置并处理宿主 JSON 事件。
+    trevidev/interfaces/mcp.py: 基于换行分隔标准输入输出的 MCP 查询与草稿工具。
+    trevidev/interfaces/output.py: 共享输出格式与命令错误处理。
+    trevidev/interfaces/semantics.py: 基于统一 agent_runner 的结构化语义增强接缝。
+    trevidev/interfaces/verification.py: 缓存验证证据并仅结算可信不可变候选。
+    trevidev/interfaces/workbench.py: 本地 FastAPI 工作台，以离线投影为唯一画布。
+    trevidev/interfaces/workbench_agent.py: 为在线工作台编排后台沙盒 Agent 任务与实时事件流。
+    trevidev/interfaces/workbench_page.py: 为实时 X-Ray 渲染器添加图编辑控件。
+    trevidev/interfaces/workflow.py: 为 CLI 与宿主门禁编排同一不可变分析。
+  parent: null
+  members:
+  - trevidev/__init__.py
+  - trevidev/__main__.py
+  - trevidev/interfaces/__init__.py
+  - trevidev/interfaces/adopt.py
+  - trevidev/interfaces/cli.py
+  - trevidev/interfaces/graph.py
+  - trevidev/interfaces/hooks.py
+  - trevidev/interfaces/output.py
+  - trevidev/interfaces/workflow.py
+  - trevidev/interfaces/folder_sync.py
+  - trevidev/interfaces/harden.py
+  - trevidev/interfaces/mcp.py
+  - trevidev/interfaces/navigation.py
+  - trevidev/interfaces/viewer_bundles.py
+  - trevidev/interfaces/workbench.py
+  - trevidev/interfaces/workbench_agent.py
+  - trevidev/interfaces/workbench_page.py
+  - trevidev/interfaces/verification.py
+  - trevidev/interfaces/semantics.py
+  exports: []
+  target_path: null
+  language: python
+  module_role: domain
+  effect_purity: effectful
+  onboarding_tier: glass_box_strict
+  mutation_lock: unlocked
+  lane: Host
+interfaces:
+- design_id: contracts.owner
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  qualified_name: trevidev.contracts.ownership.owner
+  signature: '(graph: ContractGraph, file: str, symbol: str | None=None) -> Module
+    | None'
+  language: null
+- design_id: contracts.effective_status
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  qualified_name: trevidev.contracts.ownership.effective_status
+  signature: '(graph: ContractGraph, item: Managed) -> ContractStatus'
+  language: null
+- design_id: contracts.relative_path
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  qualified_name: trevidev.contracts.models.relative_path
+  signature: '(value: str) -> str'
+  language: null
+- design_id: engine.apply_delta
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.mutations.apply_delta
+  signature: '(graph: ContractGraph, operations: list[dict[str, object]], approved:
+    bool=False) -> ContractGraph'
+  language: null
+- design_id: engine.diff
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.mutations.diff
+  signature: '(before: ContractGraph, after: ContractGraph) -> dict'
+  language: null
+- design_id: engine.analyze
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.analysis.analyze
+  signature: '(graph: ContractGraph, ir: ObservationIR, base_ir: ObservationIR | None=None,
+    layout: dict[str, int] | None=None) -> dict'
+  language: null
+- design_id: engine.bootstrap_graph
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.bootstrap.bootstrap_graph
+  signature: '(ir: ObservationIR, baseline_ref: str=''main'', scope_paths: list[str]
+    | None=None, strategy: Literal[''sar'', ''directory'']=''sar'') -> ContractGraph'
+  language: null
+- design_id: engine.scope_pattern
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: engine
+  qualified_name: trevidev.engine.scope.scope_pattern
+  signature: '(value: str) -> str'
+  language: null
+- design_id: engine.prepare_observation_scope
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: engine
+  qualified_name: trevidev.engine.scope.prepare_observation_scope
+  signature: '(ir: ObservationIR, files: Iterable[str], scope_paths: list[str] | None,
+    repository: Path, default_paths: list[str] | None=None) -> tuple[ObservationIR,
+    dict[str, list[dict[str, object]]], dict[str, object]]'
+  language: null
+- design_id: engine.build_file_graph
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.clustering.build_file_graph
+  signature: '(ir: ObservationIR, nodes: list[str] | None=None, co_change: dict[tuple[str,
+    str], float] | None=None, co_change_weight: float=0.0) -> FileGraph'
+  language: null
+- design_id: engine.run_sar
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.clustering.run_sar
+  signature: '(ir: ObservationIR, params: SARParams | None=None, nodes: list[str]
+    | None=None, entry_points: set[str] | None=None, pinned_infra: set[str] | None=None,
+    drill_down: bool=False) -> dict[str, object]'
+  language: null
+- design_id: engine.format_sar_markdown
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.clustering.format_sar_markdown
+  signature: '(sar: dict[str, object]) -> str'
+  language: null
+- design_id: engine.render_report_markdown
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M3 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.report_md.render_report_markdown
+  signature: '(report: dict[str, object]) -> str'
+  language: null
+- design_id: engine.render_html
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.projection.render_html
+  signature: '(report: dict) -> str'
+  language: null
+- design_id: engine.offline_capabilities
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.offline_capabilities
+  signature: () -> ViewerCapabilities
+  language: null
+- design_id: engine.live_capabilities
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.live_capabilities
+  signature: '(governance: bool=False, sync_folders: bool=False) -> ViewerCapabilities'
+  language: null
+- design_id: engine.register_renderer
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.register_renderer
+  signature: '(renderer: ViewerRenderer, replace: bool=False) -> None'
+  language: null
+- design_id: engine.available_renderers
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.available_renderers
+  signature: () -> tuple[str, ...]
+  language: null
+- design_id: engine.get_renderer
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.get_renderer
+  signature: '(name: str | None=None) -> ViewerRenderer'
+  language: null
+- design_id: engine.build_viewer_payload
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.build_viewer_payload
+  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str,
+    object] | None=None, capabilities: ViewerCapabilities | None=None) -> ViewerPayload'
+  language: null
+- design_id: engine.render_viewer_html
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Phase 1 viewer interface v1
+  module: engine
+  qualified_name: trevidev.engine.viewer.render_viewer_html
+  signature: '(report: dict[str, object], renderer: str | None=None, layout: dict[str,
+    object] | None=None, capabilities: ViewerCapabilities | None=None) -> str'
+  language: null
+- design_id: engine.safe_json_for_script
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: React Flow viewer integration
+  module: engine
+  qualified_name: trevidev.engine.viewer.safe_json_for_script
+  signature: '(data: object) -> str'
+  language: null
+- design_id: rules.preflight
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.boundaries.preflight
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, operation:
+    str=''write'', planned_imports: Iterable[str]=()) -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.evaluate
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.evaluate.evaluate
+  signature: '(graph: ContractGraph, config: GuardrailConfig, before: dict[str, bytes],
+    after: dict[str, bytes], base_ir: ObservationIR, ir: ObservationIR) -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.appended_only
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.boundaries.appended_only
+  signature: '(path: str, old: bytes | None, new: bytes | None) -> bool'
+  language: null
+- design_id: rules.changed_locks
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.boundaries.changed_locks
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, old: bytes
+    | None, new: bytes | None, old_source: Source | None, new_source: Source | None)
+    -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.locks
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.boundaries.locks
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str) -> set[str]'
+  language: null
+- design_id: rules.cpp_suppression
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.evaluate.cpp_suppression
+  signature: '(path: str, before: bytes, after: bytes) -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.diff_rules
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.evaluate.diff_rules
+  signature: '(path: str, old: Source | None, new: Source, config: GuardrailConfig)
+    -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.module_rules
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.evaluate.module_rules
+  signature: '(graph: ContractGraph, config: GuardrailConfig, path: str, old: Source
+    | None, new: Source) -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.sources
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.evaluate.sources
+  signature: '(files: dict[str, bytes], config: GuardrailConfig, reuse: dict[bytes,
+    Source]) -> Sources'
+  language: null
+- design_id: rules.capability_findings
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.python_policy.capability_findings
+  signature: '(config: GuardrailConfig, path: str, names: Iterable[tuple[int, str]])
+    -> list[GuardrailFinding]'
+  language: null
+- design_id: rules.references
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.python_policy.references
+  signature: '(source: Source) -> list[tuple[int, str]]'
+  language: null
+- design_id: rules.block
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.source.block
+  signature: '(rule: str, path: str, line: int, message: str, fix: str) -> GuardrailFinding'
+  language: null
+- design_id: rules.matches
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.source.matches
+  signature: '(path: str, patterns: Iterable[str]) -> bool'
+  language: null
+- design_id: rules.parse
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.source.parse
+  signature: '(blob: bytes) -> Source'
+  language: null
+- design_id: adapters.capture
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.capture
+  signature: '(repo: Path, staged: bool=False) -> str'
+  language: null
+- design_id: adapters.capture_from_tree
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.capture_from_tree
+  signature: '(repo: Path, head_tree: str | None, staged: bool=False) -> str'
+  language: null
+- design_id: adapters.git
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.git
+  signature: '(repo: Path, *args: str, data: bytes | None=None, index: Path | None=None)
+    -> bytes'
+  language: null
+- design_id: adapters.root
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.root
+  signature: '(cwd: Path) -> Path'
+  language: null
+- design_id: adapters.branch
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.branch
+  signature: '(repo: Path) -> str'
+  language: null
+- design_id: adapters.tree
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.tree
+  signature: '(repo: Path, ref: str | None=None) -> str'
+  language: null
+- design_id: adapters.blobs
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.git.blobs
+  signature: '(repo: Path, oid: str) -> dict[str, bytes]'
+  language: null
+- design_id: adapters.observe
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.python.observe
+  signature: '(snapshot_identity: str, files: dict[str, bytes], cache: FactCache |
+    None=None) -> ObservationIR'
+  language: null
+- design_id: storage.graph_from
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.graph_from
+  signature: '(raw: bytes | None, ref: str) -> ContractGraph'
+  language: null
+- design_id: storage.rules_from
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.rules_from
+  signature: '(raw: bytes | None) -> GuardrailConfig'
+  language: null
+- design_id: storage.dump
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.dump
+  signature: '(model: ContractGraph | GuardrailConfig) -> str'
+  language: null
+- design_id: storage.layout_from
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.layout_from
+  signature: '(raw: bytes | None) -> dict[str, int]'
+  language: null
+- design_id: storage.sync_layout
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.sync_layout
+  signature: '(repo: Path, graph: ContractGraph) -> None'
+  language: null
+- design_id: storage.initialize
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.initialize
+  signature: '(repo: Path, ref: str) -> None'
+  language: null
+- design_id: storage.atomic_write
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.atomic_write
+  signature: '(path: Path, text: str) -> None'
+  language: null
+- design_id: storage.initialization_files
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: storage
+  qualified_name: trevidev.storage.config.initialization_files
+  signature: '(repo: Path, graph: ContractGraph) -> dict[str, str]'
+  language: null
+- design_id: storage.observation_html
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: hsy-roadmap migration
+  module: storage
+  qualified_name: trevidev.storage.config.observation_html
+  signature: '(repo: Path) -> Path'
+  language: null
+- design_id: interfaces.inspect_snapshot
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: interfaces
+  qualified_name: trevidev.interfaces.workflow.inspect_snapshot
+  signature: '(repo: Path, base: str | None=None, staged: bool=False) -> dict'
+  language: null
+- design_id: engine.plan_folders
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.folders.plan_folders
+  signature: '(graph: ContractGraph, files: dict[str, bytes]) -> tuple[dict[str, str],
+    dict[str, bytes], list[dict]]'
+  language: null
+- design_id: storage.replace_files
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  qualified_name: trevidev.storage.config.replace_files
+  signature: '(root: Path, before: Mapping[str, bytes | None], after: Mapping[str,
+    bytes | None], modes: dict[str, int] | None=None) -> None'
+  language: null
+- design_id: engine.annotate
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.hardening.annotate
+  signature: '(source: str, samples: dict, *, private_only: bool=False, skip_lines:
+    set[int] | None=None) -> str'
+  language: null
+- design_id: engine.check_body_invariance
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.hardening.check_body_invariance
+  signature: '(before: str, after: str) -> None'
+  language: null
+- design_id: adapters.sample_types
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.type_sampling.sample_types
+  signature: '(files: dict[str, bytes], targets: list[str], command: list[str]) ->
+    dict'
+  language: null
+- design_id: adapters.validate_annotations
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.type_sampling.validate_annotations
+  signature: '(files: dict[str, bytes], targets: list[str], command: list[str], baseline_files:
+    dict[str, bytes] | None=None) -> None'
+  language: null
+- design_id: adapters.observe_cpp
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.cpp.observe_cpp
+  signature: '(report: ObservationIR, files: dict[str, bytes], database: bytes | None=None,
+    cache: FactCache | None=None) -> None'
+  language: null
+- design_id: adapters.oracle_environment
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.oracles.oracle_environment
+  signature: '(path: str) -> dict'
+  language: null
+- design_id: adapters.link_artifact
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.oracles.link_artifact
+  signature: '(files: dict[str, bytes], paths: list[str], symbols: list[str]) -> dict'
+  language: null
+- design_id: adapters.run_oracle
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.oracles.run_oracle
+  signature: '(path: str, files: dict[str, bytes], paths: list[str]) -> dict'
+  language: null
+- design_id: engine.oracle_inputs
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: engine
+  qualified_name: trevidev.engine.evidence.oracle_inputs
+  signature: '(graph: ContractGraph, oracle: OracleContract, files: dict[str, bytes],
+    edges: list[ObservedEdge], environment: dict) -> tuple[str, list[str]]'
+  language: null
+- design_id: rules.strict_typing_violations
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  qualified_name: trevidev.rules.python_policy.strict_typing_violations
+  signature: '(path: str, source: Source) -> list[GuardrailFinding]'
+  language: null
+- design_id: adapters.new_type_errors
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 2 B+A
+  module: adapters
+  qualified_name: trevidev.adapters.type_sampling.new_type_errors
+  signature: '(baseline_files: dict[str, bytes], candidate_files: dict[str, bytes],
+    targets: list[str]) -> dict[str, set[int]]'
+  language: null
+- design_id: adapters.check_strict_types
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: trevidev.adapters.type_sampling.check_strict_types
+  signature: '(files: dict[str, bytes], targets: list[str]) -> list[tuple[str, int,
+    str]]'
+  language: null
+- design_id: adapters.observe_languages
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: trevidev.adapters.registry.observe_languages
+  signature: '(oid: str, files: dict[str, bytes], rules: GuardrailConfig, cache: FactCache
+    | None=None) -> ObservationIR'
+  language: null
+- design_id: adapters.detect_languages
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: trevidev.adapters.registry.detect_languages
+  signature: '(files: dict[str, bytes], rules: GuardrailConfig) -> list[ContractLanguage]'
+  language: null
+- design_id: adapters.probe_tools
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: adapters
+  qualified_name: trevidev.adapters.registry.probe_tools
+  signature: '(languages: list[ContractLanguage] | None=None) -> dict[str, dict[str,
+    str | None]]'
+  language: null
+- design_id: adapters.cpp_observe
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.cpp.observe
+  signature: '(snapshot_identity: str, files: dict[str, bytes], cache: FactCache |
+    None=None) -> ObservationIR'
+  language: null
+- design_id: adapters.register_frontend
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.registry.register_frontend
+  signature: '(frontend: LanguageFrontend) -> None'
+  language: null
+- design_id: adapters.unregister_frontend
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.registry.unregister_frontend
+  signature: '(language: ContractLanguage) -> None'
+  language: null
+- design_id: adapters.registered_frontends
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.registry.registered_frontends
+  signature: () -> tuple[LanguageFrontend, ...]
+  language: null
+- design_id: adapters.merge_observations
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  qualified_name: trevidev.adapters.registry.merge_observations
+  signature: '(oid: str, items: list[ObservationIR]) -> ObservationIR'
+  language: null
+- design_id: adapters.classify_test_files
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Language-bound test classification refactor
+  module: adapters
+  qualified_name: trevidev.adapters.registry.classify_test_files
+  signature: '(files: dict[str, bytes], file_edges: list[dict[str, object]], declared_files: set[str] | None = None, *, blind: bool = False) -> dict[str, list[str]]'
+  language: null
+- design_id: adapters.list_profiles
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: trevidev.adapters.agent_runner.list_profiles
+  signature: '(repo: Path | None=None, config_path: Path | None=None) -> list[dict[str,
+    object]]'
+  language: null
+- design_id: adapters.resolve_profile
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: trevidev.adapters.agent_runner.resolve_profile
+  signature: '(name: str | None=None, repo: Path | None=None, config_path: Path |
+    None=None) -> AgentProfile'
+  language: null
+- design_id: adapters.run_agent
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: trevidev.adapters.agent_runner.run_agent
+  signature: '(prompt: str, *, agent: str | None=None, cwd: Path | None=None, continue_session:
+    bool=False, timeout_seconds: float | None=None, env: dict[str, str] | None=None,
+    log_dir: Path | None=None, seam: str=''generic'', signature: str='''', repo: Path
+    | None=None, config_path: Path | None=None) -> AgentResult'
+  language: null
+- design_id: adapters.extract_json_payload
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  qualified_name: trevidev.adapters.agent_runner.extract_json_payload
+  signature: '(raw_stdout: str) -> object'
+  language: null
+- design_id: adapters.stream_claude_sandbox
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Workbench interactive agent entry
+  module: adapters
+  qualified_name: trevidev.adapters.agent_runner.stream_claude_sandbox
+  signature: '(repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event, adh_bin_dir: Path | None = None, allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*", max_budget_usd: float = 1.5, timeout_seconds: float = 180.0) -> int'
+  language: null
+- design_id: rules.test_path
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: rules
+  qualified_name: trevidev.rules.source.test_path
+  signature: '(path: str) -> bool'
+  language: null
+data_types:
+- design_id: contracts.ContractGraph
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: ContractGraph
+  qualified_name: trevidev.contracts.models.ContractGraph
+  kind: class
+  fields:
+    schema_version: str
+    baseline_ref: str
+    spec_revision: int
+    layers: list[str]
+    modules: list[Module]
+    interfaces: list[PublicInterface]
+    data_types: list[DataType]
+    relations: list[Relation]
+    oracles: list[OracleContract]
+  language: null
+- design_id: contracts.Module
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: Module
+  qualified_name: trevidev.contracts.models.Module
+  kind: class
+  fields:
+    name: str
+    summary: str
+    parent: str | None
+    members: list[str]
+    exports: list[str]
+    target_path: str | None
+    language: ContractLanguage
+    module_role: ModuleRole
+    effect_purity: EffectPurity
+    onboarding_tier: OnboardingTier
+    mutation_lock: MutationLock
+    lane: str
+    status: ContractStatus | None
+    member_summaries: dict[str, str]
+  language: null
+- design_id: contracts.PublicInterface
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: PublicInterface
+  qualified_name: trevidev.contracts.models.PublicInterface
+  kind: class
+  fields:
+    module: str
+    qualified_name: str
+    signature: str
+    language: ContractLanguage | None
+  language: null
+- design_id: contracts.DataType
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: DataType
+  qualified_name: trevidev.contracts.models.DataType
+  kind: class
+  fields:
+    module: str
+    name: str
+    qualified_name: str | None
+    kind: str
+    fields: dict[str, str]
+    language: ContractLanguage | None
+  language: null
+- design_id: contracts.Relation
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: Relation
+  qualified_name: trevidev.contracts.models.Relation
+  kind: class
+  fields:
+    source: str
+    target: str
+    kind: RelationKind
+    payload_types: list[str]
+    rationale: str
+  language: null
+- design_id: contracts.ObservationIR
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: ObservationIR
+  qualified_name: trevidev.contracts.models.ObservationIR
+  kind: class
+  fields:
+    snapshot_identity: str
+    files: list[str]
+    file_hashes: dict[str, str]
+    file_languages: dict[str, str]
+    linkable_languages: list[str]
+    symbols: list[ObservedSymbol]
+    edges: list[ObservedEdge]
+    errors: dict[str, str]
+    exports: dict[str, list[str]]
+    explicit_exports: list[str]
+    policy_facts: list[dict]
+    native_symbols: dict[str, dict[str, str]]
+  language: null
+- design_id: contracts.ObservedEdge
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: ObservedEdge
+  qualified_name: trevidev.contracts.models.ObservedEdge
+  kind: class
+  fields:
+    is_reexport: bool
+    source_symbol: str
+    target_file: str | None
+    target_symbol: str | None
+    kind: ObservationKind
+    call_expression: str | None
+    resolution_note: str | None
+  language: null
+- design_id: contracts.ObservedSymbol
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: ObservedSymbol
+  qualified_name: trevidev.contracts.models.ObservedSymbol
+  kind: class
+  fields:
+    symbol_identity: str
+    signature: str | None
+    design_id: str | None
+    fields: dict[str, str]
+    compiler_identity: str | None
+  language: null
+- design_id: contracts.GuardrailConfig
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: GuardrailConfig
+  qualified_name: trevidev.contracts.models.GuardrailConfig
+  kind: class
+  fields:
+    path_locks: dict[str, MutationLock]
+    capability_whitelist: dict[str, list[str]]
+    manifest_paths: list[str]
+    import_packages: dict[str, str]
+    extra_dependencies: list[str]
+    core_paths: list[str]
+    entry_points: list[str]
+    scan_paths: list[str]
+    max_changed_modules: int
+    max_deleted_lines: int
+    max_file_lines: int
+    max_function_complexity: int
+    strict_typing: bool
+    languages: list[ContractLanguage]
+  language: null
+- design_id: contracts.GuardrailFinding
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: GuardrailFinding
+  qualified_name: trevidev.contracts.models.GuardrailFinding
+  kind: class
+  fields:
+    rule_id: str
+    severity: GuardrailSeverity
+    file: str
+    line: int
+    message: str
+    suggested_fix: str
+  language: null
+- design_id: contracts.Managed
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: Managed
+  qualified_name: trevidev.contracts.models.Managed
+  kind: class
+  fields:
+    design_id: str
+    status: ContractStatus | None
+    contract_origin: ContractOrigin
+    governance_coverage: GovernanceCoverage
+    change_authority: ChangeAuthority
+    confirmed_by: str | None
+  language: null
+- design_id: contracts.OracleContract
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: OracleContract
+  qualified_name: trevidev.contracts.models.OracleContract
+  kind: class
+  fields:
+    path: str
+    targets: list[str]
+  language: null
+- design_id: contracts.ContractLanguage
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: ContractLanguage
+  qualified_name: trevidev.contracts.vocabulary.ContractLanguage
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.MutationLock
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: MutationLock
+  qualified_name: trevidev.contracts.vocabulary.MutationLock
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.Provenance
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: contracts
+  name: Provenance
+  qualified_name: trevidev.contracts.models.Provenance
+  kind: class
+  fields:
+    analyzer: str
+    version: str
+    snapshot_identity: str
+    config_hash: str
+  language: null
+- design_id: rules.Source
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: rules
+  name: Source
+  qualified_name: trevidev.rules.source.Source
+  kind: class
+  fields:
+    tree: ast.Module
+    aliases: dict[str, str]
+    imports: list[tuple[int, str]]
+    comments: list[tuple[int, str]]
+    lines: list[str]
+  language: null
+- design_id: adapters.LanguageAdapter
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: adapters
+  name: LanguageAdapter
+  qualified_name: trevidev.adapters.LanguageAdapter
+  kind: class
+  fields: {}
+  language: null
+- design_id: adapters.LanguageFrontend
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M0 dogfooding
+  module: adapters
+  name: LanguageFrontend
+  qualified_name: trevidev.adapters.registry.LanguageFrontend
+  kind: class
+  fields:
+    language: ContractLanguage
+    extensions: tuple[str, ...]
+    config_files: tuple[str, ...]
+    load_observer: Callable[[], LanguageAdapter]
+    probe: Callable[[], dict[str, str | None]]
+    linkable: bool
+    classify_tests: Callable[[dict[str, bytes], bool], dict[str, list[str]]] | None
+    package_marker_files: tuple[str, ...]
+  language: null
+- design_id: adapters.AgentUnavailable
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  name: AgentUnavailable
+  qualified_name: trevidev.adapters.agent_runner.AgentUnavailable
+  kind: class
+  fields: {}
+  language: null
+- design_id: adapters.SeamFailed
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Unified agent_runner seam
+  module: adapters
+  name: SeamFailed
+  qualified_name: trevidev.adapters.agent_runner.SeamFailed
+  kind: class
+  fields:
+    raw: str
+  language: null
+- design_id: engine.ViewerPayload
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: React Flow viewer integration
+  module: engine
+  name: ViewerPayload
+  qualified_name: trevidev.engine.viewer.ViewerPayload
+  kind: class
+  fields:
+    schema_version: str
+    renderer: str
+    capabilities: ViewerCapabilities
+    report: dict[str, object]
+    layout: dict[str, object] | None
+  language: null
+- design_id: engine.FileGraph
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  name: FileGraph
+  qualified_name: trevidev.engine.clustering.FileGraph
+  kind: class
+  fields:
+    nodes: tuple[str, ...]
+    edges: dict[tuple[str, str], float]
+    co_change: dict[tuple[str, str], float]
+  language: null
+- design_id: engine.SARParams
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: M2 dogfooding
+  module: engine
+  name: SARParams
+  qualified_name: trevidev.engine.clustering.SARParams
+  kind: class
+  fields:
+    max_cluster_size: int
+    support_fan_in_ratio: float
+    support_fan_in_cap: int
+    support_max_fan_out: int
+    iterative_support: bool
+    dir_affinity: float
+    equiv_threshold: float
+    co_change_weight: float
+    top_k_bridges: int
+  language: null
+- design_id: storage.Store
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  name: Store
+  qualified_name: trevidev.storage.state.Store
+  kind: class
+  fields: {}
+  language: null
+- design_id: storage.StorageError
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: TreviDev Wave 1 dogfooding
+  module: storage
+  name: StorageError
+  qualified_name: trevidev.storage.state.StorageError
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.Completeness
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: contracts
+  name: Completeness
+  qualified_name: trevidev.contracts.vocabulary.Completeness
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.RelationModality
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: contracts
+  name: RelationModality
+  qualified_name: trevidev.contracts.vocabulary.RelationModality
+  kind: alias
+  fields: {}
+  language: null
+- design_id: contracts.Soundness
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: human
+  module: contracts
+  name: Soundness
+  qualified_name: trevidev.contracts.vocabulary.Soundness
+  kind: alias
+  fields: {}
+  language: null
+relations:
+- from: engine
+  to: contracts
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: rules
+  to: contracts
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: adapters
+  to: contracts
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: storage
+  to: contracts
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: interfaces
+  to: contracts
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: interfaces
+  to: engine
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: interfaces
+  to: rules
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: interfaces
+  to: adapters
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: interfaces
+  to: storage
+  kind: depends_on
+  payload_types: []
+  rationale: ''
+- from: contracts
+  to: adapters
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: contracts
+  to: storage
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: contracts
+  to: interfaces
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: engine
+  to: adapters
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: engine
+  to: storage
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: engine
+  to: interfaces
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: rules
+  to: adapters
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: rules
+  to: storage
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: rules
+  to: interfaces
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: engine
+  to: rules
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: rules
+  to: engine
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: adapters
+  to: storage
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+- from: storage
+  to: adapters
+  kind: forbidden_dependency
+  payload_types: []
+  rationale: ''
+oracles: []

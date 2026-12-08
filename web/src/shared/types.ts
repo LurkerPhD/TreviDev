@@ -252,7 +252,7 @@ export interface AgentTaskState {
   history?: AgentTaskState[];
 }
 
-export interface AdhHost {
+export interface TreviDevHost {
   capabilities: ViewerCapabilities;
   getPayload(): Promise<ViewerPayload>;
   getGraph?(): Promise<{ graph: Record<string, unknown>; version: string }>;
@@ -271,12 +271,12 @@ export interface AdhHost {
 
 declare global {
   interface Window {
-    ADH_HOST?: AdhHost;
-    ADH_VIEWER_API?: {
+    TREVIDEV_HOST?: TreviDevHost;
+    TREVIDEV_VIEWER_API?: {
       schemaVersion: string;
       renderer: string;
       getPayload: () => ViewerPayload;
-      getHost: () => AdhHost;
+      getHost: () => TreviDevHost;
     };
   }
 }

@@ -3,10 +3,10 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.contracts.models import ObservationIR
-from adh.interfaces.cli import app
-from adh.interfaces.workflow import assess_pair
+from trevidev.adapters import git
+from trevidev.contracts.models import ObservationIR
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.workflow import assess_pair
 
 
 def invoke(*args, code=0):
@@ -38,7 +38,7 @@ def test_graph_commands_persist_pin_without_changing_observation_version(project
     v = draft["state"]["state_version"]
     pinned = invoke("pin", "frontend", "--actor", "project owner")
     assert pinned["graph"]["spec_revision"] == 1 and pinned["state"]["state_version"] == v
-    slot = json.loads((project / ".adh/layout.json").read_bytes())["frontend"]
+    slot = json.loads((project / ".trevidev/layout.json").read_bytes())["frontend"]
     (project / "src.py").write_text("x = 1\n")
     report = invoke("check")
     assert report["state"]["state_version"] > v and report["spec_revision"] == 1
@@ -46,7 +46,7 @@ def test_graph_commands_persist_pin_without_changing_observation_version(project
     delta.write_text("- op: set_target_path\n  design_id: frontend\n  path: new/\n")
     assert "stale" in invoke("graph", "apply-delta", str(delta), "--approve", "--expected-revision", "0", code=2)["error"]
     assert invoke("graph", "apply-delta", str(delta), "--approve", "--expected-revision", "1")["graph"]["spec_revision"] == 2
-    assert json.loads((project / ".adh/layout.json").read_bytes())["frontend"] == slot
+    assert json.loads((project / ".trevidev/layout.json").read_bytes())["frontend"] == slot
     assert invoke("lock", "frontend", "--lock", "append_only")["graph"]["modules"][0]["mutation_lock"] == "append_only"
 
 
@@ -57,16 +57,16 @@ def test_cli_check_enforces_committed_locks_under_candidate_policy_change(projec
     # This unrelated host has no research exclusion.
     assert "docs/research/ordinary.py" in invoke("xray")["unowned_files"]
     invoke("lock", "x.py", "--path", "--lock", "frozen")
-    commit(project, ".gitignore", ".adh/contracts.yaml", ".adh/rules/guardrails.yaml", ".adh/layout.json", "x.py")
+    commit(project, ".gitignore", ".trevidev/contracts.yaml", ".trevidev/rules/guardrails.yaml", ".trevidev/layout.json", "x.py")
     invoke("lock", "x.py", "--path", "--lock", "unlocked")
     (project / "x.py").write_text("value = 2\n")
     report = invoke("check", code=1)
     assert any(f["rule_id"] == "mutation_lock.frozen" and f["file"] == "x.py" for f in report["findings"])
     assert invoke("check", "--staged")["ok"]
-    assert (project / ".adh/out/architecture.html").exists() is False
+    assert (project / ".trevidev/out/architecture.html").exists() is False
     html = invoke("diff", "HEAD", "--html")
     assert "x.py" in html["delta"]["modified_files"]
-    assert (project / ".adh/out/diff.html").is_file()
+    assert (project / ".trevidev/out/diff.html").is_file()
 
 
 def test_graph_cli_edits_logical_structure_without_moving_files(project):
@@ -84,7 +84,7 @@ def test_graph_cli_edits_logical_structure_without_moving_files(project):
     assert {r["kind"] for r in result["relations"]} == {"depends_on", "forbidden_dependency"}
     assert result["modules"][0]["members"] == ["lib.py"]
     assert (project / "lib.py").is_file() and not (project / "src/library").exists()
-    commit(project, ".adh/contracts.yaml", "lib.py")
+    commit(project, ".trevidev/contracts.yaml", "lib.py")
     invoke("graph", "set-lock", "library", "--lock", "contract_pinned")
     assert "library" in invoke("graph", "diff")["modified"]
     assert invoke("lint")["ok"]

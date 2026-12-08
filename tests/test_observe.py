@@ -1,4 +1,4 @@
-"""Tests for initial ContractGraph assembly (adh observe) and external --contract mounting."""
+"""Tests for initial ContractGraph assembly (trevidev observe) and external --contract mounting."""
 from __future__ import annotations
 
 from hashlib import sha256
@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.engine.bootstrap import bootstrap_graph
-from adh.interfaces.cli import app
-from adh.storage import config
-from adh.storage.state import Store
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.engine.bootstrap import bootstrap_graph
+from trevidev.interfaces.cli import app
+from trevidev.storage import config
+from trevidev.storage.state import Store
 
 
 def test_bootstrap_groups_subpackages_orders_layers_and_marks_infrastructure():
@@ -78,7 +78,7 @@ def test_cli_observe_and_diff_with_external_contract_leave_repo_untouched(tmp_pa
     )
     assert res.exit_code == 0
     assert out_contract.is_file() and out_html.is_file()
-    assert not (repo / ".adh").exists()
+    assert not (repo / ".trevidev").exists()
     loaded = config.graph_from(out_contract.read_bytes(), "main")
     assert {m.design_id for m in loaded.modules} == {"src.core", "src.frontend", "src.backend"}
 
@@ -93,7 +93,7 @@ def test_cli_observe_and_diff_with_external_contract_leave_repo_untouched(tmp_pa
     assert diff_res.exit_code == 0
     data = json.loads(diff_res.stdout)
     assert data["cycles"] == [["src.backend", "src.frontend"]]
-    assert diff_html.is_file() and not (repo / ".adh").exists()
+    assert diff_html.is_file() and not (repo / ".trevidev").exists()
 
 
 @pytest.fixture
@@ -122,7 +122,7 @@ def test_default_report_keeps_managed_and_unmanaged_project_readonly(
     index = (project / ".git/index").read_bytes()
     reports = [_command(args) for _ in range(2)]
     assert reports[0] == reports[1]
-    assert not (project / ".adh").exists()
+    assert not (project / ".trevidev").exists()
     report_path = Path(reports[0]["html"])
     assert report_path.is_file() and not report_path.is_relative_to(project)
     monkeypatch.chdir(project)
@@ -131,7 +131,7 @@ def test_default_report_keeps_managed_and_unmanaged_project_readonly(
     _command(["pin", "core"])
     files = [project / p for p in (config.CONTRACT, config.RULES, config.LAYOUT)]
     original = [p.read_bytes() for p in files]
-    store = Store(project / ".adh/state.db")
+    store = Store(project / ".trevidev/state.db")
     try:
         state = store.state("main")
         managed = _command(["observe", "--html"])
@@ -144,7 +144,7 @@ def test_default_report_keeps_managed_and_unmanaged_project_readonly(
     assert [p.read_bytes() for p in files] == original
     assert (project / ".git/index").read_bytes() == index
     for option in ("--out", "--out-contract"):
-        assert "adh adopt" in _command([*args, option, config.CONTRACT], 2)["error"]
+        assert "trevidev adopt" in _command([*args, option, config.CONTRACT], 2)["error"]
         assert "metadata" in _command([*args, option, ".git/index"], 2)["error"]
     assert "preserve" in _command([*args, "--out", "entry.py"], 2)["error"]
     assert [p.read_bytes() for p in files] == original
@@ -202,9 +202,9 @@ def test_first_adoption_previews_initial_files_and_preserves_stale_design(
     args = ["adopt", str(proposal), "--repo", str(project)]
     first = _command(args)
     assert set(first["project_files"]) == {".gitignore", config.RULES, config.LAYOUT}
-    assert not (project / ".adh").exists()
+    assert not (project / ".trevidev").exists()
     _command([*args, "--approve", "incorrect"], 2)
-    assert not (project / ".adh").exists()
+    assert not (project / ".trevidev").exists()
     config.initialize(project, "main")
     contract = (project / config.CONTRACT).read_bytes()
     _command([*args, "--approve", first["plan_id"]], 2)
@@ -215,7 +215,7 @@ def test_first_adoption_previews_initial_files_and_preserves_stale_design(
 
 
 def test_repeated_relation_endpoints_do_not_hide_review_changes(project: Path, tmp_path: Path) -> None:
-    from adh.contracts.models import ContractGraph, Module, Relation
+    from trevidev.contracts.models import ContractGraph, Module, Relation
 
     config.initialize(project, "main")
     old = Relation(source="a", target="b", rationale="remove this")
@@ -245,7 +245,7 @@ def test_fresh_adoption_installs_reviewed_files(project: Path, tmp_path: Path) -
 
 
 def test_policy_approval_accepts_only_same_yaml_with_historical_checkout_endings(tmp_path: Path) -> None:
-    from adh.interfaces.workflow import policy_approved, policy_digest
+    from trevidev.interfaces.workflow import policy_approved, policy_digest
 
     contract, rules = b"status: pinned\n", b"scan_paths: ['*']\n"
     legacy = sha256(contract + b"\0" + rules.replace(b"\n", b"\r\n")).hexdigest()

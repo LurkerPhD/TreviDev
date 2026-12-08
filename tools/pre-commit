@@ -1,5 +1,5 @@
 #!/bin/sh
-# ADH pre-commit gate.
+# TreviDev pre-commit gate.
 #
 # Runs the two checks AGENTS.md requires before a change counts as complete.
 # Bypass with `git commit --no-verify` only when you know why it would fail.
@@ -45,8 +45,8 @@ fi
 
 # Only enroll a repository after its contract has entered the candidate index.
 if test -n "$candidate_index"; then export GIT_INDEX_FILE="$candidate_index"; fi
-if git ls-files --error-unmatch -- .adh/contracts.yaml >/dev/null 2>&1; then
-    python3 -m adh check --staged || fail "ADH rejected the staged tree"
+if git ls-files --error-unmatch -- .trevidev/contracts.yaml >/dev/null 2>&1; then
+    python3 -m trevidev check --staged || fail "TreviDev rejected the staged tree"
 fi
 
 printf '\033[32m[pre-commit] ok\033[0m\n'

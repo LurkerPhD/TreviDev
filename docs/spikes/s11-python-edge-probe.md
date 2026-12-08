@@ -4,12 +4,12 @@
 
 ## 语料与复跑
 
-上游 [Rich v13.9.4](https://github.com/Textualize/rich/tree/43d3b04725ab9731727fb1126e35980c62f32377) 的完整浅克隆位于临时目录。提交为 `43d3b04725ab9731727fb1126e35980c62f32377`。纳入全部 190 个 Python 文件，含库 78、测试 66、示例 36、其他 10。Rich 自身使用不少类型注解，在此按未经 ADH 治理的存量工程测量。此外，探针内置具名强类型和动态样例，以逐调用点预标期望目标。静态步骤仅读取源码。独立运行见证使用上游自己的六个 protocol 测试，需在有 Rich 运行依赖的解释器中执行。
+上游 [Rich v13.9.4](https://github.com/Textualize/rich/tree/43d3b04725ab9731727fb1126e35980c62f32377) 的完整浅克隆位于临时目录。提交为 `43d3b04725ab9731727fb1126e35980c62f32377`。纳入全部 190 个 Python 文件，含库 78、测试 66、示例 36、其他 10。Rich 自身使用不少类型注解，在此按未经 TreviDev 治理的存量工程测量。此外，探针内置具名强类型和动态样例，以逐调用点预标期望目标。静态步骤仅读取源码。独立运行见证使用上游自己的六个 protocol 测试，需在有 Rich 运行依赖的解释器中执行。
 
 ```sh
-git clone --depth 1 -b v13.9.4 https://github.com/Textualize/rich "$TMPDIR/adh-rich"
-python -B spikes/s11_python_edge_probe/runtime_witness.py "$TMPDIR/adh-rich" > "$TMPDIR/adh-witness.json"
-python -B spikes/s11_python_edge_probe/probe.py "$TMPDIR/adh-rich" --witness "$TMPDIR/adh-witness.json"
+git clone --depth 1 -b v13.9.4 https://github.com/Textualize/rich "$TMPDIR/trevidev-rich"
+python -B spikes/s11_python_edge_probe/runtime_witness.py "$TMPDIR/trevidev-rich" > "$TMPDIR/trevidev-witness.json"
+python -B spikes/s11_python_edge_probe/probe.py "$TMPDIR/trevidev-rich" --witness "$TMPDIR/trevidev-witness.json"
 ```
 
 ## 模块依赖与 SCC

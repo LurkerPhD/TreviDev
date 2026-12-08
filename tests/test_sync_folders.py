@@ -5,10 +5,10 @@ import sys
 
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.interfaces.cli import app
-from adh.interfaces.workflow import database, policy_digest, update_graph
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.workflow import database, policy_digest, update_graph
+from trevidev.storage import config
 
 
 def test_physical_sync_after_reparent(tmp_path, monkeypatch):
@@ -48,8 +48,8 @@ def test_physical_sync_after_reparent(tmp_path, monkeypatch):
 
 
 def test_dotted_import_and_relative_import_remain_executable(tmp_path):
-    from adh.engine.folders import plan_folders
-    from adh.contracts.models import ContractGraph, Module
+    from trevidev.engine.folders import plan_folders
+    from trevidev.contracts.models import ContractGraph, Module
     package = tmp_path / "old"
     package.mkdir()
     files = {"old/__init__.py": b"", "old/kinds.py": b"value = 4\n",

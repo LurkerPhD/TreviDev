@@ -7,10 +7,10 @@ from time import perf_counter
 
 import pytest
 
-from adh.adapters import git
-from adh.interfaces.mcp import Cooperation
-from adh.interfaces.workflow import update_graph
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.interfaces.mcp import Cooperation
+from trevidev.interfaces.workflow import update_graph
+from trevidev.storage import config
 
 
 def setup(root):
@@ -54,7 +54,7 @@ def test_stdio_initialization_listing_and_tool_call(tmp_path):
             {"id": 4, "method": "tools/call", "params": {"name": "pin", "arguments": {}}}]
     wire = "\n".join(json.dumps({"jsonrpc": "2.0", **msg}) for msg in msgs)
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
-    proc = subprocess.run([sys.executable, "-m", "adh", "mcp"], cwd=tmp_path,
+    proc = subprocess.run([sys.executable, "-m", "trevidev", "mcp"], cwd=tmp_path,
                           env=env, input=wire, text=True, capture_output=True, check=True)
     init, methods, response, refused = map(json.loads, proc.stdout.splitlines())
     assert init["result"]["protocolVersion"] == "2025-11-25"

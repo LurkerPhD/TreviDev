@@ -6,13 +6,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from adh.adapters.registry import detect_languages, observe_languages, probe_tools
-from adh.contracts.models import ContractGraph, GuardrailConfig, Module
-from adh.interfaces.verification import strict_type_findings
-from adh.interfaces.workflow import approve_manifest, assess_pair, inspect_snapshot
-from adh.rules.evaluate import evaluate
-from adh.storage import config
-from adh.storage.state import Store
+from trevidev.adapters.registry import detect_languages, observe_languages, probe_tools
+from trevidev.contracts.models import ContractGraph, GuardrailConfig, Module
+from trevidev.interfaces.verification import strict_type_findings
+from trevidev.interfaces.workflow import approve_manifest, assess_pair, inspect_snapshot
+from trevidev.rules.evaluate import evaluate
+from trevidev.storage import config
+from trevidev.storage.state import Store
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -24,8 +24,8 @@ def _init_repo(tmp_path: Path, *, strict_typing: bool = True, tier: str = "glass
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-b", "main")
-    _git(repo, "config", "user.email", "adh@example.com")
-    _git(repo, "config", "user.name", "ADH Test")
+    _git(repo, "config", "user.email", "trevidev@example.com")
+    _git(repo, "config", "user.name", "TreviDev Test")
     (repo / "app").mkdir()
     (repo / "app/__init__.py").write_text("", encoding="utf8")
     (repo / "app/mod.py").write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf8")
@@ -54,11 +54,11 @@ def test_detect_languages_and_filter() -> None:
 def test_observe_languages_lazy_skips_cpp_import() -> None:
     code = (
         "import sys\n"
-        "from adh.adapters.registry import observe_languages\n"
-        "from adh.contracts.models import GuardrailConfig\n"
+        "from trevidev.adapters.registry import observe_languages\n"
+        "from trevidev.contracts.models import GuardrailConfig\n"
         "files = {'a.py': b'def f(x: int) -> int:\\n    return x\\n', 'b.cpp': b'int g() { return 0; }\\n'}\n"
         "observe_languages('HEAD', files, GuardrailConfig(languages=['python']))\n"
-        "assert 'adh.adapters.cpp' not in sys.modules\n"
+        "assert 'trevidev.adapters.cpp' not in sys.modules\n"
         "assert 'clang' not in sys.modules\n"
         "assert 'clang.cindex' not in sys.modules\n"
     )
@@ -113,7 +113,7 @@ def test_strict_typecheck_pyright_hard_gate(tmp_path: Path, monkeypatch) -> None
     findings = strict_type_findings(graph, rules, {"app/mod.py": (repo / "app/mod.py").read_bytes()})
     assert any(f["rule_id"] == "glass.typecheck" and f["severity"] == "hard_block" for f in findings)
 
-    monkeypatch.setenv("ADH_PYRIGHT", str(tmp_path / "missing-pyright"))
+    monkeypatch.setenv("TREVIDEV_PYRIGHT", str(tmp_path / "missing-pyright"))
     unavail = strict_type_findings(graph, rules, {"app/mod.py": (repo / "app/mod.py").read_bytes()})
     assert len(unavail) == 1
     assert unavail[0]["rule_id"] == "glass.typecheck_unavailable"
@@ -125,7 +125,7 @@ def test_approve_manifest_receipt_matches_exact_hash(tmp_path: Path) -> None:
     (repo / "pyproject.toml").write_text("[project]\nname='demo'\nversion='0.1.0'\n", encoding="utf8")
     _git(repo, "add", "pyproject.toml")
     _git(repo, "commit", "-m", "add manifest")
-    Store(repo / ".adh/state.db").close()
+    Store(repo / ".trevidev/state.db").close()
 
     (repo / "pyproject.toml").write_text("[project]\nname='demo'\nversion='0.2.0'\n", encoding="utf8")
     blocked = inspect_snapshot(repo)

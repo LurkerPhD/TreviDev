@@ -19,15 +19,15 @@ from pathlib import Path
 import yaml
 
 DEFAULT_MANIFEST = Path("tests/benchmarks/corpus.yaml")
-DEFAULT_CORPUS_DIR = Path(".adh_tmp/corpus")
-DEFAULT_OUT_DIR = Path(".adh_tmp/viewer_samples")
-DEFAULT_EXAMPLES = ("adh", "httpx", "rich")
+DEFAULT_CORPUS_DIR = Path(".trevidev_tmp/corpus")
+DEFAULT_OUT_DIR = Path(".trevidev_tmp/viewer_samples")
+DEFAULT_EXAMPLES = ("trevidev", "httpx", "rich")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-ADH_ROOT = Path(__file__).resolve().parents[1]
+TreviDev_ROOT = Path(__file__).resolve().parents[1]
 
 _TITLES: dict[str, tuple[str, str]] = {
-    "adh": ("ADH Repository (Dogfooding)", "当前 ADH 仓库自身的受控架构视图"),
+    "trevidev": ("TreviDev Repository (Dogfooding)", "当前 TreviDev 仓库自身的受控架构视图"),
     "httpx": ("encode/httpx", "开源异步 HTTP 客户端库 httpx 的零先验零缓存架构测量视图"),
     "rich": ("Textualize/rich", "开源终端富文本库 rich 的零先验零缓存架构测量视图"),
     "pdm": ("pdm-project/pdm", "开源 Python 包管理器 pdm 的零先验零缓存架构测量视图"),
@@ -128,7 +128,7 @@ def _is_loose_file_node(node: dict[str, object]) -> bool:
 def extract_html_metrics(html_path: Path) -> dict[str, object]:
     """Parse ViewerPayload v1 (or legacy model) embedded JSON to collect summary metrics."""
     text = html_path.read_text(encoding="utf-8")
-    m = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', text, re.S)
+    m = re.search(r'<script type="application/json" id="trevidev-viewer-payload">(.*?)</script>', text, re.S)
     if m is None:
         m = re.search(r'<script type="application/json" id="model">(.*?)</script>', text, re.S)
     if m is None:
@@ -174,16 +174,16 @@ def extract_html_metrics(html_path: Path) -> dict[str, object]:
 def _run_adh(repo_root: Path, *args: str) -> None:
     env = os.environ.copy()
     existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{ADH_ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(ADH_ROOT)
+    env["PYTHONPATH"] = f"{TreviDev_ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(TreviDev_ROOT)
     proc = subprocess.run(
-        [sys.executable, "-m", "adh", *args],
+        [sys.executable, "-m", "trevidev", *args],
         cwd=repo_root,
         env=env,
         capture_output=True,
         text=True,
     )
     if proc.returncode != 0:
-        msg = proc.stderr.strip() or proc.stdout.strip() or f"adh {' '.join(args)} failed"
+        msg = proc.stderr.strip() or proc.stdout.strip() or f"trevidev {' '.join(args)} failed"
         raise RuntimeError(msg)
 
 
@@ -285,7 +285,7 @@ def render_index_html(samples: list[dict[str, object]]) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADH 架构可视化示例汇总</title>
+<title>TreviDev 架构可视化示例汇总</title>
 <style>
 body{{font:15px/1.6 system-ui,-apple-system,sans-serif;max-width:860px;margin:40px auto;padding:0 20px;background:#f4f7f5;color:#162621}}
 h1{{font-size:22px;margin-bottom:6px}}
@@ -301,7 +301,7 @@ a:hover{{text-decoration:underline}}
 </style>
 </head>
 <body>
-<h1>ADH 架构可视化示例汇总</h1>
+<h1>TreviDev 架构可视化示例汇总</h1>
 <p>点击任意示例在浏览器中查看（每次运行均零缓存从零测量并实时调用大模型生成模块职责，含左侧架构模块树与画布内自动排布/缩放）：</p>
 <ul>
 {body_list}
@@ -312,14 +312,14 @@ a:hover{{text-decoration:underline}}
 
 
 def probe_portal(host: str, port: int, timeout: float = 1.0) -> bool:
-    """Return True if http://{host}:{port}/index.html responds 200 with ADH content."""
+    """Return True if http://{host}:{port}/index.html responds 200 with TreviDev content."""
     url = f"http://{host}:{port}/index.html"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             if resp.status != 200:
                 return False
             body = resp.read(4096).decode("utf-8", errors="replace")
-            return "ADH" in body
+            return "TreviDev" in body
     except (urllib.error.URLError, OSError, TimeoutError):
         return False
 
@@ -352,7 +352,7 @@ def serve_foreground(out_dir: Path, host: str, port: int) -> None:
     """Serve out_dir in the foreground until interrupted."""
     handler = partial(SimpleHTTPRequestHandler, directory=str(out_dir))
     server = ThreadingHTTPServer((host, port), handler)
-    print(f"Serving ADH examples at http://{host}:{port}/", flush=True)
+    print(f"Serving TreviDev examples at http://{host}:{port}/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -362,8 +362,8 @@ def serve_foreground(out_dir: Path, host: str, port: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build zero-cache ADH corpus showcase HTML examples from scratch.")
-    parser.add_argument("--only", help="Comma-separated example IDs (default: adh,httpx,rich)")
+    parser = argparse.ArgumentParser(description="Build zero-cache TreviDev corpus showcase HTML examples from scratch.")
+    parser.add_argument("--only", help="Comma-separated example IDs (default: trevidev,httpx,rich)")
     parser.add_argument("--all", action="store_true", help="Run all entries defined in corpus manifest")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="Path to corpus.yaml")
     parser.add_argument("--corpus-dir", type=Path, default=DEFAULT_CORPUS_DIR, help="Local corpus clone mirror dir")
@@ -373,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
         "--describe",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Invoke configured LLM live via adh observe --describe (default: enabled; use --no-describe to skip)",
+        help="Invoke configured LLM live via trevidev observe --describe (default: enabled; use --no-describe to skip)",
     )
     parser.add_argument("--agent", help="Agent profile name passed to --describe")
     parser.add_argument("--no-fetch", action="store_true", help="Skip cloning/fetching missing external corpora")

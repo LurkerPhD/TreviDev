@@ -1,28 +1,28 @@
-# ADH Agent 使用与大模型接入指南
+# TreviDev Agent 使用与大模型接入指南
 
-本文档面向接入 ADH 受管仓库的 Coding Agent（如 Claude Code、OpenCode、Codex、Copilot 等），说明**如何配置统一的大语言模型调用口**，以及**如何由 Agent 自主填写模块名称与职责说明**。
+本文档面向接入 TreviDev 受管仓库的 Coding Agent（如 Claude Code、OpenCode、Codex、Copilot 等），说明**如何配置统一的大语言模型调用口**，以及**如何由 Agent 自主填写模块名称与职责说明**。
 
 ---
 
 ## 1. 核心原则与控制边界
 
 - **确定性内核零 LLM 依赖**：静态观测（`observe`）、图码差分（`diff`）、护栏校验（`lint` / `check`）与模块聚类（SAR）100% 确定性执行，不依赖任何大模型。
-- **Agent 只产出声明式契约变更**：任何对模块名称、职责说明、边界、接口或依赖的修改，**必须**通过 `adh graph` 原语或 `adh graph apply-delta` 提交；**严禁**直接手改受 `policy_digest` 保护的 `.adh/contracts.yaml`（`status: pinned` 条目）或 `.adh/rules/guardrails.yaml`。
+- **Agent 只产出声明式契约变更**：任何对模块名称、职责说明、边界、接口或依赖的修改，**必须**通过 `trevidev graph` 原语或 `trevidev graph apply-delta` 提交；**严禁**直接手改受 `policy_digest` 保护的 `.trevidev/contracts.yaml`（`status: pinned` 条目）或 `.trevidev/rules/guardrails.yaml`。
 
 ---
 
-## 2. 统一大模型调用口配置（`adh/adapters/agent_runner.py`）
+## 2. 统一大模型调用口配置（`trevidev/adapters/agent_runner.py`）
 
-ADH 参照 `deepf2c` 的 Profile 模式提供统一的大模型 CLI 调用接口，支持在配置文件与命令行之间无缝切换后端。
+TreviDev 参照 `deepf2c` 的 Profile 模式提供统一的大模型 CLI 调用接口，支持在配置文件与命令行之间无缝切换后端。
 
 ### 2.1 配置加载优先级（从高到低）
 1. **显式配置文件路径**（`config_path` 参数）；
-2. **环境变量 `ADH_AGENT_CMD`**：例如 `export ADH_AGENT_CMD="claude -p --output-format json"`（适合 CI 或临时覆盖）；
-3. **仓库级配置**：`.adh/agents.yaml` 或 `.adh/agents.json`；
-4. **用户全局配置**：`~/.adh/agents.yaml`；
+2. **环境变量 `TREVIDEV_AGENT_CMD`**：例如 `export TREVIDEV_AGENT_CMD="claude -p --output-format json"`（适合 CI 或临时覆盖）；
+3. **仓库级配置**：`.trevidev/agents.yaml` 或 `.trevidev/agents.json`；
+4. **用户全局配置**：`~/.trevidev/agents.yaml`；
 5. **内置默认 Profile**：依次探测 `claude`、`opencode`、`codex`、`copilot`（自动选用本机 `PATH` 中第一个可用的可执行文件）。
 
-### 2.2 配置文件示例（`.adh/agents.yaml`）
+### 2.2 配置文件示例（`.trevidev/agents.yaml`）
 
 ```yaml
 default_agent: claude
@@ -51,12 +51,12 @@ agents:
 ### 2.3 自检与错误语义
 - 查看当前可用后端：
   ```bash
-  adh agent list --json
-  adh agent check --json
+  trevidev agent list --json
+  trevidev agent check --json
   ```
 - 调用口严格区分两类失败：
-  - **`AgentUnavailable`**：命令未安装、超时（杀掉整棵进程组）或返回非零退出码。非严格模式下（如 `adh observe --describe`）会优雅降级，模块保留为空描述（视图显示 `作用：无`）。
-  - **`SeamFailed`**：模型返回了内容，但 `stdout` 不是合法 JSON 或未通过 Pydantic 契约校验（仅解析 `stdout`，自动剥离 `stderr` 告警日志与 Markdown 代码块围栏）。原始输入输出会留档至 `.adh/out/agent_logs/` 便于排查。
+  - **`AgentUnavailable`**：命令未安装、超时（杀掉整棵进程组）或返回非零退出码。非严格模式下（如 `trevidev observe --describe`）会优雅降级，模块保留为空描述（视图显示 `作用：无`）。
+  - **`SeamFailed`**：模型返回了内容，但 `stdout` 不是合法 JSON 或未通过 Pydantic 契约校验（仅解析 `stdout`，自动剥离 `stderr` 告警日志与 Markdown 代码块围栏）。原始输入输出会留档至 `.trevidev/out/agent_logs/` 便于排查。
 
 ---
 
@@ -69,21 +69,21 @@ Agent 可通过以下**两条标准路径**补齐描述：
 ### 路径 A：通过统一大模型口自动批量填充（带 SQLite 缓存）
 - **存量冷启动同时生成描述并导出视图**：
   ```bash
-  adh observe --describe --html --out .adh/out/architecture.html --json
+  trevidev observe --describe --html --out .trevidev/out/architecture.html --json
   ```
-- **为当前 `.adh/contracts.yaml` 中缺少描述的模块批量补全**：
+- **为当前 `.trevidev/contracts.yaml` 中缺少描述的模块批量补全**：
   ```bash
-  adh graph describe --json                 # 默认仅补全 summary 为空的草案模块
-  adh graph describe --force --approve      # 强制重新生成并提交（touches pinned 时需 --approve）
+  trevidev graph describe --json                 # 默认仅补全 summary 为空的草案模块
+  trevidev graph describe --force --approve      # 强制重新生成并提交（touches pinned 时需 --approve）
   ```
-- 结果按模块内容签名缓存在 `.adh/state.db`，模块代码与接口未变时重复运行零额外调用。
+- 结果按模块内容签名缓存在 `.trevidev/state.db`，模块代码与接口未变时重复运行零额外调用。
 
 ### 路径 B：由当前会话中的 Coding Agent 直接读代码后填写
 当你（当前正在工作的 Coding Agent）已经阅读过模块源码与接口时，可以直接通过结构化命令或 `delta.json` 写入：
 
 - **单模块更新**：
   ```bash
-  adh graph set-description <design_id> --name "<权威中文模块名>" --summary "<不超过40字的职责说明>" --json
+  trevidev graph set-description <design_id> --name "<权威中文模块名>" --summary "<不超过40字的职责说明>" --json
   ```
   > 若该模块已 `pinned`，追加 `--approve`。
 
@@ -99,7 +99,7 @@ Agent 可通过以下**两条标准路径**补齐描述：
   ]
   ```
   ```bash
-  adh graph apply-delta delta.json --approve --json
+  trevidev graph apply-delta delta.json --approve --json
   ```
 
 ### 命名与描述编写规范
@@ -113,12 +113,12 @@ Agent 可通过以下**两条标准路径**补齐描述：
 
 | 命令 | 用途 |
 |---|---|
-| `adh init --install-hooks` | 初始化 `.adh/` 并自动注入宿主 Hooks、`.mcp.json` 与 `.claude/skills/` |
-| `adh xray --html` | 基于当前快照导出自包含 HTML 架构视图（含左侧模块树与最小交叉自由画布） |
-| `adh diff HEAD --html` | 对比当前工作区与基线的结构差异并导出视图 |
-| `adh check --staged` | 提交前强制门禁校验（图码对齐、严类型、纯度隔离、防篡改） |
-| `adh ui` | 启动本地工作台（`/?renderer=simple` 接入新版交互视图） |
-| `adh mcp` | 启动本地 MCP 协作服务 |
+| `trevidev init --install-hooks` | 初始化 `.trevidev/` 并自动注入宿主 Hooks、`.mcp.json` 与 `.claude/skills/` |
+| `trevidev xray --html` | 基于当前快照导出自包含 HTML 架构视图（含左侧模块树与最小交叉自由画布） |
+| `trevidev diff HEAD --html` | 对比当前工作区与基线的结构差异并导出视图 |
+| `trevidev check --staged` | 提交前强制门禁校验（图码对齐、严类型、纯度隔离、防篡改） |
+| `trevidev ui` | 启动本地工作台（`/?renderer=simple` 接入新版交互视图） |
+| `trevidev mcp` | 启动本地 MCP 协作服务 |
 | `python3 tools/run_examples.py --serve-bg --json` | 运行示例案例并拉起本地汇总预览入口（默认 `http://127.0.0.1:8765/`） |
 
 ---
@@ -146,7 +146,7 @@ Agent 可通过以下**两条标准路径**补齐描述：
 
 1. **零缓存从零测量原则**：
    - 脚本每次执行都会先清空输出目录中的历史 `*.html`、`*.contract.yaml` 与 `*.payload.json`，**绝不复用**旧契约或 SQLite 语义缓存，确保对外部陌生项目的测量结果完全真实、无作弊；
-   - `.adh_tmp/corpus/` 仅保存锁定到 `pinned_commit_sha` 的只读 Git 源码镜像（如需要连源码镜像也重新克隆，追加 `--fresh-clone`）。
+   - `.trevidev_tmp/corpus/` 仅保存锁定到 `pinned_commit_sha` 的只读 Git 源码镜像（如需要连源码镜像也重新克隆，追加 `--fresh-clone`）。
 2. **标准执行命令**：
    - **默认模式（零缓存测量 + 实时调用大模型补充模块职责）**：
      ```bash
@@ -157,7 +157,7 @@ Agent 可通过以下**两条标准路径**补齐描述：
      ```bash
      python3 tools/run_examples.py --no-describe --serve-bg --json
      ```
-   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `adh`、`httpx`、`rich` 三个示例；常用可选参数：`--all`（含 `pdm`）、`--only adh,httpx`、`--agent <profile>`、`--no-fetch`（不拉取远程，仅用本地镜像）、`--fresh-clone`（删除源码镜像重新克隆）。
+   - 默认运行 `tests/benchmarks/corpus.yaml` 中的 `trevidev`、`httpx`、`rich` 三个示例；常用可选参数：`--all`（含 `pdm`）、`--only trevidev,httpx`、`--agent <profile>`、`--no-fetch`（不拉取远程，仅用本地镜像）、`--fresh-clone`（删除源码镜像重新克隆）。
 3. **返回约定**：
    - 校验输出 JSON 中 `ok` 为 `true` 且 `server_status` 为 `started` 或 `already_running`；
    - **必须**把输出的汇总入口网址 `portal_url`（默认 `http://127.0.0.1:8765/`）以及各示例直达链接（`samples[*].url`）完整返回给用户，并附上各示例的模块数 / 已填职责数 / 契约匹配度摘要。

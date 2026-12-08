@@ -11,12 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.contracts.models import ContractGraph, DataType, Module, PublicInterface
-from adh.engine.analysis import analyze
-from adh.engine.mutations import apply_delta
-from adh.engine.viewer import (
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.contracts.models import ContractGraph, DataType, Module, PublicInterface
+from trevidev.engine.analysis import analyze
+from trevidev.engine.mutations import apply_delta
+from trevidev.engine.viewer import (
     _RENDERERS,
     available_renderers,
     build_viewer_payload,
@@ -26,11 +26,11 @@ from adh.engine.viewer import (
     register_renderer,
     render_viewer_html,
 )
-from adh.interfaces.cli import app
-from adh.interfaces.workbench import create_app
-from adh.interfaces.workbench_agent import AgentTaskManager
-from adh.interfaces.workflow import update_graph
-from adh.storage import config
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.workbench import create_app
+from trevidev.interfaces.workbench_agent import AgentTaskManager
+from trevidev.interfaces.workflow import update_graph
+from trevidev.storage import config
 
 
 def _sample_report(snapshot_identity: str = "snap-1") -> dict[str, object]:
@@ -116,7 +116,7 @@ def test_simple_html_is_self_contained_and_xss_safe() -> None:
     html = render_viewer_html(report, renderer="simple")
     assert xss not in html
     assert not re.search(r"<(?:link|script|img)\s[^>]*(?:src|href)=", html)
-    match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    match = re.search(r'<script type="application/json" id="trevidev-viewer-payload">(.*?)</script>', html, re.S)
     assert match is not None
     decoded = json.loads(match.group(1))
     assert decoded["schema_version"] == "1.0"
@@ -140,7 +140,7 @@ def test_simple_js_syntax_and_offline_stub_delta_roundtrip_with_node(tmp_path: P
     assert check.returncode == 0, check.stderr
 
     # Execute the OfflineStubHost portion in Node and apply emitted GraphOp[] via Python apply_delta.
-    payload_match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    payload_match = re.search(r'<script type="application/json" id="trevidev-viewer-payload">(.*?)</script>', html, re.S)
     assert payload_match is not None
     payload_json = payload_match.group(1)
 
@@ -199,8 +199,8 @@ def test_cli_renderer_selection_and_payload_export(tmp_path: Path) -> None:
         catch_exceptions=False,
     )
     assert res.exit_code == 0
-    assert not (repo / ".adh").exists()
-    assert 'id="adh-viewer-payload"' in simple_html.read_text(encoding="utf-8")
+    assert not (repo / ".trevidev").exists()
+    assert 'id="trevidev-viewer-payload"' in simple_html.read_text(encoding="utf-8")
     payload = json.loads(payload_json.read_text(encoding="utf-8"))
     assert payload["schema_version"] == "1.0" and payload["renderer"] == "simple"
 
@@ -234,7 +234,7 @@ def test_workbench_serves_viewer_payload_and_simple_live_bridge(tmp_path: Path) 
 
     live_js = client.get("/live-host.js")
     assert live_js.status_code == 200
-    assert "window.ADH_HOST" in live_js.text
+    assert "window.TREVIDEV_HOST" in live_js.text
 
     simple_page = client.get("/?renderer=simple")
     assert simple_page.status_code == 200
@@ -382,7 +382,7 @@ def test_simple_tree_sidebar_contains_architecture_modules_only(tmp_path: Path) 
 
 
 def test_bundled_web_renderer_registered_and_xss_safe(tmp_path: Path) -> None:
-    import adh.interfaces  # noqa: F401
+    import trevidev.interfaces  # noqa: F401
 
     assert "web" in available_renderers()
     dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
@@ -393,14 +393,14 @@ def test_bundled_web_renderer_registered_and_xss_safe(tmp_path: Path) -> None:
     html = render_viewer_html(_sample_report(snapshot_identity=xss), renderer="web")
     assert xss not in html
     assert not re.search(r"<(?:link|script|img)\s[^>]*(?:src|href)=", html)
-    match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    match = re.search(r'<script type="application/json" id="trevidev-viewer-payload">(.*?)</script>', html, re.S)
     assert match is not None
     decoded = json.loads(match.group(1))
     assert decoded["schema_version"] == "1.0"
     assert decoded["renderer"] == "web"
     assert decoded["report"]["snapshot_identity"] == xss
 
-    # Verify adh xray --html (without --renderer) uses "web" when web/dist/index.html exists
+    # Verify trevidev xray --html (without --renderer) uses "web" when web/dist/index.html exists
     repo = tmp_path / "repo_default_web"
     repo.mkdir()
     git.git(repo, "init", "-b", "main")
@@ -410,13 +410,13 @@ def test_bundled_web_renderer_registered_and_xss_safe(tmp_path: Path) -> None:
     out_html = tmp_path / "default.html"
     res = CliRunner().invoke(app, ["xray", "--repo", str(repo), "--html", "--out", str(out_html), "--json"], catch_exceptions=False)
     assert res.exit_code == 0
-    m2 = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', out_html.read_text(encoding="utf-8"), re.S)
+    m2 = re.search(r'<script type="application/json" id="trevidev-viewer-payload">(.*?)</script>', out_html.read_text(encoding="utf-8"), re.S)
     assert m2 is not None and json.loads(m2.group(1))["renderer"] == "web"
 
 
 def test_workbench_web_live_and_observe_modes(tmp_path: Path) -> None:
-    import adh.interfaces  # noqa: F401
-    from adh.interfaces.workbench_page import LIVE_HOST_BRIDGE_SCRIPT
+    import trevidev.interfaces  # noqa: F401
+    from trevidev.interfaces.workbench_page import LIVE_HOST_BRIDGE_SCRIPT
 
     dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
@@ -472,7 +472,7 @@ def test_cli_ui_renderer_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_workbench_web_direct_edit_roundtrip(tmp_path: Path) -> None:
-    import adh.interfaces  # noqa: F401
+    import trevidev.interfaces  # noqa: F401
 
     dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
@@ -486,7 +486,7 @@ def test_workbench_web_direct_edit_roundtrip(tmp_path: Path) -> None:
 
     origin = "http://127.0.0.1:8032"
     client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="web"), base_url=origin)
-    headers = {"Origin": origin, "X-ADH-Review": "sec"}
+    headers = {"Origin": origin, "X-TreviDev-Review": "sec"}
 
     def commit_ops(ops: list[dict[str, object]]) -> None:
         ver = client.get("/api/graph").json()["version"]
@@ -526,7 +526,7 @@ def test_workbench_web_direct_edit_roundtrip(tmp_path: Path) -> None:
 
 
 def test_diff_html_web_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import adh.interfaces  # noqa: F401
+    import trevidev.interfaces  # noqa: F401
 
     dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
@@ -551,7 +551,7 @@ def test_diff_html_web_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path, m
         ],
         approved=True,
     )
-    git.git(repo, "add", "--", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml", ".gitignore", "core.py", "old_helper.py", "app.py")
+    git.git(repo, "add", "--", ".trevidev/contracts.yaml", ".trevidev/layout.json", ".trevidev/rules/guardrails.yaml", ".gitignore", "core.py", "old_helper.py", "app.py")
     git.git(repo, "commit", "-m", "baseline")
 
     (repo / "extra.py").write_text("def bonus() -> int:\n    return 2\n", encoding="utf-8")
@@ -570,7 +570,7 @@ def test_diff_html_web_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path, m
     assert res.exit_code == 0
     html = diff_html.read_text(encoding="utf-8")
     assert "</script><script>alert(1)</script>" not in html
-    match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
+    match = re.search(r'<script type="application/json" id="trevidev-viewer-payload">(.*?)</script>', html, re.S)
     assert match is not None
     decoded = json.loads(match.group(1))
     assert decoded["renderer"] == "web"
@@ -767,7 +767,7 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
         ],
         approved=True,
     )
-    git.git(repo, "add", "--", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml", ".gitignore", "app.py")
+    git.git(repo, "add", "--", ".trevidev/contracts.yaml", ".trevidev/layout.json", ".trevidev/rules/guardrails.yaml", ".gitignore", "app.py")
     git.git(repo, "commit", "-m", "baseline")
 
     def fake_runner(
@@ -777,20 +777,20 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
         on_event: Callable[[dict[str, object]], None],
         cancel_event: threading.Event,
         adh_bin_dir: Path | None = None,
-        allowed_tools: str = "Read,Edit,Write,Bash,mcp__adh__*",
+        allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*",
         max_budget_usd: float = 1.5,
         timeout_seconds: float = 180.0,
     ) -> int:
         assert target_repo == repo
         assert "通知服务" in prompt
-        on_event({"kind": "mcp", "name": "mcp__adh__get_pinned_contracts", "target": ""})
+        on_event({"kind": "mcp", "name": "mcp__trevidev__get_pinned_contracts", "target": ""})
         on_event({"kind": "hook", "subtype": "hook_response", "hook_event": "PreToolUse", "outcome": "success", "exit_code": 0, "detail": ""})
         on_event({"kind": "result", "text": f"tools={allowed_tools}", "is_error": False})
         return 0
 
     origin = "http://127.0.0.1:8000"
     secret = "test-secret"
-    headers = {"host": "127.0.0.1:8000", "origin": origin, "x-adh-review": secret}
+    headers = {"host": "127.0.0.1:8000", "origin": origin, "x-trevidev-review": secret}
     manager = AgentTaskManager(repo, runner=fake_runner)
     client = TestClient(create_app(repo, origin, secret, default_renderer="web", agent_manager=manager))
 
@@ -814,12 +814,12 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
     assert final is not None
     assert final["status"] == "completed"
     assert final["mode"] == "plan_graph"
-    assert final["summary"] == "tools=Read,mcp__adh__*"
+    assert final["summary"] == "tools=Read,mcp__trevidev__*"
     assert len(final["events"]) == 3
     assert final["check_result"]["passed"] is True
 
     # Unpinning requires human approval; MCP cannot call unpin
-    from adh.interfaces.mcp import mutate
+    from trevidev.interfaces.mcp import mutate
     with pytest.raises(ValueError, match="MCP may only submit drafts"):
         mutate(repo, [{"op": "unpin", "design_id": "app", "actor": "agent"}])
 
@@ -837,7 +837,7 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
     for _ in range(30):
         st = client.get(f"/api/agent/status?task_id={impl_id}", headers={"host": "127.0.0.1:8000"}).json()
         if st["status"] != "running":
-            assert st["summary"] == "tools=Read,Edit,Write,Bash,mcp__adh__*"
+            assert st["summary"] == "tools=Read,Edit,Write,Bash,mcp__trevidev__*"
             break
         time.sleep(0.02)
 
