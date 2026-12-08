@@ -666,3 +666,82 @@ process.stdout.write(JSON.stringify({{
     assert len(by_pair["pkg.client->transport"]["observations"]) == 1
     assert by_pair["pkg.client->transport"]["observations"][0]["file"] == "pkg/_client.py"
 
+
+def test_nested_drilldown_collects_external_context_and_cross_edges(tmp_path: Path) -> None:
+    node_bin = shutil.which("node")
+    esbuild_bin = Path(__file__).resolve().parents[1] / "web" / "node_modules" / ".bin" / "esbuild"
+    if node_bin is None or not esbuild_bin.is_file():
+        pytest.skip("node or web/node_modules/.bin/esbuild not available")
+
+    model_ts = Path(__file__).resolve().parents[1] / "web" / "src" / "shared" / "model.ts"
+    bundled_js = tmp_path / "model.cjs"
+    subprocess.run(
+        [str(esbuild_bin), str(model_ts), "--bundle", "--platform=node", "--format=cjs", f"--outfile={bundled_js}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    harness = f"""
+const {{ buildArchModel }} = require({json.dumps(str(bundled_js))});
+const payload = {{
+  schema_version: "1.0",
+  renderer: "web",
+  capabilities: {{ mode: "offline", can_export_delta: true, can_preview: false, can_commit: false, can_subscribe: false, can_approve_governance: false, can_sync_folders: false }},
+  report: {{
+    nodes: [
+      {{ design_id: "api.handlers", name: "API", module_role: "api", lane: "API", parent: null, members: ["api/handlers.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "app", name: "应用编排层", module_role: "application", lane: "Application", parent: null, members: [], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "app.checkout", name: "结账编排", module_role: "application", lane: "Application", parent: "app", members: ["app/checkout.py", "app/receipts.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "app.reporting", name: "账本报表", module_role: "application", lane: "Application", parent: "app", members: ["app/reporting.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "domain", name: "领域核心层", module_role: "domain", lane: "Domain", parent: null, members: [], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "pure", mutation_lock: "unlocked" }},
+      {{ design_id: "domain.models", name: "Models", module_role: "domain", lane: "Domain", parent: "domain", members: ["domain/models.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "pure", mutation_lock: "unlocked" }},
+      {{ design_id: "infra", name: "基础设施层", module_role: "infrastructure", lane: "Infrastructure", parent: null, members: [], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "infra.store", name: "Store", module_role: "infrastructure", lane: "Infrastructure", parent: "infra", members: ["infra/store.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+    ],
+    edges: [
+      {{ source: "api.handlers", target: "app", count: 2, modalities: {{ must: 2, may: 0, unknown: 0 }}, issues: [], payload_types: [], target_symbols: [], observations: [] }},
+      {{
+        source: "app",
+        target: "domain",
+        count: 6,
+        modalities: {{ must: 6, may: 0, unknown: 0 }},
+        issues: [{{ severity: "visual_warning", code: "boundary.note", message: "LCA domain issue" }}],
+        payload_types: ["Order"],
+        target_symbols: ["domain.models.Order"],
+        observations: [
+          {{ file: "app/checkout.py", line: 12, target_file: "domain/models.py", symbol: "Order", modality: "must" }},
+        ],
+      }},
+      {{ source: "app", target: "infra", count: 4, modalities: {{ must: 4, may: 0, unknown: 0 }}, issues: [], payload_types: [], target_symbols: [], observations: [] }},
+    ],
+    file_edges: [
+      {{ source: "api/handlers.py", target: "app/checkout.py", count: 2, modalities: {{ must: 2, may: 0, unknown: 0 }}, target_symbols: ["place_order"] }},
+      {{ source: "app/checkout.py", target: "domain/models.py", count: 5, modalities: {{ must: 5, may: 0, unknown: 0 }}, target_symbols: ["Order"] }},
+      {{ source: "app/receipts.py", target: "domain/models.py", count: 1, modalities: {{ must: 1, may: 0, unknown: 0 }}, target_symbols: ["Order"] }},
+      {{ source: "app/checkout.py", target: "infra/store.py", count: 4, modalities: {{ must: 4, may: 0, unknown: 0 }}, target_symbols: ["LedgerStore"] }},
+    ],
+  }},
+}};
+const model = buildArchModel(payload);
+const checkout = model.allNodesMap.get("app.checkout");
+const internal = model.buildInternalModel(checkout);
+const siblings = model.buildInternalModel(model.allNodesMap.get("app")).items.filter(n => n.design_id !== "app.checkout");
+const external = model.collectExternalContextNodes(checkout);
+const res = model.buildCrossBoundaryEdges(checkout, internal, [...siblings, ...external]);
+process.stdout.write(JSON.stringify({{
+  externalIds: external.map(n => n.design_id).sort(),
+  crossEdges: res.crossEdges,
+}}));
+"""
+    run = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=True)
+    res = json.loads(run.stdout)
+    assert res["externalIds"] == ["api.handlers", "domain", "infra"]
+    by_pair = {f"{e['source']}->{e['target']}": e for e in res["crossEdges"]}
+    assert by_pair["api.handlers->app/checkout.py"]["count"] == 2
+    assert by_pair["app/checkout.py->domain"]["count"] == 5
+    assert len(by_pair["app/checkout.py->domain"]["issues"]) == 1
+    assert len(by_pair["app/checkout.py->domain"]["observations"]) == 1
+    assert by_pair["app/receipts.py->domain"]["count"] == 1
+    assert by_pair["app/checkout.py->infra"]["count"] == 4
+

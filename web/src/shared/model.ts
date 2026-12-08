@@ -32,6 +32,7 @@ export interface ArchModel {
   rootOf: (id: string) => string;
   infra: (id: string) => boolean;
   buildInternalModel: (mod: ReportNode) => { kind: 'children' | 'files' | 'single'; items: ReportNode[]; edges: ReportEdge[] };
+  collectExternalContextNodes: (mod: ReportNode) => ReportNode[];
   buildCrossBoundaryEdges: (
     expandedMod: ReportNode,
     internal: { kind: 'children' | 'files' | 'single'; items: ReportNode[]; edges: ReportEdge[] },
@@ -462,6 +463,44 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     };
   };
 
+  const collectExternalContextNodes = (mod: ReportNode): ReportNode[] => {
+    if (!mod.parent) return [];
+    const ancestors = new Set<string>();
+    let cur: string | null = mod.design_id;
+    while (cur) {
+      ancestors.add(cur);
+      const raw = rawById.get(cur);
+      if (raw && raw.parent) {
+        cur = raw.parent;
+      } else {
+        const root = topOwnerOfRaw.get(cur);
+        if (root) ancestors.add(root);
+        break;
+      }
+    }
+    const result: ReportNode[] = [];
+    const seen = new Set<string>();
+    const pushNode = (n: ReportNode) => {
+      if (ancestors.has(n.design_id) || seen.has(n.design_id)) return;
+      seen.add(n.design_id);
+      result.push(n);
+    };
+    let anc: string | null = mod.parent;
+    while (anc) {
+      const ancNode = rawById.get(anc);
+      if (ancNode?.parent && childrenMap.has(ancNode.parent)) {
+        for (const c of childrenMap.get(ancNode.parent) || []) pushNode(c);
+      } else {
+        const ancRoot = rootOf(anc);
+        for (const t of topNodes) {
+          if (t.design_id !== ancRoot) pushNode(t);
+        }
+      }
+      anc = ancNode?.parent || null;
+    }
+    return result;
+  };
+
   const buildCrossBoundaryEdges = (
     expandedMod: ReportNode,
     internal: { kind: 'children' | 'files' | 'single'; items: ReportNode[]; edges: ReportEdge[] },
@@ -485,6 +524,26 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     const issueSeen = new Map<string, Set<string>>();
     const obsSeen = new Map<string, Set<string>>();
     const lcaEdgeMap = new Map<string, ReportEdge>(rawEdges.map(e => [`${e.source}->${e.target}`, e]));
+    const ancestorChain = (id: string): string[] => {
+      const chain: string[] = [];
+      let cur: string | null = id;
+      while (cur) {
+        chain.push(cur);
+        cur = rawById.get(cur)?.parent || null;
+      }
+      return chain;
+    };
+    const findLcaEdge = (srcId: string, dstId: string): ReportEdge | undefined => {
+      const srcChain = ancestorChain(srcId);
+      const dstChain = ancestorChain(dstId);
+      for (const sc of srcChain) {
+        for (const dc of dstChain) {
+          const hit = lcaEdgeMap.get(`${sc}->${dc}`);
+          if (hit) return hit;
+        }
+      }
+      return undefined;
+    };
 
     const fileMatchedObservations = (
       parentEdge: ReportEdge | undefined,
@@ -556,7 +615,7 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
       const sOut = outerLookup.get(fe.source);
       const tOut = outerLookup.get(fe.target);
       if (sIn && !tIn && tOut) {
-        const parentEdge = lcaEdgeMap.get(`${expId}->${tOut}`);
+        const parentEdge = findLcaEdge(expId, tOut);
         const matchedObs = fileMatchedObservations(parentEdge, innerLookup, outerLookup, sIn, tOut);
         addCross(
           sIn,
@@ -570,7 +629,7 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
         );
         coveredOuterPairs.add(`${expId}->${tOut}`);
       } else if (!sIn && tIn && sOut) {
-        const parentEdge = lcaEdgeMap.get(`${sOut}->${expId}`);
+        const parentEdge = findLcaEdge(sOut, expId);
         const matchedObs = fileMatchedObservations(parentEdge, outerLookup, innerLookup, sOut, tIn);
         addCross(
           sOut,
@@ -634,6 +693,7 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     rootOf,
     infra,
     buildInternalModel,
+    collectExternalContextNodes,
     buildCrossBoundaryEdges,
     buildFocusModel,
   };

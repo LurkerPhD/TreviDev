@@ -738,21 +738,44 @@ function FlowBoard({
 
     if (expandedMod && internal && internal.kind !== 'single' && internal.items.length > 0) {
       if (USE_COMPOUND_CROSS_EDGES) {
-        const outerPeers = visibleNodes.filter(n => n.design_id !== expandedMod.design_id);
-        const { crossEdges, coveredOuterPairs } = model.buildCrossBoundaryEdges(expandedMod, internal, outerPeers);
+        const siblingOuterPeers = visibleNodes.filter(n => n.design_id !== expandedMod.design_id);
+        const externalCandidates = useParentContext
+          ? model
+              .collectExternalContextNodes(expandedMod)
+              .filter(
+                n =>
+                  !visSet.has(n.design_id) &&
+                  (showTests || !model.isTestNode(n)) &&
+                  (showInfra ||
+                    n.module_role !== 'infrastructure' ||
+                    (model.problems.get(n.design_id) || []).length > 0),
+              )
+          : [];
+        const { crossEdges, coveredOuterPairs } = model.buildCrossBoundaryEdges(expandedMod, internal, [
+          ...siblingOuterPeers,
+          ...externalCandidates,
+        ]);
+        const connectedExternalIds = new Set<string>();
+        for (const ce of crossEdges) {
+          connectedExternalIds.add(ce.source);
+          connectedExternalIds.add(ce.target);
+        }
+        const connectedExternal = externalCandidates.filter(n => connectedExternalIds.has(n.design_id));
+        const outerPeers = [...siblingOuterPeers, ...connectedExternal];
+        const layoutNodes = [...visibleNodes, ...connectedExternal];
         const outerOnlyEdges = visEdges.filter(e => {
           if (e.source !== expandedMod.design_id && e.target !== expandedMod.design_id) return true;
           return !coveredOuterPairs.has(`${e.source}->${e.target}`);
         });
         const compound = await layoutCompoundGraph(
-          visibleNodes,
+          layoutNodes,
           expandedMod.design_id,
           internal.items,
           [...outerOnlyEdges, ...crossEdges, ...internal.edges],
           GROUP_HEADER_H,
           GROUP_PAD,
         );
-        const outerColors = assignNodeColors(visibleNodes.map(n => n.design_id));
+        const outerColors = assignNodeColors(layoutNodes.map(n => n.design_id));
         const innerColors = assignNodeColors(internal.items.map(i => i.design_id));
         const expandedColor = colorForNode(expandedMod.design_id, outerColors);
         const groupPos = compound.outerCoords.get(expandedMod.design_id) || { x: 40, y: 40 };
@@ -818,7 +841,7 @@ function FlowBoard({
         }
 
         for (const n of outerPeers) {
-          const rel = visEdges.filter(e => e.source === n.design_id || e.target === n.design_id);
+          const rel = [...visEdges, ...crossEdges].filter(e => e.source === n.design_id || e.target === n.design_id);
           const hits = model.problems.get(n.design_id) || [];
           const outerSub = model.buildInternalModel(n);
           const outerExpandable = outerSub.kind !== 'single' && outerSub.items.length > 0;
