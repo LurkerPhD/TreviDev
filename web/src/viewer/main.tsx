@@ -4,6 +4,7 @@ import '../shared/shell.css';
 import {
   Background,
   BaseEdge,
+  ControlButton,
   Controls,
   EdgeLabelRenderer,
   getSmoothStepPath,
@@ -602,6 +603,7 @@ function FlowBoard({
   onSelectEdge,
   onStageConnection,
   onTogglePinModule,
+  onAutoLayout,
 }: {
   model: ArchModel;
   canvasHost: HTMLElement;
@@ -620,6 +622,7 @@ function FlowBoard({
   onSelectEdge: (edge: ReportEdge) => void;
   onStageConnection: (src: string, dst: string) => void;
   onTogglePinModule: (n: ReportNode) => void;
+  onAutoLayout: () => void;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -1409,7 +1412,8 @@ function FlowBoard({
         position="bottom-left"
         pannable
         zoomable
-        maskColor="rgba(226, 232, 240, 0.45)"
+        maskColor="rgba(226, 232, 240, 0.34)"
+        style={{ width: 132, height: 84 }}
         nodeColor={n => {
           const d = n.data as FlowModuleData | FlowGroupData | undefined;
           if (!d) return '#1f6f5b';
@@ -1417,7 +1421,17 @@ function FlowBoard({
           return d.accent?.stroke || '#1f6f5b';
         }}
       />
-      <Controls position="top-right" showInteractive={false} />
+      <Controls position="top-right" showInteractive={false}>
+        <ControlButton
+          id="auto-layout-btn"
+          onClick={onAutoLayout}
+          title="自动排布"
+          aria-label="自动排布"
+          className="rf-auto-layout-btn"
+        >
+          A
+        </ControlButton>
+      </Controls>
     </ReactFlow>
   );
 }
@@ -1580,6 +1594,7 @@ function bootstrap() {
             diffOnly={state.diffOnly}
             query={state.query}
             layoutNonce={layoutNonce}
+            onAutoLayout={() => setLayoutNonce(n => n + 1)}
             onTogglePinModule={item => {
               const pinned = item.status === 'pinned' || item.contract_origin === 'human_pinned';
               if (pinned) {

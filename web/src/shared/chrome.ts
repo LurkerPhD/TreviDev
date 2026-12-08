@@ -326,8 +326,12 @@ export function mountWorkbenchShell(
   const canvasBar = el('div', null, 'canvas-bar');
   const breadcrumbs = el('div', null, 'breadcrumbs');
   const canvasStatus = el('span');
-  const legend = el('span', legendText);
-  canvasBar.append(breadcrumbs, canvasStatus, legend);
+  canvasStatus.title = legendText;
+  if (!isLive) {
+    canvasBar.append(breadcrumbs, canvasStatus, el('span', legendText));
+  } else {
+    canvasBar.append(breadcrumbs, canvasStatus);
+  }
 
   const sceneStage = el('div', null, 'scene-stage');
   const liveToastEl = el('div', '', 'live-toast');
@@ -421,11 +425,9 @@ export function mountWorkbenchShell(
   createBtns.append(createSubmitBtn, createCancelBtn);
   createPopover.append(createTitle, createGrid, createBtns);
 
+  void onLayoutClick;
   const controlsSlot = el('div', null, 'canvas-controls');
-  const autoLayoutBtn = el('button', '自动排布 (ELK)', 'primary');
-  autoLayoutBtn.type = 'button';
-  autoLayoutBtn.onclick = onLayoutClick;
-  controlsSlot.append(autoLayoutBtn);
+  controlsSlot.hidden = true;
   const aside = el('aside', null, 'inspect-popover');
   const tabs = el('div', null, 'tabs');
   const tabDefs: Array<['inspect' | 'overview' | 'delta', string]> = isLive
@@ -455,22 +457,51 @@ export function mountWorkbenchShell(
   const asideBody = el('div', null, 'aside-body');
   aside.append(tabs, asideBody);
 
-  const devSubmitBtn = el('button', '实现愿望', 'canvas-dev-btn idle');
+  const devSubmitBtn = el('button', null, 'coin-toss-btn disabled');
   devSubmitBtn.id = 'canvas-dev-btn';
   devSubmitBtn.type = 'button';
-  if (isLive) {
-    sceneStage.append(devSubmitBtn);
-  }
-  const leftEdgeToggle = el('button', '›', 'edge-toggle edge-left');
-  leftEdgeToggle.type = 'button';
-  leftEdgeToggle.title = '展开/收起架构模块树';
-  const rightEdgeToggle = el('button', '‹', 'edge-toggle edge-right');
-  rightEdgeToggle.type = 'button';
-  rightEdgeToggle.title = '展开/收起右侧边栏（版本控制 / 架构总览）';
+  const coinIconEl = el('span', '🪙', 'coin-icon');
+  const coinLabelEl = el('span', '投掷硬币', 'coin-label');
+  const coinBadgeEl = el('span', '', 'coin-badge');
+  coinBadgeEl.hidden = true;
+  devSubmitBtn.append(coinIconEl, coinLabelEl, coinBadgeEl);
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const makeActivityIcon = (paths: string[]): SVGSVGElement => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    for (const d of paths) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  };
 
-  sceneStage.append(liveToastEl, leftEdgeToggle, rightEdgeToggle, createPopover, aside, canvasHost, controlsSlot);
+  sceneStage.append(liveToastEl, createPopover, aside, canvasHost, controlsSlot);
   canvasShell.append(canvasBar, sceneStage);
 
+  const leftDock = el('div', null, 'side-dock left-dock');
+  leftDock.id = 'left-dock';
+  const leftActivity = el('div', null, 'activity-bar left-activity');
+  const leftTreeActBtn = el('button', null, 'activity-btn');
+  leftTreeActBtn.type = 'button';
+  leftTreeActBtn.title = '架构模块树';
+  leftTreeActBtn.setAttribute('aria-label', '架构模块树');
+  leftTreeActBtn.append(
+    makeActivityIcon(['M4 6h5v4H4z', 'M15 4h5v4h-5z', 'M15 16h5v4h-5z', 'M9 8h3v10h3', 'M12 6h3']),
+  );
+  leftActivity.append(leftTreeActBtn);
+  leftDock.append(leftActivity, treeSidebar);
+
+  const rightDock = el('div', null, 'side-dock right-dock');
+  rightDock.id = 'right-dock';
   const rightRail = el('aside');
   rightRail.id = 'right-rail';
   const railTabs = el('div', null, 'rail-tabs');
@@ -485,6 +516,7 @@ export function mountWorkbenchShell(
     b.onclick = () => {
       state.rightRailTab = key;
       renderRightRail();
+      applyLayoutClasses();
     };
     railTabBtns.set(key, b);
     railTabs.append(b);
@@ -494,6 +526,33 @@ export function mountWorkbenchShell(
   railTabs.append(closeRailBtn);
   const railBody = el('div', null, 'rail-body');
   rightRail.append(railTabs, railBody);
+
+  const rightActivity = el('div', null, 'activity-bar right-activity');
+  const rightActBtns = new Map<'versions' | 'overview', HTMLButtonElement>();
+  const rightActDefs: Array<['versions' | 'overview', string, string[]]> = [
+    ['versions', '版本控制', ['M6 3v12', 'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 9a9 9 0 0 1-9 9']],
+    ['overview', '架构总览', ['M12 3L3 8l9 5 9-5-9-5z', 'M3 12l9 5 9-5', 'M3 16l9 5 9-5']],
+  ];
+  for (const [key, title, paths] of rightActDefs) {
+    const b = el('button', null, 'activity-btn');
+    b.type = 'button';
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.append(makeActivityIcon(paths));
+    b.onclick = () => {
+      if (state.rightRailOpen && state.rightRailTab === key) {
+        state.rightRailOpen = false;
+      } else {
+        state.rightRailTab = key;
+        state.rightRailOpen = true;
+        renderRightRail();
+      }
+      applyLayoutClasses();
+    };
+    rightActBtns.set(key, b);
+    rightActivity.append(b);
+  }
+  rightDock.append(rightRail, rightActivity);
 
   const commandDock = el('section', null, 'command-dock');
   const cmdHistoryDrawer = el('div', null, 'cmd-history-drawer');
@@ -539,6 +598,9 @@ export function mountWorkbenchShell(
     cmdPresetWrap.append(chip);
   }
   cmdHistoryBar.append(cmdStatusBadge, cmdSessionBadge, resetSessionBtn, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
+  if (isLive) {
+    canvasBar.append(cmdHistoryBar);
+  }
   const cmdQueueStrip = el('div', null, 'cmd-queue-strip');
   cmdQueueStrip.hidden = true;
 
@@ -546,19 +608,21 @@ export function mountWorkbenchShell(
   cmdInput.oninput = () => {
     state.agentPrompt = cmdInput.value;
   };
-  const planSubmitBtn = el('button', '许愿', 'primary');
+  const planSubmitBtn = el('button', '✨ 许愿', 'wish-submit-btn');
   planSubmitBtn.type = 'button';
   const stopCmdBtn = el('button', '停止', 'danger');
   stopCmdBtn.type = 'button';
   stopCmdBtn.hidden = true;
-  cmdInputRow.append(historyToggleBtn, cmdInput, planSubmitBtn, stopCmdBtn);
+  const cmdActionCluster = el('div', null, 'cmd-action-cluster');
+  cmdActionCluster.append(planSubmitBtn, stopCmdBtn, devSubmitBtn);
+  cmdInputRow.append(historyToggleBtn, cmdInput, cmdActionCluster);
 
   if (isLive) {
-    commandDock.append(cmdHistoryDrawer, cmdHistoryBar, cmdQueueStrip, cmdInputRow);
+    commandDock.append(cmdHistoryDrawer, cmdQueueStrip, cmdInputRow);
     canvasShell.append(commandDock);
   }
 
-  workspace.append(treeSidebar, canvasShell, rightRail);
+  workspace.append(leftDock, canvasShell, rightDock);
   mainEl.append(metricsEl, workspace);
   root.append(header, mainEl);
 
@@ -590,10 +654,13 @@ export function mountWorkbenchShell(
     workspace.classList.toggle('left-collapsed', !state.leftOpen);
     workspace.classList.toggle('right-collapsed', !state.rightRailOpen);
     aside.hidden = !state.rightOpen;
-    leftEdgeToggle.textContent = state.leftOpen ? '‹' : '›';
-    leftEdgeToggle.setAttribute('aria-expanded', String(state.leftOpen));
-    rightEdgeToggle.textContent = state.rightRailOpen ? '›' : '‹';
-    rightEdgeToggle.setAttribute('aria-expanded', String(state.rightRailOpen));
+    leftTreeActBtn.classList.toggle('active', state.leftOpen);
+    leftTreeActBtn.setAttribute('aria-pressed', String(state.leftOpen));
+    for (const [key, b] of rightActBtns) {
+      const act = state.rightRailOpen && state.rightRailTab === key;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-pressed', String(act));
+    }
   }
 
   function renderTree() {
@@ -1589,7 +1656,7 @@ export function mountWorkbenchShell(
     for (const item of [...historyList].reverse()) {
       const card = el('div', null, 'cmd-history-item');
       const head = el('div', null, 'action-row');
-      const modeLbl = item.mode === 'implement' ? '开发' : '规划图协议';
+      const modeLbl = item.mode === 'implement' ? '投掷硬币' : '规划图协议';
       const stLbl =
         item.status === 'running'
           ? '运行中...'
@@ -1643,7 +1710,7 @@ export function mountWorkbenchShell(
       cmdStatusBadge.textContent = '就绪';
       cmdStatusBadge.className = 'badge';
     } else if (isRunning) {
-      cmdStatusBadge.textContent = task.mode === 'implement' ? '实现愿望中...' : '规划图协议中...';
+      cmdStatusBadge.textContent = task.mode === 'implement' ? '投掷硬币中...' : '规划图协议中...';
       cmdStatusBadge.className = 'badge info';
     } else if (task.status === 'completed') {
       cmdStatusBadge.textContent = '最近: 已完成';
@@ -1684,20 +1751,28 @@ export function mountWorkbenchShell(
     const draftCount = countUnpinnedDrafts();
     const unimplCount = countUnimplementedContracts();
     planSubmitBtn.disabled = !host.runAgentTask;
-    planSubmitBtn.textContent = isRunning ? '加入队列' : '许愿';
-    devSubmitBtn.disabled = isRunning || queue.length > 0 || !host.runAgentTask || draftCount > 0;
-    if (draftCount > 0) {
-      devSubmitBtn.className = 'canvas-dev-btn locked';
-      devSubmitBtn.textContent = `实现愿望 (待 🔒 ${draftCount})`;
-      devSubmitBtn.title = '请先点击模块左上角 🔓 或顶部 Pin 全部草稿锁定契约，再点击实现愿望';
-    } else if (unimplCount > 0) {
-      devSubmitBtn.className = 'canvas-dev-btn ready';
-      devSubmitBtn.textContent = `✨ 实现愿望 (待实现 ${unimplCount})`;
-      devSubmitBtn.title = '全图已 🔒 Pin 且存在未实现的契约，点击开始照图施工';
+    planSubmitBtn.textContent = isRunning ? '+ 队列' : '✨ 许愿';
+    const canCoinToss = !isRunning && queue.length === 0 && Boolean(host.runAgentTask) && draftCount === 0 && unimplCount > 0;
+    devSubmitBtn.disabled = !canCoinToss;
+    if (canCoinToss) {
+      devSubmitBtn.className = 'coin-toss-btn ready';
+      coinBadgeEl.textContent = String(unimplCount);
+      coinBadgeEl.hidden = false;
+      devSubmitBtn.title = `全图已 🔒 Pin 且存在 ${unimplCount} 项待实现契约，点击投掷硬币开始实现愿望`;
     } else {
-      devSubmitBtn.className = 'canvas-dev-btn idle';
-      devSubmitBtn.textContent = '实现愿望';
-      devSubmitBtn.title = '当前已 Pin 契约均已实现；若有新需求请先在下方许愿';
+      devSubmitBtn.className = 'coin-toss-btn disabled';
+      if (draftCount > 0) {
+        coinBadgeEl.textContent = `🔒${draftCount}`;
+        coinBadgeEl.hidden = false;
+        devSubmitBtn.title = `还有 ${draftCount} 个未 Pin 草稿模块，请先全部 Pin 后再投掷硬币`;
+      } else if (unimplCount === 0) {
+        coinBadgeEl.hidden = true;
+        devSubmitBtn.title = '当前没有未实现的已 Pin 契约；请先在左侧输入并许愿';
+      } else {
+        coinBadgeEl.textContent = String(unimplCount);
+        coinBadgeEl.hidden = false;
+        devSubmitBtn.title = '当前有愿望正在执行或排队中，请等待完成后再投掷硬币';
+      }
     }
     stopCmdBtn.hidden = !isRunning;
     renderHistoryDrawer();
@@ -1828,14 +1903,9 @@ export function mountWorkbenchShell(
     renderChrome();
   }
 
-  leftEdgeToggle.onclick = () => {
+  leftTreeActBtn.onclick = () => {
     state.leftOpen = !state.leftOpen;
     applyLayoutClasses();
-  };
-  rightEdgeToggle.onclick = () => {
-    state.rightRailOpen = !state.rightRailOpen;
-    applyLayoutClasses();
-    if (state.rightRailOpen) renderRightRail();
   };
   closeRailBtn.onclick = () => {
     state.rightRailOpen = false;
