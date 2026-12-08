@@ -317,13 +317,14 @@ def _parse_stream_line(raw: str) -> list[dict[str, object]]:
 
 def stream_claude_sandbox(
     repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event,
-    adh_bin_dir: Path | None = None, max_budget_usd: float = 1.5, timeout_seconds: float = 180.0,
+    adh_bin_dir: Path | None = None, allowed_tools: str = "Read,Edit,Write,Bash,mcp__adh__*",
+    max_budget_usd: float = 1.5, timeout_seconds: float = 180.0,
 ) -> int:
     """Run `claude -p` in stream-json mode inside `repo` and emit parsed hook/MCP/tool events."""
     if not shutil.which("claude"):
         raise AgentUnavailable("claude CLI is not installed on PATH")
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--include-hook-events",
-           "--permission-mode", "acceptEdits", "--allowedTools", "Read,Edit,Write,Bash,mcp__adh__*",
+           "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools,
            "--no-session-persistence", "--max-budget-usd", f"{max_budget_usd:.2f}"]
     if (repo / ".mcp.json").is_file():
         cmd.extend(["--mcp-config", str(repo / ".mcp.json")])

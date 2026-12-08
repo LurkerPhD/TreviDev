@@ -192,6 +192,15 @@ def pin(
         emit(update_graph(repo(), ops, approved=True), json)
 
 
+@app.command("unpin")
+@protected
+def unpin(design_ids: list[str] | None = typer.Argument(None), actor: str = "human", json: bool = False) -> None:
+    targets = design_ids or []
+    ops: list[dict[str, object]] = ([{"op": "unpin", "design_id": d, "actor": actor} for d in targets]
+                                   if targets else [{"op": "unpin", "design_id": None, "actor": actor}])
+    emit(update_graph(repo(), ops, approved=True), json)
+
+
 class GovernanceStatus(TypedDict):
     branch: object
     snapshot_identity: object

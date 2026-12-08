@@ -23,6 +23,7 @@ agent_app = typer.Typer(no_args_is_help=True)
 app.add_typer(agent_app, name="agent", help="Inspect configured LLM/Agent CLI profiles.")
 app.add_typer(graph.app, name="graph")
 app.command("pin")(graph.pin)
+app.command("unpin")(graph.unpin)
 app.command("adopt")(adopt_cmd.adopt)
 
 

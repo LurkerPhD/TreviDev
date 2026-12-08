@@ -239,6 +239,7 @@ export interface AgentCheckResult {
 export interface AgentTaskState {
   task_id?: string;
   status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled';
+  mode?: 'plan_graph' | 'implement';
   prompt?: string;
   target_module?: string | null;
   started_at?: number;
@@ -262,7 +263,7 @@ export interface AdhHost {
   commitDelta(ops?: GraphOp[], reviewId?: string): Promise<Record<string, unknown>>;
   subscribe(cb: (snap: SnapshotEvent) => void): () => void;
   governanceAction(action: string): Promise<Record<string, unknown>>;
-  runAgentTask?(prompt: string, targetModule?: string | null): Promise<AgentTaskState>;
+  runAgentTask?(prompt: string, targetModule?: string | null, mode?: 'plan_graph' | 'implement'): Promise<AgentTaskState>;
   getAgentStatus?(taskId?: string | null): Promise<AgentTaskState>;
   cancelAgentTask?(taskId?: string | null): Promise<AgentTaskState>;
 }

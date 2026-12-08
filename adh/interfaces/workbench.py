@@ -16,7 +16,7 @@ from adh.adapters import git
 from adh.engine.projection import render_html
 from adh.engine.viewer import build_viewer_payload, get_renderer, live_capabilities, offline_capabilities, render_viewer_html
 from adh.interfaces.mcp import mutate
-from adh.interfaces.workbench_agent import AgentTaskManager
+from adh.interfaces.workbench_agent import AgentRunMode, AgentTaskManager
 from adh.interfaces.workbench_page import CONTROLS, LIVE_HOST_BRIDGE_SCRIPT, SCRIPT
 from adh.interfaces.workflow import cached_projection, observe_baseline
 from adh.storage import config
@@ -34,6 +34,7 @@ class AgentRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str = Field(min_length=1)
     target_module: str | None = None
+    mode: AgentRunMode = "plan_graph"
 
 
 class AgentCancelRequest(BaseModel):
@@ -143,7 +144,7 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            return manager.start(req_body.prompt, req_body.target_module)
+            return manager.start(req_body.prompt, req_body.target_module, mode=req_body.mode)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 

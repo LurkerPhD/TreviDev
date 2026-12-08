@@ -274,3 +274,22 @@ def op_pin(graph: ContractGraph, design_id: str | None = None, actor: str = "hum
             item.contract_origin = "human_pinned"
             item.change_authority = "human_approval"
             item.confirmed_by = actor
+
+
+def op_unpin(graph: ContractGraph, design_id: str | None = None, actor: str = "human") -> None:
+    if not actor.strip():
+        raise ValueError("unpin requires an actor")
+    if design_id:
+        target = node(graph, design_id)
+        items: list[Managed] = [target]
+        if isinstance(target, Module):
+            items.extend(i for i in [*graph.interfaces, *graph.data_types]
+                         if i.module == target.design_id and i.status != "pending_delete")
+    else:
+        items = [*graph.modules, *graph.interfaces, *graph.data_types, *graph.oracles]
+    for item in items:
+        if item.status == "pinned":
+            item.status = "draft"
+            item.contract_origin = "agent_assumed"
+            item.change_authority = "planner_approval"
+            item.confirmed_by = None

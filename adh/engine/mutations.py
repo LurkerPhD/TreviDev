@@ -18,6 +18,7 @@ _OPERATIONS = {
     "add_edge": ops.op_edge, "forbid_edge": ops.op_forbid, "remove_edge": ops.op_remove_edge,
     "set_oracle": ops.op_oracle, "remove_oracle": ops.op_remove_oracle,
     "set_lock": ops.op_lock, "set_description": ops.op_describe, "mark_delete": ops.op_mark_delete, "pin": ops.op_pin,
+    "unpin": ops.op_unpin,
 }
 
 
@@ -55,6 +56,8 @@ def _apply_one(draft: ContractGraph, operation: dict, approved: bool) -> bool:
         _OPERATIONS[action](draft, **args)
     except TypeError as error:
         raise ValueError(str(error)) from error
+    if action == "unpin" and not approved:
+        raise ValueError("unpin requires explicit human approval")
     changed = _boundary(before) != _boundary(draft)
     if changed and not approved and action != "pin":
         raise ValueError("change touches a pinned boundary; review delta and explicitly approve")
@@ -178,6 +181,11 @@ def mark_delete(graph: ContractGraph, design_id: str, *, approved: bool = False)
 
 def pin(graph: ContractGraph, design_id: str | None = None, actor: str = "human") -> ContractGraph:
     return _one(graph, "pin", design_id=design_id, actor=actor)
+
+
+def unpin(graph: ContractGraph, design_id: str | None = None, actor: str = "human", *,
+          approved: bool = False) -> ContractGraph:
+    return _one(graph, "unpin", approved, design_id=design_id, actor=actor)
 
 
 def diff(before: ContractGraph, after: ContractGraph) -> dict:

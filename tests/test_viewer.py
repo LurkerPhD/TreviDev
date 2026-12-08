@@ -777,6 +777,7 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
         on_event: Callable[[dict[str, object]], None],
         cancel_event: threading.Event,
         adh_bin_dir: Path | None = None,
+        allowed_tools: str = "Read,Edit,Write,Bash,mcp__adh__*",
         max_budget_usd: float = 1.5,
         timeout_seconds: float = 180.0,
     ) -> int:
@@ -784,7 +785,7 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
         assert "通知服务" in prompt
         on_event({"kind": "mcp", "name": "mcp__adh__get_pinned_contracts", "target": ""})
         on_event({"kind": "hook", "subtype": "hook_response", "hook_event": "PreToolUse", "outcome": "success", "exit_code": 0, "detail": ""})
-        on_event({"kind": "result", "text": "已完成通知服务。", "is_error": False})
+        on_event({"kind": "result", "text": f"tools={allowed_tools}", "is_error": False})
         return 0
 
     origin = "http://127.0.0.1:8000"
@@ -797,7 +798,8 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
     assert idle.status_code == 200
     assert idle.json()["status"] == "idle"
 
-    run_resp = client.post("/api/agent/run", json={"prompt": "新增通知服务", "target_module": "app"}, headers=headers)
+    # Phase 1: plan_graph runs with Read + MCP only
+    run_resp = client.post("/api/agent/run", json={"prompt": "新增通知服务", "target_module": "app", "mode": "plan_graph"}, headers=headers)
     assert run_resp.status_code == 200
     task_id = run_resp.json()["task_id"]
 
@@ -810,9 +812,33 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
         time.sleep(0.02)
     assert final is not None
     assert final["status"] == "completed"
-    assert final["summary"] == "已完成通知服务。"
+    assert final["mode"] == "plan_graph"
+    assert final["summary"] == "tools=Read,mcp__adh__*"
     assert len(final["events"]) == 3
     assert final["check_result"]["passed"] is True
+
+    # Unpinning requires human approval; MCP cannot call unpin
+    from adh.interfaces.mcp import mutate
+    with pytest.raises(ValueError, match="MCP may only submit drafts"):
+        mutate(repo, [{"op": "unpin", "design_id": "app", "actor": "agent"}])
+
+    # OCP: new draft module can connect to pinned module without unpinning it,
+    # while creating a draft module blocks Phase 2 implement until human pins it
+    mutate(repo, [{"op": "create_module", "design_id": "notify", "members": []}, {"op": "add_edge", "source": "notify", "target": "app"}])
+    blocked_impl = client.post("/api/agent/run", json={"prompt": "新增通知服务", "mode": "implement"}, headers=headers)
+    assert blocked_impl.status_code == 409
+
+    # Human pins notify, then Phase 2 implement is unlocked with full tools
+    update_graph(repo, [{"op": "pin", "design_id": "notify", "actor": "human"}], approved=True)
+    impl_resp = client.post("/api/agent/run", json={"prompt": "新增通知服务", "mode": "implement"}, headers=headers)
+    assert impl_resp.status_code == 200
+    impl_id = impl_resp.json()["task_id"]
+    for _ in range(30):
+        st = client.get(f"/api/agent/status?task_id={impl_id}", headers={"host": "127.0.0.1:8000"}).json()
+        if st["status"] != "running":
+            assert st["summary"] == "tools=Read,Edit,Write,Bash,mcp__adh__*"
+            break
+        time.sleep(0.02)
 
     ro_client = TestClient(create_app(repo, origin, secret, observe=True))
     assert ro_client.post("/api/agent/run", json={"prompt": "hi"}, headers=headers).status_code == 403

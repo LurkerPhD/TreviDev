@@ -106,7 +106,8 @@ def _proposal(graph: ContractGraph, operations: list[dict]) -> ContractGraph:
     if not operations or any(not isinstance(o, dict) for o in operations):
         raise ValueError("expected a nonempty list of graph operations")
     reserved = {"approved", "approve", "confirmed_by", "actor", "contract_origin", "change_authority"}
-    if any(o.get("op") == "pin" or o.get("status", "draft") != "draft" or reserved.intersection(o) for o in operations):
+    if any(o.get("op") in ("pin", "unpin") or o.get("status", "draft") != "draft" or reserved.intersection(o)
+           for o in operations):
         raise ValueError("MCP may only submit drafts")
     candidate = apply_delta(graph, operations, approved=False)
     if _pinned(graph) != _pinned(candidate):
