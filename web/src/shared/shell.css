@@ -137,7 +137,7 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
 .workspace {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px; align-items: start;
+  gap: 10px; align-items: stretch;
 }
 .side-dock {
   background: var(--glass-bg);
@@ -147,7 +147,7 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
   box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-stroke);
   border-radius: 14px;
   display: flex; align-items: stretch;
-  height: calc(74vh + 42px);
+  height: calc(74vh + 42px); min-height: 540px;
   position: sticky; top: 68px; overflow: hidden;
 }
 .activity-bar {
@@ -230,12 +230,13 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
 .tree-dot.warn { background: var(--warn); }
 .canvas-shell {
   min-width: 0;
+  height: calc(74vh + 42px); min-height: 540px;
   background: rgba(255, 255, 255, 0.42);
   backdrop-filter: blur(18px) saturate(165%);
   -webkit-backdrop-filter: blur(18px) saturate(165%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-stroke);
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden; display: flex; flex-direction: column;
 }
 .canvas-bar {
@@ -253,7 +254,7 @@ main { max-width: 1820px; margin: 0 auto; padding: 12px 18px 20px; }
 .crumb:hover { background: rgba(219, 234, 254, 0.66); box-shadow: none; }
 .crumb.current { color: var(--text); cursor: default; background: transparent; }
 .scene-stage {
-  position: relative; height: 64vh; min-height: 440px;
+  position: relative; flex: 1; min-height: 0;
   background:
     radial-gradient(50% 48% at 22% 24%, rgba(167, 243, 208, 0.24), transparent 65%),
     radial-gradient(48% 46% at 80% 72%, rgba(147, 197, 253, 0.24), transparent 65%),
@@ -1116,5 +1117,6 @@ aside.inspect-popover[hidden] { display: none; }
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 1fr; }
   .side-dock { position: static; height: auto; max-height: 50vh; }
-  .scene-stage { height: 58vh; }
+  .canvas-shell { height: auto; min-height: 0; }
+  .scene-stage { flex: none; height: 58vh; }
 }
