@@ -684,9 +684,22 @@ aside.inspect-popover[hidden] { display: none; }
   flex-wrap: wrap;
 }
 .cmd-history-toggle {
-  font-size: 11.5px;
-  font-weight: 650;
-  padding: 3px 9px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.cmd-history-toggle.open {
+  background: rgba(15, 118, 110, 0.14);
+  color: #0f766e;
+  border-color: rgba(15, 118, 110, 0.45);
 }
 .cmd-chip-clear {
   padding: 0 6px;

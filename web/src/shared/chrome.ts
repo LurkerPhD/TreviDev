@@ -427,8 +427,10 @@ export function mountWorkbenchShell(
   const cmdHistoryDrawer = el('div', null, 'cmd-history-drawer');
   cmdHistoryDrawer.hidden = !state.historyOpen;
   const cmdHistoryBar = el('div', null, 'cmd-history-bar');
-  const historyToggleBtn = el('button', '▸ 历史记录 (0)', 'cmd-history-toggle');
+  const historyToggleBtn = el('button', '▲', 'cmd-history-toggle');
   historyToggleBtn.type = 'button';
+  historyToggleBtn.title = '展开/收起历史记录与执行轨迹';
+  historyToggleBtn.setAttribute('aria-expanded', 'false');
   const cmdStatusBadge = el('span', '就绪', 'badge');
   const cmdScopeBadge = el('span', '范围: 全局', 'badge info');
   const cmdClearScopeBtn = el('button', '×', 'cmd-chip-clear');
@@ -459,7 +461,7 @@ export function mountWorkbenchShell(
     };
     cmdPresetWrap.append(chip);
   }
-  cmdHistoryBar.append(historyToggleBtn, cmdStatusBadge, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
+  cmdHistoryBar.append(cmdStatusBadge, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
 
   const cmdInputRow = el('div', null, 'cmd-input-row');
   cmdInput.oninput = () => {
@@ -472,7 +474,7 @@ export function mountWorkbenchShell(
   const stopCmdBtn = el('button', '停止', 'danger');
   stopCmdBtn.type = 'button';
   stopCmdBtn.hidden = true;
-  cmdInputRow.append(cmdInput, planSubmitBtn, devSubmitBtn, stopCmdBtn);
+  cmdInputRow.append(historyToggleBtn, cmdInput, planSubmitBtn, devSubmitBtn, stopCmdBtn);
 
   if (isLive) {
     commandDock.append(cmdHistoryDrawer, cmdHistoryBar, cmdInputRow);
@@ -1421,7 +1423,10 @@ export function mountWorkbenchShell(
     if (!isLive) return;
     const task = state.agentTask;
     const histCount = task?.history?.length ?? (task && task.status !== 'idle' ? 1 : 0);
-    historyToggleBtn.textContent = `${state.historyOpen ? '▾ 收起历史' : '▸ 历史记录'} (${histCount})`;
+    const arrow = state.historyOpen ? '▼' : '▲';
+    historyToggleBtn.textContent = histCount > 0 ? `${arrow} ${histCount}` : arrow;
+    historyToggleBtn.classList.toggle('open', state.historyOpen);
+    historyToggleBtn.setAttribute('aria-expanded', String(state.historyOpen));
     const isRunning = task?.status === 'running';
     if (!task || task.status === 'idle') {
       cmdStatusBadge.textContent = '就绪';
