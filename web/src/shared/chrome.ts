@@ -1,15 +1,28 @@
 import type { NodePaletteColor } from './colors';
 import type { ArchModel } from './model';
 import { flaggedEdge, severeEdge } from './model';
-import type { TreviDevHost, AgentEvent, AgentTaskState, GraphOp, ReportEdge, ReportNode, ViewerPayload } from './types';
+import type {
+  TreviDevHost,
+  AgentEvent,
+  AgentTaskState,
+  GraphOp,
+  ReportEdge,
+  ReportNode,
+  SnapshotEntry,
+  ViewerPayload,
+} from './types';
 
 export interface ShellMountOptions {
   onLiveMutation?: (ops: GraphOp[], successMsg: string) => Promise<void>;
+  onCompareSnapshot?: (snapshot: SnapshotEntry | null) => Promise<void>;
+  onRestoreSnapshot?: () => Promise<void>;
 }
 
 export interface ShellState {
   leftOpen: boolean;
   rightOpen: boolean;
+  rightRailOpen: boolean;
+  rightRailTab: 'versions' | 'overview';
   tab: 'inspect' | 'overview' | 'delta';
   treeExpanded: Set<string>;
   focusStack: string[];
@@ -25,6 +38,8 @@ export interface ShellState {
   agentTargetModule: string | null;
   agentTask: AgentTaskState | null;
   historyOpen: boolean;
+  snapshots: SnapshotEntry[];
+  comparingSnapshot: SnapshotEntry | null;
 }
 
 export interface ShellRefs {
@@ -136,8 +151,10 @@ export function mountWorkbenchShell(
   let curPayload = payload;
   let curModel = model;
   const state: ShellState = {
-    leftOpen: true,
+    leftOpen: false,
     rightOpen: false,
+    rightRailOpen: false,
+    rightRailTab: 'versions',
     tab: 'inspect',
     treeExpanded: new Set(curModel.archContainerIds),
     focusStack: [],
@@ -153,6 +170,8 @@ export function mountWorkbenchShell(
     agentTargetModule: null,
     agentTask: null,
     historyOpen: false,
+    snapshots: [],
+    comparingSnapshot: null,
   };
 
   const isLive = host.capabilities?.mode === 'live';
@@ -203,8 +222,6 @@ export function mountWorkbenchShell(
   brand.append(brow, sublineEl);
 
   const toolbar = el('div', null, 'toolbar');
-  const toggleTreeBtn = el('button', '架构模块树');
-  toggleTreeBtn.type = 'button';
   const searchInput = el('input');
   searchInput.id = 'search';
   searchInput.type = 'search';
@@ -256,9 +273,9 @@ export function mountWorkbenchShell(
   if (isLive) {
     deltaBtn.style.display = 'none';
     updatePinAllBtn();
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, createModBtn, pinAllBtn);
+    toolbar.append(searchInput, infraLbl, testsLbl, diffLbl, createModBtn, pinAllBtn);
   } else {
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, createModBtn, deltaBtn);
+    toolbar.append(searchInput, infraLbl, testsLbl, diffLbl, createModBtn, deltaBtn);
   }
   header.append(brand, toolbar);
 
@@ -444,8 +461,39 @@ export function mountWorkbenchShell(
   if (isLive) {
     sceneStage.append(devSubmitBtn);
   }
-  sceneStage.append(liveToastEl, createPopover, aside, canvasHost, controlsSlot);
+  const leftEdgeToggle = el('button', '›', 'edge-toggle edge-left');
+  leftEdgeToggle.type = 'button';
+  leftEdgeToggle.title = '展开/收起架构模块树';
+  const rightEdgeToggle = el('button', '‹', 'edge-toggle edge-right');
+  rightEdgeToggle.type = 'button';
+  rightEdgeToggle.title = '展开/收起右侧边栏（版本控制 / 架构总览）';
+
+  sceneStage.append(liveToastEl, leftEdgeToggle, rightEdgeToggle, createPopover, aside, canvasHost, controlsSlot);
   canvasShell.append(canvasBar, sceneStage);
+
+  const rightRail = el('aside');
+  rightRail.id = 'right-rail';
+  const railTabs = el('div', null, 'rail-tabs');
+  const railTabBtns = new Map<'versions' | 'overview', HTMLButtonElement>();
+  const railTabDefs: Array<['versions' | 'overview', string]> = [
+    ['versions', '版本控制'],
+    ['overview', '架构总览'],
+  ];
+  for (const [key, label] of railTabDefs) {
+    const b = el('button', label, 'rail-tab' + (state.rightRailTab === key ? ' active' : ''));
+    b.type = 'button';
+    b.onclick = () => {
+      state.rightRailTab = key;
+      renderRightRail();
+    };
+    railTabBtns.set(key, b);
+    railTabs.append(b);
+  }
+  const closeRailBtn = el('button', '✕', 'drawer-close');
+  closeRailBtn.type = 'button';
+  railTabs.append(closeRailBtn);
+  const railBody = el('div', null, 'rail-body');
+  rightRail.append(railTabs, railBody);
 
   const commandDock = el('section', null, 'command-dock');
   const cmdHistoryDrawer = el('div', null, 'cmd-history-drawer');
@@ -456,6 +504,11 @@ export function mountWorkbenchShell(
   historyToggleBtn.title = '展开/收起历史记录与执行轨迹';
   historyToggleBtn.setAttribute('aria-expanded', 'false');
   const cmdStatusBadge = el('span', '就绪', 'badge');
+  const cmdSessionBadge = el('span', '新会话', 'badge');
+  const resetSessionBtn = el('button', '新会话', 'agent-chip');
+  resetSessionBtn.type = 'button';
+  resetSessionBtn.hidden = true;
+  resetSessionBtn.title = '清除当前 Agent 上下文并开启新会话';
   const cmdScopeBadge = el('span', '范围: 全局', 'badge info');
   const cmdClearScopeBtn = el('button', '×', 'cmd-chip-clear');
   cmdClearScopeBtn.type = 'button';
@@ -485,7 +538,9 @@ export function mountWorkbenchShell(
     };
     cmdPresetWrap.append(chip);
   }
-  cmdHistoryBar.append(cmdStatusBadge, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
+  cmdHistoryBar.append(cmdStatusBadge, cmdSessionBadge, resetSessionBtn, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
+  const cmdQueueStrip = el('div', null, 'cmd-queue-strip');
+  cmdQueueStrip.hidden = true;
 
   const cmdInputRow = el('div', null, 'cmd-input-row');
   cmdInput.oninput = () => {
@@ -499,11 +554,11 @@ export function mountWorkbenchShell(
   cmdInputRow.append(historyToggleBtn, cmdInput, planSubmitBtn, stopCmdBtn);
 
   if (isLive) {
-    commandDock.append(cmdHistoryDrawer, cmdHistoryBar, cmdInputRow);
+    commandDock.append(cmdHistoryDrawer, cmdHistoryBar, cmdQueueStrip, cmdInputRow);
     canvasShell.append(commandDock);
   }
 
-  workspace.append(treeSidebar, canvasShell);
+  workspace.append(treeSidebar, canvasShell, rightRail);
   mainEl.append(metricsEl, workspace);
   root.append(header, mainEl);
 
@@ -533,8 +588,12 @@ export function mountWorkbenchShell(
 
   function applyLayoutClasses() {
     workspace.classList.toggle('left-collapsed', !state.leftOpen);
+    workspace.classList.toggle('right-collapsed', !state.rightRailOpen);
     aside.hidden = !state.rightOpen;
-    toggleTreeBtn.classList.toggle('primary', state.leftOpen);
+    leftEdgeToggle.textContent = state.leftOpen ? '‹' : '›';
+    leftEdgeToggle.setAttribute('aria-expanded', String(state.leftOpen));
+    rightEdgeToggle.textContent = state.rightRailOpen ? '›' : '‹';
+    rightEdgeToggle.setAttribute('aria-expanded', String(state.rightRailOpen));
   }
 
   function renderTree() {
@@ -731,6 +790,244 @@ export function mountWorkbenchShell(
     state.rightOpen = true;
     renderChrome();
     onStateChange();
+  }
+
+  function renderOverviewContent(targetEl: HTMLElement) {
+    targetEl.append(el('h2', '架构总览、治理与证据'));
+    const bd = curModel.report.burn_down?.change;
+    if (bd) {
+      const sec = el('div', null, 'section');
+      sec.append(el('h3', '相对基线变化 (Burn-down)'));
+      sec.append(
+        el(
+          'div',
+          `匹配契约 ${bd.matched && bd.matched > 0 ? '+' : ''}${bd.matched ?? 0} · 违规边 ${bd.forbidden_edges && bd.forbidden_edges > 0 ? '+' : ''}${bd.forbidden_edges ?? 0} · 未归属文件 ${bd.unowned_files && bd.unowned_files > 0 ? '+' : ''}${bd.unowned_files ?? 0}`,
+          'row',
+        ),
+      );
+      targetEl.append(sec);
+    }
+
+    const allFindings = (curModel.report.findings || [])
+      .slice()
+      .sort((a, b) => (a.severity === 'hard_block' ? 0 : 1) - (b.severity === 'hard_block' ? 0 : 1));
+    const fSec = el('div', null, 'section');
+    fSec.append(el('h3', `护栏发现 (${allFindings.length})`));
+    if (allFindings.length === 0) {
+      fSec.append(el('div', '当前快照无护栏违规或告警。', 'row'));
+    } else {
+      for (const f of allFindings.slice(0, 30)) {
+        const ownerId = curModel.fileToOwner.get(f.file);
+        const r = el('div', null, `row ${f.severity === 'hard_block' ? 'bad' : 'warn'}${ownerId ? ' clickable-row' : ''}`);
+        r.append(el('code', `${f.file}:${f.line ?? 1} [${f.rule_id || f.severity}]`), el('div', f.message));
+        const fix = f.suggested_fix || f.remediation;
+        if (fix) r.append(el('div', fix, 'subline'));
+        if (ownerId) r.onclick = () => focusModuleById(ownerId);
+        fSec.append(r);
+      }
+    }
+    targetEl.append(fSec);
+
+    const evRows = curModel.report.evidence || [];
+    const orcRows = curModel.report.oracles || [];
+    if (evRows.length || orcRows.length) {
+      const sec = el('div', null, 'section');
+      sec.append(el('h3', `验证证据与预言机 (${evRows.length || orcRows.length})`));
+      for (const ev of evRows) {
+        const cls = ev.validity === 'VALID' && ev.result === 'passed' ? '' : ev.validity === 'STALE' ? ' warn' : ' bad';
+        const r = el('div', null, 'row' + cls);
+        r.append(el('code', `${ev.design_id} (${ev.path})`), el('div', `${ev.validity} / ${ev.result}`, 'subline'));
+        if (ev.triage?.halted) r.append(el('div', '⚠️ 验证预算已熔断，需要人工审查恢复 (review-triage)', 'subline'));
+        sec.append(r);
+      }
+      if (!evRows.length) {
+        for (const orc of orcRows) {
+          const r = el('div', null, 'row' + (orc.stale ? ' warn' : ''));
+          r.append(el('code', `${orc.design_id} (${orc.path})`), el('div', orc.stale ? 'STALE' : orc.status || 'declared', 'subline'));
+          sec.append(r);
+        }
+      }
+      targetEl.append(sec);
+    }
+
+    const slices = curModel.report.slices || [];
+    if (slices.length) {
+      const sec = el('div', null, 'section');
+      sec.append(el('h3', `并行工作切片 (${slices.length})`));
+      for (const s of slices.slice(0, 20)) {
+        const r = el('div', null, 'row');
+        r.append(
+          el('code', s.design_ids.join(', ')),
+          el('div', `写域 ${(s.write_scope || []).length} 文件 · 前置里程碑 ${(s.depends_on_milestones || []).length}`, 'subline'),
+        );
+        sec.append(r);
+      }
+      targetEl.append(sec);
+    }
+
+    const navEntries = curModel.report.navigation?.entries || [];
+    if (navEntries.length) {
+      const sec = el('div', null, 'section');
+      sec.append(el('h3', `程序入口 (${navEntries.length})`));
+      for (const ent of navEntries.slice(0, 15)) {
+        const ownerId = curModel.fileToOwner.get(ent.file);
+        const r = el('div', null, 'row' + (ownerId ? ' clickable-row' : ''));
+        r.append(el('code', `${ent.label} → ${ent.file}:${ent.line ?? 1}`));
+        if (ownerId) r.onclick = () => focusModuleById(ownerId);
+        sec.append(r);
+      }
+      targetEl.append(sec);
+    }
+
+    const sigSec = el('div', null, 'section');
+    sigSec.append(el('h3', '结构信号'));
+    const blindCount = (curModel.report.blind_spots || []).length;
+    if (curModel.cycles.length) {
+      for (const c of curModel.cycles) sigSec.append(el('div', `循环依赖: ${c.join(' ↔ ')}`, 'row warn'));
+    } else {
+      sigSec.append(el('div', '未检测到模块级循环依赖。', 'row'));
+    }
+    if (curModel.godSet.size) sigSec.append(el('div', `God 节点: ${[...curModel.godSet].join(', ')}`, 'row warn'));
+    if (curModel.bridgeSet.size) sigSec.append(el('div', `SAR 桥接节点: ${[...curModel.bridgeSet].join(', ')}`, 'row'));
+    if (blindCount > 0) sigSec.append(el('div', `未知模态盲区调用点: ${blindCount} 处`, 'row warn'));
+    targetEl.append(sigSec);
+
+    if (curModel.testFileSet.size > 0) {
+      const tDetails = el('details', null, 'edit-group');
+      tDetails.append(el('summary', `已排除测试文件 (${curModel.testFileSet.size})`));
+      for (const p of [...curModel.testFileSet].sort()) {
+        const r = el('div', null, 'row');
+        r.append(el('code', p));
+        const reasons = curModel.testClassification[p] || [];
+        if (reasons.length) r.append(el('div', reasons.join(', '), 'subline'));
+        tDetails.append(r);
+      }
+      targetEl.append(tDetails);
+    }
+  }
+
+  let snapLabelInputVal = '';
+  async function loadSnapshots() {
+    if (!isLive || !host.listSnapshots) return;
+    try {
+      const res = await host.listSnapshots();
+      state.snapshots = res.snapshots || [];
+      renderRightRail();
+    } catch (_) {}
+  }
+
+  function renderRightRail() {
+    for (const [k, b] of railTabBtns) b.classList.toggle('active', k === state.rightRailTab);
+    railBody.replaceChildren();
+    if (state.rightRailTab === 'overview') {
+      renderOverviewContent(railBody);
+      return;
+    }
+    railBody.append(el('h2', '版本控制与快照对比'));
+    if (!isLive || !host.saveSnapshot) {
+      railBody.append(el('div', '离线导出模式下不支持创建或回滚工作区快照。', 'empty'));
+      return;
+    }
+
+    const saveRow = el('div', null, 'snapshot-save-row');
+    const lblIn = document.createElement('input');
+    lblIn.type = 'text';
+    lblIn.placeholder = '快照说明（可选）';
+    lblIn.value = snapLabelInputVal;
+    lblIn.oninput = () => {
+      snapLabelInputVal = lblIn.value;
+    };
+    const saveBtn = el('button', '保存当前', 'primary');
+    saveBtn.type = 'button';
+    saveBtn.onclick = async () => {
+      if (!host.saveSnapshot) return;
+      saveBtn.disabled = true;
+      try {
+        const res = await host.saveSnapshot(snapLabelInputVal);
+        snapLabelInputVal = '';
+        state.snapshots = res.snapshots || [];
+        showToast(`已保存快照: ${res.snapshot.label}`, 'ok');
+        renderRightRail();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'bad');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    };
+    saveRow.append(lblIn, saveBtn);
+    railBody.append(saveRow);
+
+    if (state.comparingSnapshot) {
+      const cmpBanner = el('div', null, 'snapshot-compare-banner');
+      cmpBanner.append(el('span', `对比中: ${state.comparingSnapshot.label}`));
+      const exitBtn = el('button', '退出对比');
+      exitBtn.type = 'button';
+      exitBtn.onclick = async () => {
+        state.comparingSnapshot = null;
+        if (opts?.onCompareSnapshot) await opts.onCompareSnapshot(null);
+        renderRightRail();
+      };
+      cmpBanner.append(exitBtn);
+      railBody.append(cmpBanner);
+    }
+
+    const listEl = el('div', null, 'snapshot-list');
+    if (state.snapshots.length === 0) {
+      listEl.append(el('div', '暂无保存的快照。点击上方「保存当前」随时记录当前图协议与代码状态。', 'empty'));
+    } else {
+      for (const snap of state.snapshots) {
+        const isComparing = state.comparingSnapshot?.snapshot_id === snap.snapshot_id;
+        const item = el('div', null, 'snapshot-item' + (isComparing ? ' active' : ''));
+        const head = el('div', null, 'snapshot-item-head');
+        head.append(el('strong', snap.label), el('span', snap.oid.slice(0, 7), 'badge'));
+        const tsStr = new Date(snap.created_at * 1000).toLocaleString('zh-CN', { hour12: false });
+        const meta = el('div', `${tsStr} · 模块 ${snap.module_count ?? 0} · Pin ${snap.pinned_count ?? 0}`, 'subline');
+        const actions = el('div', null, 'action-row');
+        const cmpBtn = el('button', isComparing ? '取消对比' : '对比', isComparing ? 'primary' : '');
+        cmpBtn.type = 'button';
+        cmpBtn.onclick = async () => {
+          const nextTarget = isComparing ? null : snap;
+          state.comparingSnapshot = nextTarget;
+          if (opts?.onCompareSnapshot) await opts.onCompareSnapshot(nextTarget);
+          renderRightRail();
+        };
+        const restoreBtn = el('button', '回滚');
+        restoreBtn.type = 'button';
+        restoreBtn.onclick = async () => {
+          if (!host.restoreSnapshot) return;
+          try {
+            await host.restoreSnapshot(snap.snapshot_id);
+            state.comparingSnapshot = null;
+            if (opts?.onRestoreSnapshot) await opts.onRestoreSnapshot();
+            await loadSnapshots();
+            showToast(`已回滚至快照: ${snap.label}`, 'ok');
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : String(err), 'bad');
+          }
+        };
+        const delBtn = el('button', '删除', 'danger');
+        delBtn.type = 'button';
+        delBtn.onclick = async () => {
+          if (!host.deleteSnapshot) return;
+          try {
+            const res = await host.deleteSnapshot(snap.snapshot_id);
+            state.snapshots = res.snapshots || [];
+            if (state.comparingSnapshot?.snapshot_id === snap.snapshot_id) {
+              state.comparingSnapshot = null;
+              if (opts?.onCompareSnapshot) await opts.onCompareSnapshot(null);
+            }
+            renderRightRail();
+            showToast(`已删除快照: ${snap.label}`, 'info');
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : String(err), 'bad');
+          }
+        };
+        actions.append(cmpBtn, restoreBtn, delBtn);
+        item.append(head, meta, actions);
+        listEl.append(item);
+      }
+    }
+    railBody.append(listEl);
   }
 
   function renderAside() {
@@ -1197,117 +1494,7 @@ export function mountWorkbenchShell(
     }
 
     if (state.tab === 'overview') {
-      asideBody.append(el('h2', '架构总览、治理与证据'));
-      const bd = curModel.report.burn_down?.change;
-      if (bd) {
-        const sec = el('div', null, 'section');
-        sec.append(el('h3', '相对基线变化 (Burn-down)'));
-        sec.append(
-          el(
-            'div',
-            `匹配契约 ${bd.matched && bd.matched > 0 ? '+' : ''}${bd.matched ?? 0} · 违规边 ${bd.forbidden_edges && bd.forbidden_edges > 0 ? '+' : ''}${bd.forbidden_edges ?? 0} · 未归属文件 ${bd.unowned_files && bd.unowned_files > 0 ? '+' : ''}${bd.unowned_files ?? 0}`,
-            'row',
-          ),
-        );
-        asideBody.append(sec);
-      }
-
-      const allFindings = (curModel.report.findings || [])
-        .slice()
-        .sort((a, b) => (a.severity === 'hard_block' ? 0 : 1) - (b.severity === 'hard_block' ? 0 : 1));
-      const fSec = el('div', null, 'section');
-      fSec.append(el('h3', `护栏发现 (${allFindings.length})`));
-      if (allFindings.length === 0) {
-        fSec.append(el('div', '当前快照无护栏违规或告警。', 'row'));
-      } else {
-        for (const f of allFindings.slice(0, 30)) {
-          const ownerId = curModel.fileToOwner.get(f.file);
-          const r = el('div', null, `row ${f.severity === 'hard_block' ? 'bad' : 'warn'}${ownerId ? ' clickable-row' : ''}`);
-          r.append(el('code', `${f.file}:${f.line ?? 1} [${f.rule_id || f.severity}]`), el('div', f.message));
-          const fix = f.suggested_fix || f.remediation;
-          if (fix) r.append(el('div', fix, 'subline'));
-          if (ownerId) r.onclick = () => focusModuleById(ownerId);
-          fSec.append(r);
-        }
-      }
-      asideBody.append(fSec);
-
-      const evRows = curModel.report.evidence || [];
-      const orcRows = curModel.report.oracles || [];
-      if (evRows.length || orcRows.length) {
-        const sec = el('div', null, 'section');
-        sec.append(el('h3', `验证证据与预言机 (${evRows.length || orcRows.length})`));
-        for (const ev of evRows) {
-          const cls = ev.validity === 'VALID' && ev.result === 'passed' ? '' : ev.validity === 'STALE' ? ' warn' : ' bad';
-          const r = el('div', null, 'row' + cls);
-          r.append(el('code', `${ev.design_id} (${ev.path})`), el('div', `${ev.validity} / ${ev.result}`, 'subline'));
-          if (ev.triage?.halted) r.append(el('div', '⚠️ 验证预算已熔断，需要人工审查恢复 (review-triage)', 'subline'));
-          sec.append(r);
-        }
-        if (!evRows.length) {
-          for (const orc of orcRows) {
-            const r = el('div', null, 'row' + (orc.stale ? ' warn' : ''));
-            r.append(el('code', `${orc.design_id} (${orc.path})`), el('div', orc.stale ? 'STALE' : orc.status || 'declared', 'subline'));
-            sec.append(r);
-          }
-        }
-        asideBody.append(sec);
-      }
-
-      const slices = curModel.report.slices || [];
-      if (slices.length) {
-        const sec = el('div', null, 'section');
-        sec.append(el('h3', `并行工作切片 (${slices.length})`));
-        for (const s of slices.slice(0, 20)) {
-          const r = el('div', null, 'row');
-          r.append(
-            el('code', s.design_ids.join(', ')),
-            el('div', `写域 ${(s.write_scope || []).length} 文件 · 前置里程碑 ${(s.depends_on_milestones || []).length}`, 'subline'),
-          );
-          sec.append(r);
-        }
-        asideBody.append(sec);
-      }
-
-      const navEntries = curModel.report.navigation?.entries || [];
-      if (navEntries.length) {
-        const sec = el('div', null, 'section');
-        sec.append(el('h3', `程序入口 (${navEntries.length})`));
-        for (const ent of navEntries.slice(0, 15)) {
-          const ownerId = curModel.fileToOwner.get(ent.file);
-          const r = el('div', null, 'row' + (ownerId ? ' clickable-row' : ''));
-          r.append(el('code', `${ent.label} → ${ent.file}:${ent.line ?? 1}`));
-          if (ownerId) r.onclick = () => focusModuleById(ownerId);
-          sec.append(r);
-        }
-        asideBody.append(sec);
-      }
-
-      const sigSec = el('div', null, 'section');
-      sigSec.append(el('h3', '结构信号'));
-      const blindCount = (curModel.report.blind_spots || []).length;
-      if (curModel.cycles.length) {
-        for (const c of curModel.cycles) sigSec.append(el('div', `循环依赖: ${c.join(' ↔ ')}`, 'row warn'));
-      } else {
-        sigSec.append(el('div', '未检测到模块级循环依赖。', 'row'));
-      }
-      if (curModel.godSet.size) sigSec.append(el('div', `God 节点: ${[...curModel.godSet].join(', ')}`, 'row warn'));
-      if (curModel.bridgeSet.size) sigSec.append(el('div', `SAR 桥接节点: ${[...curModel.bridgeSet].join(', ')}`, 'row'));
-      if (blindCount > 0) sigSec.append(el('div', `未知模态盲区调用点: ${blindCount} 处`, 'row warn'));
-      asideBody.append(sigSec);
-
-      if (curModel.testFileSet.size > 0) {
-        const tDetails = el('details', null, 'edit-group');
-        tDetails.append(el('summary', `已排除测试文件 (${curModel.testFileSet.size})`));
-        for (const p of [...curModel.testFileSet].sort()) {
-          const r = el('div', null, 'row');
-          r.append(el('code', p));
-          const reasons = curModel.testClassification[p] || [];
-          if (reasons.length) r.append(el('div', reasons.join(', '), 'subline'));
-          tDetails.append(r);
-        }
-        asideBody.append(tDetails);
-      }
+      renderOverviewContent(asideBody);
       return;
     }
 
@@ -1450,11 +1637,13 @@ export function mountWorkbenchShell(
     historyToggleBtn.classList.toggle('open', state.historyOpen);
     historyToggleBtn.setAttribute('aria-expanded', String(state.historyOpen));
     const isRunning = task?.status === 'running';
+    const queue = task?.queue || [];
+    const sid = task?.session_id || null;
     if (!task || task.status === 'idle') {
       cmdStatusBadge.textContent = '就绪';
       cmdStatusBadge.className = 'badge';
     } else if (isRunning) {
-      cmdStatusBadge.textContent = task.mode === 'implement' ? '开发中...' : '规划图协议中...';
+      cmdStatusBadge.textContent = task.mode === 'implement' ? '实现愿望中...' : '规划图协议中...';
       cmdStatusBadge.className = 'badge info';
     } else if (task.status === 'completed') {
       cmdStatusBadge.textContent = '最近: 已完成';
@@ -1466,13 +1655,37 @@ export function mountWorkbenchShell(
       cmdStatusBadge.textContent = '最近: 失败/阻断';
       cmdStatusBadge.className = 'badge bad';
     }
+    cmdSessionBadge.textContent = sid ? `会话 ${sid.slice(0, 6)}` : '新会话';
+    cmdSessionBadge.className = sid ? 'badge ok' : 'badge';
+    resetSessionBtn.hidden = !sid || isRunning;
     cmdScopeBadge.textContent = state.agentTargetModule ? `聚焦: ${state.agentTargetModule}` : '范围: 全局';
     cmdClearScopeBtn.hidden = !state.agentTargetModule;
 
+    cmdQueueStrip.replaceChildren();
+    cmdQueueStrip.hidden = queue.length === 0;
+    if (queue.length > 0) {
+      cmdQueueStrip.append(el('span', `排队中 (${queue.length}):`, 'subline'));
+      for (const q of queue) {
+        const chip = el('span', null, 'queue-chip');
+        chip.append(el('span', q.prompt.length > 26 ? `${q.prompt.slice(0, 26)}…` : q.prompt));
+        const rm = el('button', '×', 'queue-chip-rm');
+        rm.type = 'button';
+        rm.title = '从队列移除';
+        rm.onclick = async () => {
+          if (!host.removeQueuedWish) return;
+          state.agentTask = await host.removeQueuedWish(q.task_id);
+          renderCommandDockMeta();
+        };
+        chip.append(rm);
+        cmdQueueStrip.append(chip);
+      }
+    }
+
     const draftCount = countUnpinnedDrafts();
     const unimplCount = countUnimplementedContracts();
-    planSubmitBtn.disabled = isRunning || !host.runAgentTask;
-    devSubmitBtn.disabled = isRunning || !host.runAgentTask || draftCount > 0;
+    planSubmitBtn.disabled = !host.runAgentTask;
+    planSubmitBtn.textContent = isRunning ? '加入队列' : '许愿';
+    devSubmitBtn.disabled = isRunning || queue.length > 0 || !host.runAgentTask || draftCount > 0;
     if (draftCount > 0) {
       devSubmitBtn.className = 'canvas-dev-btn locked';
       devSubmitBtn.textContent = `实现愿望 (待 🔒 ${draftCount})`;
@@ -1495,10 +1708,10 @@ export function mountWorkbenchShell(
     agentPollTimer = window.setInterval(async () => {
       if (!host.getAgentStatus) return;
       try {
-        const latest = await host.getAgentStatus(state.agentTask?.task_id);
+        const latest = await host.getAgentStatus();
         state.agentTask = latest;
         renderCommandDockMeta();
-        if (latest.status !== 'running') {
+        if (latest.status !== 'running' && (!latest.queue || latest.queue.length === 0)) {
           stopAgentPoll();
           showToast(latest.status === 'completed' ? 'Agent 任务已完成' : 'Agent 任务已结束', latest.status === 'completed' ? 'ok' : 'info');
         }
@@ -1515,12 +1728,18 @@ export function mountWorkbenchShell(
       text = '严格按照当前已 Pin 的图协议实现对应代码，运行 preflight_check 并确保通过 trevidev check。';
     }
     if (!text) {
-      showToast('请先输入指令', 'bad');
+      showToast('请先输入愿望内容', 'bad');
       cmdInput.focus();
       return;
     }
+    const wasRunning = state.agentTask?.status === 'running';
     try {
       state.agentTask = await host.runAgentTask(text, state.agentTargetModule, mode);
+      if (mode === 'plan_graph') {
+        state.agentPrompt = '';
+        cmdInput.value = '';
+        if (wasRunning) showToast('已加入许愿队列，当前任务完成后自动执行', 'info');
+      }
       state.historyOpen = true;
       renderCommandDockMeta();
       ensureAgentPolling();
@@ -1528,6 +1747,17 @@ export function mountWorkbenchShell(
       showToast(err instanceof Error ? err.message : String(err), 'bad');
     }
   }
+
+  resetSessionBtn.onclick = async () => {
+    if (!host.resetAgentSession) return;
+    try {
+      state.agentTask = await host.resetAgentSession();
+      renderCommandDockMeta();
+      showToast('已重置为新会话', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'bad');
+    }
+  };
 
   historyToggleBtn.onclick = () => {
     state.historyOpen = !state.historyOpen;
@@ -1562,6 +1792,10 @@ export function mountWorkbenchShell(
       .catch(() => {});
   }
 
+  if (isLive && host.listSnapshots) {
+    void loadSnapshots();
+  }
+
   function renderChrome() {
     applyLayoutClasses();
     if (isLive) {
@@ -1571,6 +1805,7 @@ export function mountWorkbenchShell(
     renderTree();
     renderBreadcrumbs();
     renderAside();
+    renderRightRail();
   }
 
   function updateData(nextPayload: ViewerPayload, nextModel: ArchModel) {
@@ -1593,8 +1828,17 @@ export function mountWorkbenchShell(
     renderChrome();
   }
 
-  toggleTreeBtn.onclick = () => {
+  leftEdgeToggle.onclick = () => {
     state.leftOpen = !state.leftOpen;
+    applyLayoutClasses();
+  };
+  rightEdgeToggle.onclick = () => {
+    state.rightRailOpen = !state.rightRailOpen;
+    applyLayoutClasses();
+    if (state.rightRailOpen) renderRightRail();
+  };
+  closeRailBtn.onclick = () => {
+    state.rightRailOpen = false;
     applyLayoutClasses();
   };
   collapseTreeBtn.onclick = () => {

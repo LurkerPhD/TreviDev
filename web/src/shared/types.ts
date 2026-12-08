@@ -236,6 +236,23 @@ export interface AgentCheckResult {
   total: number;
 }
 
+export interface AgentQueueItem {
+  task_id: string;
+  mode?: 'plan_graph' | 'implement';
+  prompt: string;
+  target_module?: string | null;
+  queued_at?: number;
+}
+
+export interface SnapshotEntry {
+  snapshot_id: string;
+  oid: string;
+  label: string;
+  created_at: number;
+  module_count?: number;
+  pinned_count?: number;
+}
+
 export interface AgentTaskState {
   task_id?: string;
   status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -250,11 +267,13 @@ export interface AgentTaskState {
   error?: string;
   check_result?: AgentCheckResult | null;
   history?: AgentTaskState[];
+  queue?: AgentQueueItem[];
+  session_id?: string | null;
 }
 
 export interface TreviDevHost {
   capabilities: ViewerCapabilities;
-  getPayload(): Promise<ViewerPayload>;
+  getPayload(base?: string): Promise<ViewerPayload>;
   getGraph?(): Promise<{ graph: Record<string, unknown>; version: string }>;
   getStagedOps(): GraphOp[];
   stageOp(op: GraphOp): GraphOp[];
@@ -267,6 +286,12 @@ export interface TreviDevHost {
   runAgentTask?(prompt: string, targetModule?: string | null, mode?: 'plan_graph' | 'implement'): Promise<AgentTaskState>;
   getAgentStatus?(taskId?: string | null): Promise<AgentTaskState>;
   cancelAgentTask?(taskId?: string | null): Promise<AgentTaskState>;
+  resetAgentSession?(): Promise<AgentTaskState>;
+  removeQueuedWish?(taskId: string): Promise<AgentTaskState>;
+  listSnapshots?(): Promise<{ snapshots: SnapshotEntry[] }>;
+  saveSnapshot?(label?: string): Promise<{ snapshot: SnapshotEntry; snapshots: SnapshotEntry[] }>;
+  restoreSnapshot?(snapshotId: string): Promise<{ ok: boolean; snapshot: SnapshotEntry; snapshots: SnapshotEntry[]; restored_files?: number }>;
+  deleteSnapshot?(snapshotId: string): Promise<{ snapshots: SnapshotEntry[] }>;
 }
 
 declare global {

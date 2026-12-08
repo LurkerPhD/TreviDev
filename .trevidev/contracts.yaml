@@ -217,6 +217,7 @@ modules:
     trevidev/interfaces/workbench.py: 本地 FastAPI 工作台，以离线投影为唯一画布。
     trevidev/interfaces/workbench_agent.py: 为在线工作台编排后台沙盒 Agent 任务与实时事件流。
     trevidev/interfaces/workbench_page.py: 为实时 X-Ray 渲染器添加图编辑控件。
+    trevidev/interfaces/workbench_snapshots.py: 为在线工作台提供基于 Git tree 的快照保存、对比与回滚存储。
     trevidev/interfaces/workflow.py: 为 CLI 与宿主门禁编排同一不可变分析。
   parent: null
   members:
@@ -237,6 +238,7 @@ modules:
   - trevidev/interfaces/workbench.py
   - trevidev/interfaces/workbench_agent.py
   - trevidev/interfaces/workbench_page.py
+  - trevidev/interfaces/workbench_snapshots.py
   - trevidev/interfaces/verification.py
   - trevidev/interfaces/semantics.py
   exports: []
@@ -1104,7 +1106,7 @@ interfaces:
   confirmed_by: Workbench interactive agent entry
   module: adapters
   qualified_name: trevidev.adapters.agent_runner.stream_claude_sandbox
-  signature: '(repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event, adh_bin_dir: Path | None = None, allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*", max_budget_usd: float = 1.5, timeout_seconds: float = 180.0) -> int'
+  signature: '(repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event, adh_bin_dir: Path | None = None, allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*", max_budget_usd: float = 1.5, timeout_seconds: float = 180.0, resume_session_id: str | None = None) -> int'
   language: null
 - design_id: rules.test_path
   status: pinned

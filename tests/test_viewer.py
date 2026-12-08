@@ -780,6 +780,7 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
         allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*",
         max_budget_usd: float = 1.5,
         timeout_seconds: float = 180.0,
+        resume_session_id: str | None = None,
     ) -> int:
         assert target_repo == repo
         assert "通知服务" in prompt
@@ -843,4 +844,129 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
 
     ro_client = TestClient(create_app(repo, origin, secret, observe=True))
     assert ro_client.post("/api/agent/run", json={"prompt": "hi"}, headers=headers).status_code == 403
+
+
+def test_workbench_agent_session_resume_and_fifo_queue(tmp_path: Path) -> None:
+    import threading
+    import time
+    from fastapi.testclient import TestClient
+    from trevidev.interfaces.workbench import create_app
+    from trevidev.interfaces.workbench_agent import AgentTaskManager
+
+    repo = tmp_path / "repo_queue"
+    repo.mkdir()
+    (repo / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+    git.git(repo, "init", "-b", "main")
+    git.git(repo, "add", "app.py")
+    git.git(repo, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-m", "init")
+    CliRunner().invoke(app, ["init", "--repo", str(repo), "--yes"], catch_exceptions=False)
+
+    first_started = threading.Event()
+    release_first = threading.Event()
+    seen_calls: list[tuple[str, str | None]] = []
+
+    def queued_runner(
+        target_repo: Path,
+        prompt: str,
+        *,
+        on_event,
+        cancel_event: threading.Event,
+        adh_bin_dir: Path | None = None,
+        allowed_tools: str = "Read,mcp__trevidev__*",
+        max_budget_usd: float = 1.5,
+        timeout_seconds: float = 180.0,
+        resume_session_id: str | None = None,
+    ) -> int:
+        seen_calls.append((prompt, resume_session_id))
+        on_event({"kind": "session", "session_id": "sess-abc-123"})
+        if "第一个愿望" in prompt:
+            first_started.set()
+            release_first.wait(timeout=3.0)
+        on_event({"kind": "result", "text": "done", "is_error": False, "session_id": "sess-abc-123"})
+        return 0
+
+    origin = "http://127.0.0.1:8000"
+    secret = "test-secret"
+    headers = {"host": "127.0.0.1:8000", "origin": origin, "x-trevidev-review": secret}
+    manager = AgentTaskManager(repo, runner=queued_runner)
+    client = TestClient(create_app(repo, origin, secret, default_renderer="web", agent_manager=manager))
+
+    r1 = client.post("/api/agent/run", json={"prompt": "第一个愿望", "mode": "plan_graph"}, headers=headers)
+    assert r1.status_code == 200
+    assert first_started.wait(timeout=2.0)
+
+    # While first is running, two more wishes enqueue cleanly in FIFO order
+    r2 = client.post("/api/agent/run", json={"prompt": "第二个愿望（应被移除）", "mode": "plan_graph"}, headers=headers)
+    r3 = client.post("/api/agent/run", json={"prompt": "第三个愿望", "mode": "plan_graph"}, headers=headers)
+    assert r2.status_code == 200 and r3.status_code == 200
+    q = r3.json()["queue"]
+    assert len(q) == 2
+    rm_resp = client.post("/api/agent/queue/remove", json={"task_id": q[0]["task_id"]}, headers=headers)
+    assert rm_resp.status_code == 200
+    assert len(rm_resp.json()["queue"]) == 1
+
+    release_first.set()
+    final = None
+    for _ in range(50):
+        st = client.get("/api/agent/status", headers={"host": "127.0.0.1:8000"}).json()
+        if st["status"] != "running" and len(st.get("queue", [])) == 0 and len(st.get("history", [])) == 2:
+            final = st
+            break
+        time.sleep(0.02)
+    assert final is not None
+    assert final["session_id"] == "sess-abc-123"
+    assert len(seen_calls) == 2
+    assert seen_calls[0][1] is None
+    assert "第三个愿望" in seen_calls[1][0]
+    assert seen_calls[1][1] == "sess-abc-123"
+
+    reset_resp = client.post("/api/agent/reset", json={}, headers=headers)
+    assert reset_resp.status_code == 200
+    assert reset_resp.json()["session_id"] is None
+
+
+def test_workbench_snapshot_version_control(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from trevidev.interfaces.workbench import create_app
+
+    repo = tmp_path / "repo_snap"
+    repo.mkdir()
+    (repo / "app.py").write_text("def v1() -> int:\n    return 1\n", encoding="utf-8")
+    git.git(repo, "init", "-b", "main")
+    git.git(repo, "add", "app.py")
+    git.git(repo, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-m", "init")
+    CliRunner().invoke(app, ["init", "--repo", str(repo), "--yes"], catch_exceptions=False)
+
+    origin = "http://127.0.0.1:8000"
+    secret = "test-secret"
+    headers = {"host": "127.0.0.1:8000", "origin": origin, "x-trevidev-review": secret}
+    client = TestClient(create_app(repo, origin, secret, default_renderer="web"))
+
+    saved = client.post("/api/snapshots/save", json={"label": "v1 初始"}, headers=headers)
+    assert saved.status_code == 200
+    snap = saved.json()["snapshot"]
+    assert snap["label"] == "v1 初始"
+
+    # Mutate workspace file and verify payload diff against saved snapshot oid
+    (repo / "extra.py").write_text("def v2() -> int:\n    return 2\n", encoding="utf-8")
+    cmp_payload = client.get(f"/api/payload?renderer=web&base={snap['oid']}", headers={"host": "127.0.0.1:8000"})
+    assert cmp_payload.status_code == 200
+    assert cmp_payload.json()["report"]["base_snapshot"] == snap["oid"]
+
+    # Restore removes extra.py and keeps snapshot metadata intact
+    restored = client.post("/api/snapshots/restore", json={"snapshot_id": snap["snapshot_id"]}, headers=headers)
+    assert restored.status_code == 200
+    assert restored.json()["ok"] is True
+    assert not (repo / "extra.py").exists()
+    assert "def v1()" in (repo / "app.py").read_text(encoding="utf-8")
+
+    # Delete snapshot
+    deleted = client.post("/api/snapshots/delete", json={"snapshot_id": snap["snapshot_id"]}, headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["snapshots"] == []
+
+    # Observe mode forbids mutating snapshots
+    ro_client = TestClient(create_app(repo, origin, secret, observe=True))
+    assert ro_client.post("/api/snapshots/save", json={"label": "ro"}, headers=headers).status_code == 403
+
 

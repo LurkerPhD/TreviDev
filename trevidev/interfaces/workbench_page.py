@@ -182,8 +182,9 @@ window.TREVIDEV_HOST = {
     can_approve_governance: false,
     can_sync_folders: false
   },
-  async getPayload() {
-    return req('/api/payload?renderer=' + encodeURIComponent(initialRenderer));
+  async getPayload(base) {
+    const q = base ? '&base=' + encodeURIComponent(base) : '';
+    return req('/api/payload?renderer=' + encodeURIComponent(initialRenderer) + q);
   },
   async getGraph() {
     return req('/api/graph');
@@ -241,6 +242,24 @@ window.TREVIDEV_HOST = {
   },
   async cancelAgentTask(taskId) {
     return req('/api/agent/cancel', { task_id: taskId || null });
+  },
+  async resetAgentSession() {
+    return req('/api/agent/reset', {});
+  },
+  async removeQueuedWish(taskId) {
+    return req('/api/agent/queue/remove', { task_id: taskId });
+  },
+  async listSnapshots() {
+    return req('/api/snapshots');
+  },
+  async saveSnapshot(label) {
+    return req('/api/snapshots/save', { label: label || '' });
+  },
+  async restoreSnapshot(snapshotId) {
+    return req('/api/snapshots/restore', { snapshot_id: snapshotId });
+  },
+  async deleteSnapshot(snapshotId) {
+    return req('/api/snapshots/delete', { snapshot_id: snapshotId });
   }
 };
 })();

@@ -18,7 +18,8 @@ from trevidev.engine.viewer import build_viewer_payload, get_renderer, live_capa
 from trevidev.interfaces.mcp import mutate
 from trevidev.interfaces.workbench_agent import AgentRunMode, AgentTaskManager
 from trevidev.interfaces.workbench_page import CONTROLS, LIVE_HOST_BRIDGE_SCRIPT, SCRIPT
-from trevidev.interfaces.workflow import cached_projection, observe_baseline
+from trevidev.interfaces.workbench_snapshots import SnapshotStore
+from trevidev.interfaces.workflow import cached_projection, inspect_readonly, observe_baseline
 from trevidev.storage import config
 from trevidev.storage.state import StorageError
 
@@ -42,6 +43,21 @@ class AgentCancelRequest(BaseModel):
     task_id: str | None = None
 
 
+class AgentQueueRemoveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_id: str = Field(min_length=1)
+
+
+class SnapshotSaveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str = ""
+
+
+class SnapshotTargetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    snapshot_id: str = Field(min_length=1)
+
+
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from pathlib import Path
 
@@ -57,6 +73,7 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     if default_renderer != "legacy":
         get_renderer(default_renderer)
     manager = agent_manager if agent_manager is not None else AgentTaskManager(repo)
+    snapshots = SnapshotStore(repo)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -104,13 +121,19 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         return Response(LIVE_HOST_BRIDGE_SCRIPT, media_type="application/javascript")
 
     @app.get("/api/payload")
-    def payload(renderer: str | None = None) -> dict[str, object]:
+    def payload(renderer: str | None = None, base: str | None = None) -> dict[str, object]:
         chosen = renderer or (default_renderer if default_renderer != "legacy" else "simple")
         try:
             get_renderer(chosen)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
-        report = observe_baseline(repo, scope) if observe else cached_projection(repo)
+        if base:
+            try:
+                report = inspect_readonly(repo, base=base)
+            except (ValueError, OSError, StorageError) as error:
+                raise HTTPException(400, str(error)) from error
+        else:
+            report = observe_baseline(repo, scope) if observe else cached_projection(repo)
         caps = offline_capabilities() if observe else live_capabilities()
         return dict(build_viewer_payload(report, renderer=chosen, capabilities=caps))
 
@@ -159,6 +182,55 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         if observe:
             raise HTTPException(403, "Observation is read-only")
         return manager.cancel(req_body.task_id)
+
+    @app.post("/api/agent/reset")
+    def agent_reset() -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        try:
+            return manager.reset_session()
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.post("/api/agent/queue/remove")
+    def agent_queue_remove(req_body: AgentQueueRemoveRequest) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        return manager.remove_queued(req_body.task_id)
+
+    @app.get("/api/snapshots")
+    def list_snapshots() -> dict[str, object]:
+        return {"snapshots": snapshots.list_snapshots()}
+
+    @app.post("/api/snapshots/save")
+    def save_snapshot(req_body: SnapshotSaveRequest) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        try:
+            item = snapshots.save_snapshot(req_body.label)
+        except (ValueError, OSError, StorageError) as error:
+            raise HTTPException(409, str(error)) from error
+        return {"snapshot": item, "snapshots": snapshots.list_snapshots()}
+
+    @app.post("/api/snapshots/restore")
+    def restore_snapshot(req_body: SnapshotTargetRequest) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        try:
+            res = snapshots.restore_snapshot(req_body.snapshot_id)
+        except (ValueError, OSError, StorageError) as error:
+            raise HTTPException(409, str(error)) from error
+        return {**res, "snapshots": snapshots.list_snapshots()}
+
+    @app.post("/api/snapshots/delete")
+    def delete_snapshot(req_body: SnapshotTargetRequest) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        try:
+            remaining = snapshots.delete_snapshot(req_body.snapshot_id)
+        except ValueError as error:
+            raise HTTPException(404, str(error)) from error
+        return {"snapshots": remaining}
 
     @app.get("/api/events")
     async def events(once: bool = False) -> StreamingResponse:

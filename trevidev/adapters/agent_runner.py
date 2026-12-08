@@ -293,47 +293,48 @@ def _parse_assistant_event(ev: dict[str, object]) -> list[dict[str, object]]:
     return out
 
 
+def _parse_system_event(ev: dict[str, object]) -> list[dict[str, object]]:
+    sub = ev.get("subtype")
+    if sub == "init" and ev.get("session_id"):
+        return [{"kind": "session", "session_id": str(ev["session_id"])}]
+    if sub in ("hook_started", "hook_response"):
+        return [{"kind": "hook", "subtype": str(sub), "hook_event": str(ev.get("hook_event", "")),
+                 "outcome": str(ev.get("outcome") or ""), "exit_code": ev.get("exit_code"),
+                 "detail": str(ev.get("stdout") or ev.get("stderr") or "").strip()[:240]}]
+    return []
+
+
 def _parse_stream_line(raw: str) -> list[dict[str, object]]:
     line = raw.strip()
-    if not line.startswith("{"):
-        return []
+    if not line.startswith("{"): return []
     try:
         ev = json.loads(line)
     except json.JSONDecodeError:
         return []
-    if not isinstance(ev, dict):
-        return []
+    if not isinstance(ev, dict): return []
     etype = ev.get("type")
-    if etype == "system" and ev.get("subtype") in ("hook_started", "hook_response"):
-        return [{"kind": "hook", "subtype": str(ev.get("subtype", "")), "hook_event": str(ev.get("hook_event", "")),
-                 "outcome": str(ev.get("outcome") or ""), "exit_code": ev.get("exit_code"),
-                 "detail": str(ev.get("stdout") or ev.get("stderr") or "").strip()[:240]}]
-    if etype == "assistant":
-        return _parse_assistant_event(ev)
+    if etype == "system": return _parse_system_event(ev)
+    if etype == "assistant": return _parse_assistant_event(ev)
     if etype == "result":
-        return [{"kind": "result", "text": str(ev.get("result") or "").strip(), "is_error": bool(ev.get("is_error"))}]
+        return [{"kind": "result", "text": str(ev.get("result") or "").strip(), "is_error": bool(ev.get("is_error")), "session_id": str(ev.get("session_id") or "")}]
     return []
 
 
 def stream_claude_sandbox(
     repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event,
     adh_bin_dir: Path | None = None, allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*",
-    max_budget_usd: float = 1.5, timeout_seconds: float = 180.0,
+    max_budget_usd: float = 1.5, timeout_seconds: float = 180.0, resume_session_id: str | None = None,
 ) -> int:
     """Run `claude -p` in stream-json mode inside `repo` and emit parsed hook/MCP/tool events."""
-    if not shutil.which("claude"):
-        raise AgentUnavailable("claude CLI is not installed on PATH")
+    if not shutil.which("claude"): raise AgentUnavailable("claude CLI is not installed on PATH")
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--include-hook-events",
-           "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools,
-           "--no-session-persistence", "--max-budget-usd", f"{max_budget_usd:.2f}"]
-    if (repo / ".mcp.json").is_file():
-        cmd.extend(["--mcp-config", str(repo / ".mcp.json")])
+           "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools, "--max-budget-usd", f"{max_budget_usd:.2f}"]
+    if resume_session_id: cmd.extend(["--resume", resume_session_id])
+    if (repo / ".mcp.json").is_file(): cmd.extend(["--mcp-config", str(repo / ".mcp.json")])
     proc_env = dict(os.environ)
     adh_root = str(Path(__file__).resolve().parents[2])
-    prev_py = proc_env.get("PYTHONPATH", "")
-    proc_env["PYTHONPATH"] = f"{adh_root}{os.pathsep}{prev_py}" if prev_py else adh_root
-    if adh_bin_dir is not None:
-        proc_env["PATH"] = f"{adh_bin_dir}{os.pathsep}{proc_env.get('PATH', '')}"
+    proc_env["PYTHONPATH"] = f"{adh_root}{os.pathsep}{proc_env['PYTHONPATH']}" if proc_env.get("PYTHONPATH") else adh_root
+    if adh_bin_dir is not None: proc_env["PATH"] = f"{adh_bin_dir}{os.pathsep}{proc_env.get('PATH', '')}"
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", errors="replace", cwd=str(repo), env=proc_env, start_new_session=True)
     deadline = time.monotonic() + timeout_seconds

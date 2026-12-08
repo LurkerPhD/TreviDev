@@ -34,6 +34,7 @@ class SandboxRunner(Protocol):
         allowed_tools: str = "Read,Edit,Write,Bash,mcp__trevidev__*",
         max_budget_usd: float = 1.5,
         timeout_seconds: float = 180.0,
+        resume_session_id: str | None = None,
     ) -> int: ...
 
 
@@ -70,6 +71,8 @@ class AgentTaskManager:
         self._order: list[str] = []
         self._latest_id: str | None = None
         self._cancel_events: dict[str, threading.Event] = {}
+        self._session_id: str | None = None
+        self._queue: list[dict[str, object]] = []
 
     def _ensure_sandbox_env(self) -> Path:
         bin_dir = self.repo / ".trevidev" / "cache" / "bin"
@@ -139,35 +142,26 @@ class AgentTaskManager:
             entry["seq"] = len(events) + 1
             entry["ts"] = round(time.time(), 2)
             events.append(entry)
+            sid = entry.get("session_id")
+            if entry.get("kind") in ("session", "result") and isinstance(sid, str) and sid:
+                self._session_id = sid
             if entry.get("kind") == "result" and isinstance(entry.get("text"), str) and entry["text"]:
                 task["summary"] = entry["text"]
             elif entry.get("kind") == "thought" and isinstance(entry.get("text"), str) and not task.get("summary"):
                 task["summary"] = entry["text"]
 
-    def _run_worker(self, task_id: str, prompt: str, allowed_tools: str, cancel_event: threading.Event) -> None:
-        returncode: int | None = None
-        error_msg = ""
-        try:
-            bin_dir = self._ensure_sandbox_env()
-            returncode = self._runner(
-                self.repo,
-                prompt,
-                on_event=lambda ev: self._append_event(task_id, ev),
-                cancel_event=cancel_event,
-                adh_bin_dir=bin_dir,
-                allowed_tools=allowed_tools,
-            )
-        except AgentUnavailable as exc:
-            error_msg = str(exc)
-        except (OSError, ValueError, RuntimeError) as exc:
-            error_msg = f"Agent runner error: {exc}"
-
+    def _finish_task(
+        self,
+        task_id: str,
+        returncode: int | None,
+        error_msg: str,
+        cancel_event: threading.Event,
+    ) -> None:
         check_summary: dict[str, object] | None = None
         try:
             check_summary = _summarize_check(inspect_snapshot(self.repo))
         except (OSError, ValueError, RuntimeError):
             check_summary = None
-
         with self._lock:
             task = self._tasks.get(task_id)
             if task is None:
@@ -182,9 +176,78 @@ class AgentTaskManager:
                 task["status"] = "failed"
             else:
                 task["status"] = "completed"
+            if not cancel_event.is_set() and self._queue:
+                nxt = self._queue.pop(0)
+                nxt_mod = nxt.get("target_module")
+                self._spawn_task_locked(
+                    str(nxt["prompt"]),
+                    nxt_mod if isinstance(nxt_mod, str) else None,
+                    "plan_graph",
+                    task_id=str(nxt["task_id"]),
+                )
+
+    def _run_worker(self, task_id: str, prompt: str, allowed_tools: str, cancel_event: threading.Event) -> None:
+        returncode: int | None = None
+        error_msg = ""
+        with self._lock:
+            resume_id = self._session_id
+        try:
+            bin_dir = self._ensure_sandbox_env()
+            returncode = self._runner(
+                self.repo,
+                prompt,
+                on_event=lambda ev: self._append_event(task_id, ev),
+                cancel_event=cancel_event,
+                adh_bin_dir=bin_dir,
+                allowed_tools=allowed_tools,
+                resume_session_id=resume_id,
+            )
+        except AgentUnavailable as exc:
+            error_msg = str(exc)
+        except (OSError, ValueError, RuntimeError) as exc:
+            error_msg = f"Agent runner error: {exc}"
+        self._finish_task(task_id, returncode, error_msg, cancel_event)
+
+    def _spawn_task_locked(
+        self,
+        cleaned: str,
+        target_module: str | None,
+        mode: AgentRunMode,
+        *,
+        task_id: str | None = None,
+    ) -> dict[str, object]:
+        tid = task_id or uuid.uuid4().hex[:12]
+        allowed_tools = "Read,mcp__trevidev__*" if mode == "plan_graph" else "Read,Edit,Write,Bash,mcp__trevidev__*"
+        cancel_event = threading.Event()
+        task: dict[str, object] = {
+            "task_id": tid,
+            "status": "running",
+            "mode": mode,
+            "prompt": cleaned,
+            "target_module": target_module,
+            "started_at": round(time.time(), 2),
+            "finished_at": None,
+            "returncode": None,
+            "events": [],
+            "summary": "",
+            "error": "",
+            "check_result": None,
+        }
+        self._tasks[tid] = task
+        self._order.append(tid)
+        self._cancel_events[tid] = cancel_event
+        self._latest_id = tid
+        full_prompt = self._build_prompt(cleaned, target_module, mode)
+        thread = threading.Thread(
+            target=self._run_worker,
+            args=(tid, full_prompt, allowed_tools, cancel_event),
+            daemon=True,
+        )
+        thread.start()
+        return task
 
     def start(self, prompt: str, target_module: str | None = None, mode: AgentRunMode = "plan_graph") -> dict[str, object]:
-        """Start a background sandboxed agent task if none is currently running."""
+        """Start a background sandboxed agent task or enqueue a wish if busy."""
         cleaned = prompt.strip()
         if not cleaned:
             raise ValueError("Prompt must not be empty")
@@ -193,40 +256,23 @@ class AgentTaskManager:
             if unpinned:
                 preview = ", ".join(unpinned[:5])
                 raise ValueError(f"存在未 Pin 的草稿模块 ({preview})，请先在画布审阅并 Pin 全部模块后再开始照图开发。")
-        allowed_tools = "Read,mcp__trevidev__*" if mode == "plan_graph" else "Read,Edit,Write,Bash,mcp__trevidev__*"
         with self._lock:
-            if self._latest_id is not None:
-                latest = self._tasks.get(self._latest_id)
-                if latest is not None and latest.get("status") == "running":
-                    raise ValueError("An agent task is already running")
-            task_id = uuid.uuid4().hex[:12]
-            cancel_event = threading.Event()
-            task: dict[str, object] = {
-                "task_id": task_id,
-                "status": "running",
-                "mode": mode,
-                "prompt": cleaned,
-                "target_module": target_module,
-                "started_at": round(time.time(), 2),
-                "finished_at": None,
-                "returncode": None,
-                "events": [],
-                "summary": "",
-                "error": "",
-                "check_result": None,
-            }
-            self._tasks[task_id] = task
-            self._order.append(task_id)
-            self._cancel_events[task_id] = cancel_event
-            self._latest_id = task_id
-            full_prompt = self._build_prompt(cleaned, target_module, mode)
-            thread = threading.Thread(
-                target=self._run_worker,
-                args=(task_id, full_prompt, allowed_tools, cancel_event),
-                daemon=True,
-            )
-            thread.start()
-            return self._snapshot_locked(task)
+            latest = self._tasks.get(self._latest_id) if self._latest_id is not None else None
+            is_running = latest is not None and latest.get("status") == "running"
+            if is_running or (mode == "implement" and self._queue):
+                if mode == "implement":
+                    raise ValueError("当前有愿望正在执行或排队中，请等待完成后再实现愿望。")
+                self._queue.append({
+                    "task_id": uuid.uuid4().hex[:12],
+                    "mode": mode,
+                    "prompt": cleaned,
+                    "target_module": target_module,
+                    "queued_at": round(time.time(), 2),
+                })
+                assert latest is not None
+                return self._snapshot_locked(latest, include_history=True)
+            task = self._spawn_task_locked(cleaned, target_module, mode)
+            return self._snapshot_locked(task, include_history=True)
 
     def _snapshot_locked(self, task: dict[str, object], *, include_history: bool = False) -> dict[str, object]:
         snap = dict(task)
@@ -234,14 +280,37 @@ class AgentTaskManager:
         snap["events"] = list(events) if isinstance(events, list) else []
         if include_history:
             snap["history"] = [self._snapshot_locked(self._tasks[tid]) for tid in self._order if tid in self._tasks]
+            snap["queue"] = [dict(q) for q in self._queue]
+            snap["session_id"] = self._session_id
         return snap
+
+    def _idle_or_latest_locked(self) -> dict[str, object]:
+        key = self._latest_id
+        if key is None or key not in self._tasks:
+            return {"status": "idle", "events": [], "history": [], "queue": [dict(q) for q in self._queue], "session_id": self._session_id}
+        return self._snapshot_locked(self._tasks[key], include_history=True)
+
+    def remove_queued(self, task_id: str) -> dict[str, object]:
+        """Remove a queued wish item by task_id."""
+        with self._lock:
+            self._queue = [q for q in self._queue if q.get("task_id") != task_id]
+            return self._idle_or_latest_locked()
+
+    def reset_session(self) -> dict[str, object]:
+        """Clear the persisted Claude session ID so the next run starts a fresh conversation."""
+        with self._lock:
+            latest = self._tasks.get(self._latest_id) if self._latest_id is not None else None
+            if latest is not None and latest.get("status") == "running":
+                raise ValueError("当前任务正在执行中，请等待完成或取消后再重置会话。")
+            self._session_id = None
+            return self._idle_or_latest_locked()
 
     def status(self, task_id: str | None = None) -> dict[str, object]:
         """Return a snapshot of the requested or latest agent task."""
         with self._lock:
             key = task_id or self._latest_id
             if key is None or key not in self._tasks:
-                return {"status": "idle", "events": [], "history": []}
+                return {"status": "idle", "events": [], "history": [], "queue": [dict(q) for q in self._queue], "session_id": self._session_id}
             return self._snapshot_locked(self._tasks[key], include_history=True)
 
     def cancel(self, task_id: str | None = None) -> dict[str, object]:

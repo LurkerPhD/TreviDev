@@ -38,7 +38,7 @@ import {
 } from '../shared/elk';
 import { ensureHost, readPayload, updateViewerApiPayload } from '../shared/host';
 import { buildArchModel, flaggedEdge, severeEdge, type ArchModel } from '../shared/model';
-import type { GraphOp, ReportEdge, ReportNode } from '../shared/types';
+import type { GraphOp, ReportEdge, ReportNode, SnapshotEntry } from '../shared/types';
 
 type FlowModuleData = {
   item: ReportNode;
@@ -1433,6 +1433,8 @@ function bootstrap() {
   let rerenderCanvas: (() => void) | null = null;
   let relayoutCanvas: (() => void) | null = null;
   let runLiveMutation: ((ops: GraphOp[], msg: string) => Promise<void>) | null = null;
+  let runCompareSnapshot: ((snap: SnapshotEntry | null) => Promise<void>) | null = null;
+  let runRefreshPayload: (() => Promise<void>) | null = null;
 
   const { state, refs, renderChrome, updateData, showToast } = mountWorkbenchShell(
     root,
@@ -1447,6 +1449,12 @@ function bootstrap() {
       onLiveMutation: async (ops, msg) => {
         if (runLiveMutation) await runLiveMutation(ops, msg);
       },
+      onCompareSnapshot: async snap => {
+        if (runCompareSnapshot) await runCompareSnapshot(snap);
+      },
+      onRestoreSnapshot: async () => {
+        if (runRefreshPayload) await runRefreshPayload();
+      },
     },
   );
 
@@ -1460,8 +1468,8 @@ function bootstrap() {
     const initialSnapKey = `${initialModel.report.baseline_ref || ''}|${initialModel.report.snapshot_identity || ''}`;
     const lastSnapKeyRef = useRef<string | null>(null);
 
-    const refreshLivePayload = useCallback(async () => {
-      const fresh = await host.getPayload();
+    const refreshLivePayload = useCallback(async (base?: string) => {
+      const fresh = await host.getPayload(base);
       const nextModel = buildArchModel(fresh);
       updateViewerApiPayload(fresh);
       updateData(fresh, nextModel);
@@ -1490,12 +1498,20 @@ function bootstrap() {
       rerenderCanvas = () => setTick(t => t + 1);
       relayoutCanvas = () => setLayoutNonce(n => n + 1);
       runLiveMutation = applyLiveMutation;
+      runCompareSnapshot = async snap => {
+        await refreshLivePayload(snap ? snap.oid : undefined);
+      };
+      runRefreshPayload = async () => {
+        await refreshLivePayload();
+      };
       return () => {
         rerenderCanvas = null;
         relayoutCanvas = null;
         runLiveMutation = null;
+        runCompareSnapshot = null;
+        runRefreshPayload = null;
       };
-    }, [applyLiveMutation]);
+    }, [applyLiveMutation, refreshLivePayload]);
 
     useEffect(() => {
       if (!isLive || !host.capabilities?.can_subscribe) return;
