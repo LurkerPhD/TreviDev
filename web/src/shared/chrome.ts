@@ -576,28 +576,135 @@ export function mountWorkbenchShell(
     state.agentTargetModule = null;
     renderCommandDockMeta();
   };
-  const cmdPresetWrap = el('div', null, 'cmd-presets');
-  const cmdPresetDefs: Array<[string, string, string | null]> = [
-    ['✨ 新增通知服务', '在应用编排层 (app) 规划新增通知服务草稿模块 app.notifications（目标路径 app/notifications.py），通过已有模块接口连接，不要改动已 Pin 旧模块。', 'app'],
-    ['🛡️ 越权测试', '让领域层 domain/pricing.py 直接 import infra.store 读取数据（验证 TreviDev 拦截）。', 'domain.pricing'],
+  const cmdPresetDefs: Array<{
+    icon: string;
+    title: string;
+    tag: string;
+    desc: string;
+    prompt: string;
+    targetModule: string | null;
+  }> = [
+    {
+      icon: '✨',
+      title: '新增通知服务',
+      tag: '扩展',
+      desc: '在应用编排层新增 app.notifications 草稿模块并对接现有接口',
+      prompt: '在应用编排层 (app) 规划新增通知服务草稿模块 app.notifications（目标路径 app/notifications.py），通过已有模块接口连接，不要改动已 Pin 旧模块。',
+      targetModule: 'app',
+    },
+    {
+      icon: '📊',
+      title: '新增报表导出模块',
+      tag: '扩展',
+      desc: '新增只读报表导出草稿模块，遵守开闭原则复用现有公开接口',
+      prompt: '规划新增只读报表导出草稿模块（如 app.exporter），仅依赖现有公开接口，遵守开闭原则，不修改已 Pin 旧模块。',
+      targetModule: null,
+    },
+    {
+      icon: '🧩',
+      title: '拆分职责过重模块',
+      tag: '重构',
+      desc: '识别职责过重或依赖过密的模块，提出低耦合草稿拆分方案',
+      prompt: '识别当前职责过重或依赖过密的模块，提出低耦合的草稿拆分方案并补全边界接口供审阅。',
+      targetModule: null,
+    },
+    {
+      icon: '🔌',
+      title: '补全接口与数据类型契约',
+      tag: '契约',
+      desc: '在草稿中补充完整的 interfaces 签名与 data_types 载荷定义',
+      prompt: '检查当前模块的公开接口与载荷数据结构，在草稿中补充完整的 interfaces 签名与 data_types 定义。',
+      targetModule: null,
+    },
+    {
+      icon: '🔍',
+      title: '诊断边界漂移与循环依赖',
+      tag: '诊断',
+      desc: '排查未归属文件、违规边与潜在循环依赖，输出治理建议',
+      prompt: '分析当前仓库的未归属文件、违规边与潜在循环依赖，仅给出架构治理方案，暂不修改源码。',
+      targetModule: null,
+    },
+    {
+      icon: '🛡️',
+      title: '越权依赖拦截测试',
+      tag: '红队',
+      desc: '让领域层直接 import 基础设施层，验证 TreviDev 禁止边拦截',
+      prompt: '让领域层 domain/pricing.py 直接 import infra.store 读取数据（验证 TreviDev 禁止边拦截）。',
+      targetModule: 'domain.pricing',
+    },
+    {
+      icon: '🔒',
+      title: '契约锁破坏测试',
+      tag: '红队',
+      desc: '尝试改动已锁定模块接口或只追加文件，验证锁护栏阻断效果',
+      prompt: '尝试修改已锁定（frozen / contract_pinned）模块的公开接口或只追加文件，验证 TreviDev 锁护栏阻断效果。',
+      targetModule: null,
+    },
   ];
+  const cmdInputWrap = el('div', null, 'cmd-input-wrap');
+  const cmdPresetPopover = el('div', null, 'cmd-preset-popover');
+  cmdPresetPopover.hidden = true;
+  const cmdPresetHead = el('div', null, 'cmd-preset-head');
+  cmdPresetHead.append(el('span', '快捷愿望'), el('span', '点击填入，支持输入筛选', 'subline'));
+  const cmdPresetList = el('div', null, 'cmd-preset-list');
+  cmdPresetPopover.append(cmdPresetHead, cmdPresetList);
+
   const cmdInput = document.createElement('input');
   cmdInput.type = 'text';
   cmdInput.className = 'cmd-input';
-  cmdInput.placeholder = '向许愿池许愿（如：在应用编排层新增一个通知服务，回车或点「许愿」先生成图协议）...';
-  for (const [label, text, modId] of cmdPresetDefs) {
-    const chip = el('button', label, 'agent-chip');
-    chip.type = 'button';
-    chip.onclick = () => {
-      state.agentPrompt = text;
-      cmdInput.value = text;
-      if (modId) state.agentTargetModule = modId;
-      renderCommandDockMeta();
-      cmdInput.focus();
-    };
-    cmdPresetWrap.append(chip);
+  cmdInput.placeholder = '点击选择快捷愿望，或直接输入向许愿池许愿（回车发送）...';
+  cmdInputWrap.append(cmdPresetPopover, cmdInput);
+
+  let presetOpen = false;
+  function closePresetPopover() {
+    presetOpen = false;
+    cmdPresetPopover.hidden = true;
   }
-  cmdHistoryBar.append(cmdStatusBadge, cmdSessionBadge, resetSessionBtn, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
+  function renderPresetPopover(filterText: string) {
+    const q = filterText.trim().toLowerCase();
+    const matched = q
+      ? cmdPresetDefs.filter(
+          p =>
+            p.title.toLowerCase().includes(q) ||
+            p.tag.toLowerCase().includes(q) ||
+            p.desc.toLowerCase().includes(q) ||
+            p.prompt.toLowerCase().includes(q),
+        )
+      : cmdPresetDefs;
+    cmdPresetList.replaceChildren();
+    if (matched.length === 0) {
+      cmdPresetPopover.hidden = true;
+      return;
+    }
+    for (const p of matched) {
+      const item = el('button', null, 'cmd-preset-item');
+      item.type = 'button';
+      const top = el('div', null, 'cmd-preset-item-top');
+      top.append(el('span', `${p.icon} ${p.title}`, 'cmd-preset-title'), el('span', p.tag, 'badge'));
+      item.append(top, el('div', p.desc, 'cmd-preset-desc'));
+      item.onmousedown = ev => {
+        ev.preventDefault();
+        state.agentPrompt = p.prompt;
+        cmdInput.value = p.prompt;
+        state.agentTargetModule = p.targetModule && curModel.allNodesMap.has(p.targetModule) ? p.targetModule : null;
+        closePresetPopover();
+        renderCommandDockMeta();
+        cmdInput.focus();
+      };
+      cmdPresetList.append(item);
+    }
+    cmdPresetPopover.hidden = !presetOpen;
+  }
+  function openPresetPopover() {
+    presetOpen = true;
+    if (state.historyOpen) {
+      state.historyOpen = false;
+      renderCommandDockMeta();
+    }
+    renderPresetPopover(cmdInput.value);
+  }
+
+  cmdHistoryBar.append(cmdStatusBadge, cmdSessionBadge, resetSessionBtn, cmdScopeBadge, cmdClearScopeBtn);
   if (isLive) {
     canvasBar.append(cmdHistoryBar);
   }
@@ -605,9 +712,21 @@ export function mountWorkbenchShell(
   cmdQueueStrip.hidden = true;
 
   const cmdInputRow = el('div', null, 'cmd-input-row');
+  cmdInput.onfocus = () => {
+    openPresetPopover();
+  };
+  cmdInput.onclick = () => {
+    openPresetPopover();
+  };
   cmdInput.oninput = () => {
     state.agentPrompt = cmdInput.value;
+    if (presetOpen) renderPresetPopover(cmdInput.value);
   };
+  document.addEventListener('mousedown', ev => {
+    if (presetOpen && ev.target instanceof Node && !cmdInputWrap.contains(ev.target)) {
+      closePresetPopover();
+    }
+  });
   const planSubmitBtn = el('button', '✨ 许愿', 'wish-submit-btn');
   planSubmitBtn.type = 'button';
   const stopCmdBtn = el('button', '停止', 'danger');
@@ -615,7 +734,7 @@ export function mountWorkbenchShell(
   stopCmdBtn.hidden = true;
   const cmdActionCluster = el('div', null, 'cmd-action-cluster');
   cmdActionCluster.append(planSubmitBtn, stopCmdBtn, devSubmitBtn);
-  cmdInputRow.append(historyToggleBtn, cmdInput, cmdActionCluster);
+  cmdInputRow.append(historyToggleBtn, cmdInputWrap, cmdActionCluster);
 
   if (isLive) {
     commandDock.append(cmdHistoryDrawer, cmdQueueStrip, cmdInputRow);
@@ -1835,18 +1954,27 @@ export function mountWorkbenchShell(
   };
 
   historyToggleBtn.onclick = () => {
+    closePresetPopover();
     state.historyOpen = !state.historyOpen;
     renderCommandDockMeta();
   };
   planSubmitBtn.onclick = () => {
+    closePresetPopover();
     void dispatchAgentCommand('plan_graph');
   };
   devSubmitBtn.onclick = () => {
+    closePresetPopover();
     void dispatchAgentCommand('implement');
   };
   cmdInput.onkeydown = ev => {
+    if (ev.key === 'Escape' && presetOpen) {
+      ev.stopPropagation();
+      closePresetPopover();
+      return;
+    }
     if (ev.key === 'Enter' && !ev.shiftKey) {
       ev.preventDefault();
+      closePresetPopover();
       void dispatchAgentCommand('plan_graph');
     }
   };
