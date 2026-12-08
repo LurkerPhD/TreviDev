@@ -644,8 +644,17 @@ export function mountWorkbenchShell(
   const cmdInputWrap = el('div', null, 'cmd-input-wrap');
   const cmdPresetPopover = el('div', null, 'cmd-preset-popover');
   cmdPresetPopover.hidden = true;
+  cmdPresetPopover.onmousedown = ev => {
+    ev.preventDefault();
+  };
   const cmdPresetHead = el('div', null, 'cmd-preset-head');
-  cmdPresetHead.append(el('span', '快捷愿望'), el('span', '点击填入，支持输入筛选', 'subline'));
+  const cmdPresetCloseBtn = el('button', '✕', 'cmd-chip-clear');
+  cmdPresetCloseBtn.type = 'button';
+  cmdPresetCloseBtn.title = '收起快捷愿望';
+  cmdPresetCloseBtn.onclick = () => closePresetPopover();
+  const cmdPresetHeadRight = el('span', null, 'action-row');
+  cmdPresetHeadRight.append(el('span', '点击填入，支持输入筛选', 'subline'), cmdPresetCloseBtn);
+  cmdPresetHead.append(el('span', '快捷愿望'), cmdPresetHeadRight);
   const cmdPresetList = el('div', null, 'cmd-preset-list');
   cmdPresetPopover.append(cmdPresetHead, cmdPresetList);
 
@@ -718,15 +727,22 @@ export function mountWorkbenchShell(
   cmdInput.onclick = () => {
     openPresetPopover();
   };
+  cmdInput.onblur = () => {
+    closePresetPopover();
+  };
   cmdInput.oninput = () => {
     state.agentPrompt = cmdInput.value;
     if (presetOpen) renderPresetPopover(cmdInput.value);
   };
-  document.addEventListener('mousedown', ev => {
-    if (presetOpen && ev.target instanceof Node && !cmdInputWrap.contains(ev.target)) {
-      closePresetPopover();
-    }
-  });
+  document.addEventListener(
+    'pointerdown',
+    ev => {
+      if (presetOpen && ev.target instanceof Node && !cmdInputWrap.contains(ev.target)) {
+        closePresetPopover();
+      }
+    },
+    true,
+  );
   const planSubmitBtn = el('button', '✨ 许愿', 'wish-submit-btn');
   planSubmitBtn.type = 'button';
   const stopCmdBtn = el('button', '停止', 'danger');
