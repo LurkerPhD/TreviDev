@@ -80,7 +80,7 @@ Any renderer reading `#trevidev-viewer-payload` interacts exclusively with `wind
 | `subscribe(onSnapshot)` | Subscribes to workspace snapshot updates (`SSE /api/events` in live mode; no-op offline) |
 | `governanceAction(action, params)` | Reserved Phase 3 capability-gated governance seam |
 | `runAgentTask(prompt, targetModule?, mode?)` / `getAgentStatus(taskId?)` / `cancelAgentTask(taskId?)` / `resetAgentSession()` / `removeQueuedWish(taskId)` | Two-phase workbench Agent execution (`plan_graph` vs `implement`), persistent `--resume` session management, and FIFO wish queue |
-| `listSnapshots()` / `saveSnapshot(label?)` / `restoreSnapshot(snapshotId)` / `deleteSnapshot(snapshotId)` | Git-tree workspace + contract snapshot version control (`/api/snapshots*`) |
+| `listSnapshots()` / `saveSnapshot(label?)` / `forkSnapshot(snapshotId, branch, label?)` / `restoreSnapshot(snapshotId)` / `deleteSnapshot(snapshotId)` | Downward-growing Git-style snapshot tree version control with GC-safe refs (`/api/snapshots*`) |
 | `listProjects()` / `browseDirectory(path?)` / `openProject(path)` | Recent project persistence, local directory browsing, and dynamic project switching (`/api/projects*`) |
 
 In live non-observe mode (`trevidev ui`), `GET /` injects `<meta name="trevidev-review-token" content="...">` into same-origin HTML so browser reloads after server restarts self-heal the `X-TreviDev-Review` header without weakening cross-origin `POST` CSRF protection.

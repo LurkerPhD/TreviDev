@@ -1,347 +1,421 @@
-# 许愿池（TreviDev）全量功能规划、多层任务状态表与分布式协作协议
+# TreviDev 权威执行计划与分布式任务状态表 (`docs/TASKS.md`)
 
-**状态**：权威执行总表（Git 受跟踪，所有并发 Agent 共享） · **版本**：`v1.0` · **更新日期**：`2026-12-08`  
-**仓库**：`git@github.com:LurkerPhD/TreviDev.git`  
-**上位权威文档**：[HLD v2.1](architecture/hld.md) · [产品定位](positioning.md) · [需求规格](specs/requirements.md) · [图协议规范](specs/contract-graph-protocol.md) · [可视化契约 v1](specs/viewer-interface-v1.md) · [SAR 与布局 LLD](specs/sar-and-layout-lld.md)
+> **文档地位**：本文件是 `LurkerPhD/TreviDev` 唯一权威执行计划与分布式并行任务状态表（Authoritative Execution Plan & Distributed Task Board），严格对齐：
+> - [HLD v2.1](file:///home/lurker/ADH/docs/architecture/hld.md)
+> - [产品定位](file:///home/lurker/ADH/docs/positioning.md)
+> - [产品需求](file:///home/lurker/ADH/docs/requirements.md)
+> - [视图核协议 v1](file:///home/lurker/ADH/docs/specs/viewer-interface-v1.md)
+> - [Agent 协同规范](file:///home/lurker/ADH/docs/AGENT_GUIDE.md)
+>
+> **状态约定**：`TODO` | `CLAIMED` | `IN_PROGRESS` | `IN_REVIEW` | `DONE` | `BLOCKED`
 
 ---
 
-## 1. 分布式多 Agent 协作与 `git push` 原子认领协议（Mandatory Collaboration Protocol）
+## §1 分布式并行协作协议与原子认领规范（必读）
 
-> **铁律**：本文件既定义可见功能规划，也是多 Agent 分布式并行开发唯一权威状态表。**严禁**不经过原子认领直接开分支编码；**严禁**越出所认领任务的 `write_scope` 改动无关文件；**严禁**用未通过门禁的产物标记 `done`。
+任何分布式 Agent 或人类开发者在认领并执行本表中的任务前，**必须**严格遵守以下原子认领、隔离边界与三级验收标尺。
 
-### 1.1 状态机与多层认领粒度
-- **合法状态枚举**：
-  - `done`：代码与测试已合入基线且通过全部强制门禁与任务验收条件；
-  - `ready`：所有 `depends_on` 已为 `done`，且无需等待人类额外设计拍板，可立即被 Agent 抢占认领；
-  - `blocked`：等待前置 `depends_on` 达成，或等待用户决策拍板（如 `P4.1` 待用户选定主题样式）；
-  - `claimed`：已被某个 Agent 通过远端 Git CAS 成功抢占且在租约有效期内；
-  - `in_review`：特性分支已完成开发与自检，等待最终合并与状态回写。
-- **层级认领粒度**：
-  - **禁止**直接把包含多个子任务的父级 Epic（如 `P2`）一次性整包锁死；Agent 每次只能认领**最细粒度叶子任务**（如 `P2.1.1`、`P2.2`、`P3.1`）。
-  - **父任务封板规则**：当某父任务下的全部子任务均达到 `done` 时，由最后一个子任务的完成者（或收口 Agent）单独运行该父任务自己的**端到端集成验收命令**，全部通过后才可将父任务标记为 `done`。
+### §1.1 认领原子性原理（Git-Push CAS）
 
-### 1.2 认领前置准入检查（3 条硬条件）
-任意 Agent 在认领任务 `<ID>` 前，必须依次满足以下全部条件：
-1. **依赖闭合**：`depends_on` 中列出的每一项在本表中均为 `done`；
-2. **远端无有效租约**：`git ls-remote origin refs/trevidev/claims/<ID>` 为空，或对应租约 JSON 中 `status == "claimed"` 且 `lease_until < now_utc`（已超时可回收）；
-3. **写域严格不相交（Disjoint `write_scope`）**：扫描远端全部活跃租约（`refs/trevidev/claims/*` 中未过期 `claimed` 或 `in_review`），目标任务的 `write_scope` 与所有活跃租约的 `write_scope` **文件集合交集必须为空**。
-   - **特别注意**：凡新增 `trevidev/` 模块成员或修改受管公开签名的任务，其 `write_scope` 均已显式包含 `.trevidev/contracts.yaml` 与对应目录 `AGENTS.md`，防止多分支并行改写 `policy_digest` 造成合入冲突。
+由于多个独立 Agent 可能同时拉取同一份代码库并试图认领同一个 `TODO` 任务，仅修改本地 `docs/TASKS.md` 会产生并发写冲突。本仓库采用 **远端 Git 引用 Compare-And-Swap（`git push --force-with-lease`）** 作为分布式互斥锁：
 
-### 1.3 基于 `git push` 的零竞态原子 CAS 认领协议
-- 认领锁**绝不写入 `main` 分支**（避免触发 `main` 禁止直推护栏与 ~90s `pre-commit` 阻塞），而是使用远端独立命名空间 **`refs/trevidev/claims/<task-id>`**。
-- 租约 JSON 标准格式（默认 TTL = `120 分钟`）：
-```json
-{
-  "task_id": "P2.1.1",
-  "owner": "agent-worker-01",
-  "branch": "feat/p2-1-1-prompt-summary",
-  "base_sha": "<origin/main-or-base-sha>",
-  "write_scope": ["trevidev/engine/prompt_context.py", "tests/test_prompt_context.py"],
-  "claimed_at": "2026-12-08T23:30:00Z",
-  "lease_until": "2026-12-09T01:30:00Z",
-  "status": "claimed"
-}
+1. 每个可认领任务对应唯一的远端锁引用：`refs/trevidev/claims/<TASK_ID>`（例如 `refs/trevidev/claims/P3.1`）。
+2. 锁引用指向一个包含认领元数据（`agent_id`、`branch`、`claimed_at_utc`、`lease_expires_utc`、`base_sha`）的轻量提交或 Blob 对象。
+3. **CAS 语义**：
+   - **首次认领**：执行 `git fetch origin` 确认远端不存在 `refs/trevidev/claims/<TASK_ID>` 后，使用 `git push origin <claim_sha>:refs/trevidev/claims/<TASK_ID> --force-with-lease=refs/trevidev/claims/<TASK_ID>:`（空 lease 表示期望远端不存在该 ref）。若两个 Agent 同时推送，**仅有先到达 Git 服务端的 Agent 返回 0**，后者必然收到 `stale info` / `failed to push` 并立即中止，严禁强行覆盖。
+   - **续租心跳**：长耗时任务在租约过期前使用 `--force-with-lease=refs/trevidev/claims/<TASK_ID>:<prev_sha>` 刷新租约。
+   - **释放锁**：任务合入后（或主动放弃时），通过 `git push origin :refs/trevidev/claims/<TASK_ID> --force-with-lease=refs/trevidev/claims/<TASK_ID>:<current_sha>` 原子删除锁引用。
+
+### §1.2 认领前准入检查（3 条硬性条件）
+
+在发起 CAS `git push` 前，执行端（及 `tools/task_claim.py`）必须校验以下 3 条全部满足：
+
+1. **前置依赖全绿**：目标任务 `depends_on` 列表中所有任务在基线 `docs/TASKS.md` 中状态均为 `DONE`。
+2. **写范围互斥（Disjoint `write_scope`）**：目标任务的 `write_scope` 路径集合，与远端当前所有活跃认领任务（`CLAIMED` / `IN_PROGRESS` / `IN_REVIEW`）的 `write_scope` **无路径前缀重叠**。
+3. **远端无有效锁**：`git ls-remote origin refs/trevidev/claims/<TASK_ID>` 返回空（或现有锁的 `lease_expires_utc` 已过期且经协调者显式清理）。
+
+### §1.3 认领、心跳、交付与释放生命周期
+
+```text
+[TODO] --(准入校验 + Git-Push CAS)--> [CLAIMED]
+  |
+  +--> 切出独立分支 feat/<TASK_ID>（基于最新基线）
+  +--> 仅在声明的 write_scope 内编码与自测 --> [IN_PROGRESS]
+  +--> 跑通 §1.5 L1/L2/L3 验收标尺与五项强制门禁 --> [IN_REVIEW]
+  +--> 提交 PR / 合入集成分支（单提交刷新时间戳 --ff-only，多提交 --no-ff）
+  +--> 更新 docs/TASKS.md 状态为 [DONE] 并记录 commit SHA
+  +--> 原子删除 refs/trevidev/claims/<TASK_ID> --> [DONE]
 ```
-- **纯 Git 原子认领 / 过期抢占 / 续租 / 结算原语**（在 `P1.2` `tools/task_claim.py` 落地前可直接使用以下标准 Git 命令）：
-```bash
-# 1. 拉取当前全部远端认领引用并校验依赖与 write_scope 冲突
-git fetch origin '+refs/trevidev/claims/*:refs/trevidev/claims/*'
 
-# 2. 构造单文件租约孤立提交（不触碰工作区与索引）
-BLOB=$(printf '%s\n' "$CLAIM_JSON" | git hash-object -w --stdin)
-TREE=$(printf '100644 blob %s\tclaim.json\n' "$BLOB" | git mktree)
-CLAIM_SHA=$(git commit-tree "$TREE" -m "claim: $TASK_ID by $OWNER")
+### §1.4 严格开发与门禁红线
 
-# 3a. 首次认领（Create-If-Absent 原子 CAS；若已被抢占则 push 直接报错拒绝）
-git push origin "$CLAIM_SHA:refs/trevidev/claims/$TASK_ID"
+- **严禁别名污染**：不得引入 `docs/glossary.yaml` 中列出的任何 `deprecated_aliases`。
+- **纯核 / 副作用边界**：`trevidev/contracts/`、`trevidev/engine/`、`trevidev/rules/` 保持纯函数与确定性，严禁直接执行 Git / 文件系统 / 网络 / 子进程 / LLM 调用；副作用封装在 `trevidev/adapters/`、`trevidev/storage/`、`trevidev/interfaces/`。
+- **静态类型红线**：`trevidev/` 必须保持完整参数与返回值类型标注，零 `Any`、零 `# type: ignore` / `# pyright: ignore`、零动态逃逸（`getattr`/`setattr`/`eval`/`importlib.import_module` 等）。
+- **最小精确暂存**：严禁执行 `git add -A`；仅暂存本任务 `write_scope` 内变更文件，严禁触碰 `docs/plan/`、`docs/research/`、`tests/protected/*`。
+- **同提交文档同步**：凡修改模块边界、公共签名、数据结构或 CLI/HTTP 协议，必须在同一提交同步更新对应目录的 `AGENTS.md`（及必要时的 `docs/glossary.yaml` + `glossary_sync.py --generate`）。
 
-# 3b. 租约过期接管 / 续租 / 标记 in_review 或 done（Compare-And-Swap）
-git push --force-with-lease="refs/trevidev/claims/$TASK_ID:$OLD_SHA" \
-  origin "$NEW_CLAIM_SHA:refs/trevidev/claims/$TASK_ID"
-```
-- `P1.2` 完成后，上述原语统一收口为确定性 CLI：`python3 tools/task_claim.py claim|renew|release|complete <ID>`。
+### §1.5 三级分布式节点验收标尺（Acceptance Rulers）
 
-### 1.4 开发、强制门禁与合并结算铁律
-1. **分支隔离**：从最新基线创建特性分支 `feat/<task-id-lower>-<slug>`；禁止直接在 `main` 提交。
-2. **代码质量红线**：遵循 [AGENTS.md](../AGENTS.md) 与目录级 `AGENTS.md`——`trevidev/` 内 100% 完整参数/返回类型注解、0 `Any`、0 动态逃逸（`getattr`/`exec`/`eval`）、0 `# type: ignore`、单文件 `<= 350` 行、单函数圈复杂度 `<= 12`、严禁出现 `docs/glossary.yaml` 中的 `deprecated_aliases`。
-3. **五项强制门禁**：合入前必须全部 0 失败通过：
-   ```bash
-   python3 tools/glossary_sync.py --check
-   pyright --pythonpath "$(which python3)" trevidev
-   python3 -m pytest -q tools/test_glossary_sync.py \
-     spikes/s01_design_ir/test_s01.py spikes/s04_symbol_mapping/test_s04.py \
-     spikes/s08_snapshot_reconciler/test_s08.py spikes/s10_minimal_kernel/test_s10.py \
-     spikes/s02_agent_protocol/test_s02.py spikes/s09_verification_triage/test_s09.py \
-     spikes/s03_supervision_view/test_s03.py spikes/s05_parallel_integration/test_s05.py \
-     spikes/s06_evidence_invalidation/test_s06.py spikes/s07_crash_recovery/test_s07.py
-   python3 -m pytest -q tests
-   python3 -m trevidev check --staged
-   ```
-4. **合并与状态结算**：通过 `python3 tools/git_merge.py --merge` 原子合并后，同步将本表对应任务更新为 `done`（写明合入 SHA）并更新 `refs/trevidev/claims/<ID>` 为 `done`。
+所有分布式节点在将任务标记为 `IN_REVIEW` / `DONE` 前，除各自任务条目的专属验收外，**必须按层级通过以下三把统一标尺**：
+
+| 标尺层级 | 名称 | 核心标靶与运行入口 | 强制通过准则 |
+|---|---|---|---|
+| **L1** | **官方 Playground 与全栈黄金标尺（`LedgerFlow`）** | 基于 `tools/harness_fixture.py` 演进的官方 4 层样本仓 `LedgerFlow`（`domain` / `infra` / `app` / `api`，含 `tests/protected/*` 业务神谕），通过 `trevidev playground`、`tools/run_examples.py` 与 `tests/test_ledgerflow_ruler.py` 运行 | 1. 4 层静态 `observe` + `reconcile` 结果与黄金快照完全一致（含故意越层违例检出与合法边放行）；<br>2. 双向同步：工作区修改立即触发观察漂移并保持 Contract 不可变；<br>3. 版本控制：向下生长快照树支持 `Save` / `Fork` / `Checkout` / `Diff` / `Delete` 且 `git gc --prune=now` 后快照不丢失；<br>4. 工作台 HTTP API 与 `window.TREVIDEV_HOST` 契约全通（含 `trevidev-review-token` 同源保护）。 |
+| **L2** | **自举与多语言反作弊真实语料标尺（Dogfood & Blind Corpus）** | 1. 本仓自举：`python3 -m trevidev check --staged`；<br>2. 真实语料：`tests/benchmarks/corpus.yaml`（`trevidev`、`httpx`、`rich`、`pdm` 等）；<br>3. C++ / Python 混合边界测试 | 1. 本仓暂存检查 0 violation / 0 error；<br>2. `dir_affinity = 0` 盲测模式下准确率与模块边界 F1 不退化，负例/盲区审计零退化；<br>3. `trevidev/engine/` 与 `ContractGraph` 零语言枚举/后缀硬编码。 |
+| **L3** | **单文件前端产物与 G1–G7 元门禁标尺** | 1. `python3 tools/glossary_sync.py --check`<br>2. `pyright --pythonpath "$(which python3)" trevidev`<br>3. `python3 -m pytest -q`（61 个 spike + `tests/` 全集）<br>4. Web 视图核单文件离线构建校验 | 1. G1–G7 术语与文档同步门禁 0 错误；<br>2. Pyright 0 error / 0 ignore；<br>3. 61 个 spike（`spikes/s01..s10`）+ `tests/` 全集 0 失败；<br>4. `trevidev ui` 渲染出的单文件 HTML 不依赖外网 CDN、无控制台报错、包含完整 `trevidev-review-token` meta 注入。 |
 
 ---
 
-## 2. 已完成基线总表（`P0` — 截至 `2026-12-08`）
+## §2 全局任务总表（Epic & 子任务状态总览）
 
-| ID | 已完成基线项 | 状态 | 证据提交 | 核心交付与基线门禁 |
-|---|---|---|---|---|
-| `P0.1` | 确定性内核、双语言前端与 6 阶段仿真 | `done` | `30ffe1b`..`a02f19a` | `trevidev/contracts|engine|rules|adapters|storage|interfaces`、Python/C++ 前端与语言绑定 `classify_tests`、`tools/run_harness_sim.py` |
-| `P0.2` | 全仓与 GitHub 更名 许愿池·TreviDev | `done` | `bcd3087`, `bbfbe03` | `trevidev` / `.trevidev` / `mcp__trevidev__*`、`trevidev-agent-guide` / `trevidev-folder-sync`、GitHub `LurkerPhD/TreviDev` |
-| `P0.3` | 许愿池工作台双阶段闭环与交互精修 | `done` | `878ee1e`..`9221da0` | `许愿 → Pin → 投掷硬币`、`--resume` 多轮会话、FIFO 队列、Git-Tree 快照版本控制、VS Code 活动栏、多项目切换与目录浏览、点击居中、快捷愿望上拉、同源 CSRF 自愈 |
-| `P0.4` | 权威文档对齐（HLD v2.1 / 定位 / 规格） | `done` | `57adcae`, `6494124` | `hld.md` v2.1 + `ADR-212`、`positioning.md`、`requirements.md`、`viewer-interface-v1.md`、`AGENT_GUIDE.md`（61 Spike + 163 `tests/` + 117/117 `trevidev check`） |
-
----
-
-## 3. 全量可见功能多层任务状态总表（`P1`–`P10`）
-
-| ID | 层级任务 | 状态 | 认领者 / 租约 | 前置依赖 | 写域 (`write_scope`) |
-|---|---|---|---|---|---|
-| **P1** | **分布式任务看板校验与 Git-CAS 认领工具链** | `ready` | `-` | `P0` | *(聚合父任务，由 P1.1–P1.2 覆盖)* |
-| `P1.1` | `docs/TASKS.md` 解析器、DAG 无环与写域冲突校验 | `ready` | `-` | `P0` | `tools/task_board.py`, `tools/test_task_board.py`, `tools/AGENTS.md` |
-| `P1.2` | `refs/trevidev/claims/*` 原子 CAS 认领/续租/回收 CLI | `ready` | `-` | `P1.1` | `tools/task_claim.py`, `tests/test_task_claim.py`, `tools/AGENTS.md` |
-| **P2** | **许愿池 Agent Prompt 包装升级与跨轮画布同步** | `ready` | `-` | `P0` | *(聚合父任务，由 P2.1–P2.3 覆盖)* |
-| `P2.1` | 纯函数画布实时边界摘要构造器 | `ready` | `-` | `P0` | `trevidev/engine/prompt_context.py`, `tests/test_prompt_context.py`, `trevidev/engine/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P2.1.1` | 全图 `pinned` / `draft` / `mutation_lock` 与缺口契约摘要 | `ready` | `-` | `P0` | `trevidev/engine/prompt_context.py`, `tests/test_prompt_context.py` |
-| `P2.1.2` | 聚焦模块上下游允许边与公开签名上下文注入 | `ready` | `-` | `P2.1.1` | `trevidev/engine/prompt_context.py`, `tests/test_prompt_context.py`, `trevidev/engine/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P2.2` | `agent_runner.py` 支持 `--append-system-prompt` 分离固定协议 | `ready` | `-` | `P0` | `trevidev/adapters/agent_runner.py`, `tests/test_agent_runner.py`, `trevidev/adapters/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P2.3` | `workbench_agent.py` 集成实时摘要、契约完整度要求与提问分流 | `ready` | `-` | `P2.1.2`, `P2.2` | `trevidev/interfaces/workbench_agent.py`, `tests/test_viewer.py` |
-| **P3** | **工作台在线治理与一键目录同步打通** | `ready` | `-` | `P0` | *(聚合父任务，由 P3.1–P3.2 覆盖)* |
-| `P3.1` | 后端治理与目录同步路由（激活 `can_approve_governance` / `can_sync_folders`） | `ready` | `-` | `P0` | `trevidev/interfaces/workbench_governance.py`, `trevidev/interfaces/workbench.py`, `trevidev/interfaces/workbench_page.py`, `trevidev/engine/viewer.py`, `trevidev/interfaces/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P3.2` | 前端目录同步预览执行、`review-triage`、Oracle 审批与飞线转规则 UI | `ready` | `-` | `P3.1` | `web/src/shared/types.ts`, `web/src/shared/chrome.ts`, `web/src/shared/shell.css`, `tests/test_viewer.py` |
-| **P4** | **工作台高星设计体系、深浅模式与坐标锚定持久化** | `blocked` | `-` | `P0` | *(P4.1/P4.2 待用户从 `theme-gallery.html` 选型；P4.3 可独立并行)* |
-| `P4.1` | 选定 GitHub 高星结构样式与 `☀️/🌙` 深浅模式基础设施 | `blocked` | `-` | `P0` *(待选型)* | `web/src/shared/theme.ts`, `web/src/shared/shell.css`, `web/src/shared/chrome.ts` |
-| `P4.2` | React Flow 节点、通道边、底座栏、缩略图与控制组双模视觉对齐 | `blocked` | `-` | `P4.1` | `web/src/shared/colors.ts`, `web/src/viewer/main.tsx`, `tests/test_viewer.py` |
-| `P4.3` | 已 `Pin` 模块画布坐标持久化至 `.trevidev/layout.json`（HLD Rule 4） | `ready` | `-` | `P0` | `trevidev/interfaces/workbench.py`, `trevidev/interfaces/workbench_page.py`, `web/src/shared/types.ts`, `web/src/viewer/main.tsx`, `tests/test_viewer.py` |
-| **P5** | **纯 Python 确定性 Sugiyama 几何布局与 `ViewerPayload.layout`** | `ready` | `-` | `P0` | *(聚合父任务，由 P5.1–P5.2 覆盖)* |
-| `P5.1` | 纯函数分层、4 轮 Barycenter、端口分散、正交避障与 `verify_layout` | `ready` | `-` | `P0` | `trevidev/engine/layout.py`, `tests/test_layout_engine.py`, `trevidev/engine/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P5.2` | `ViewerPayload.layout` 填充与离线 SVG 渲染器 `projection.py` 消费接入 | `ready` | `-` | `P5.1` | `trevidev/engine/viewer.py`, `trevidev/engine/projection.py`, `tests/test_viewer.py` |
-| **P6** | **修复模式（Fix Mode）端到端 CLI 闭环** | `ready` | `-` | `P0` | *(聚合父任务，由 P6.1–P6.2 覆盖)* |
-| `P6.1` | 失败复现用例与红灯证据绑定 `snapshot_identity` 模型及 SQLite 存储 | `ready` | `-` | `P0` | `trevidev/contracts/models.py`, `trevidev/storage/state.py`, `tests/test_fix_storage.py`, `trevidev/contracts/AGENTS.md`, `trevidev/storage/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P6.2` | `trevidev fix start/status/verify`、`Failure Triage` 分流与升格重构拦截 | `ready` | `-` | `P6.1` | `trevidev/interfaces/fix_mode.py`, `trevidev/interfaces/cli.py`, `tests/test_fix_mode.py`, `trevidev/interfaces/AGENTS.md`, `.trevidev/contracts.yaml` |
-| **P7** | **存量 Git 共变耦合增强与模块级波次重构棘轮** | `ready` | `-` | `P0` | *(聚合父任务，由 P7.1–P7.2 覆盖)* |
-| `P7.1` | Git 非合并提交共变矩阵提取与 SAR `co_change_weight` ($\beta$) 叠加 | `ready` | `-` | `P0` | `trevidev/adapters/git_history.py`, `trevidev/engine/clustering.py`, `tests/test_co_change_sar.py`, `trevidev/adapters/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P7.2` | 存量 `observed_legacy` 棘轮基线锁定与波次升格 `glass_box_strict` 命令 | `ready` | `-` | `P0` | `trevidev/interfaces/wave_ratchet.py`, `trevidev/interfaces/cli.py`, `tests/test_wave_ratchet.py`, `trevidev/interfaces/AGENTS.md`, `.trevidev/contracts.yaml` |
-| **P8** | **20+ 模块真实盲测扩充与 S03 人工对照实证收口** | `ready` | `-` | `P0` | *(聚合父任务，由 P8.1–P8.2 覆盖)* |
-| `P8.1` | 扩充 20+ 模块 Python/C++ 标杆仓至 `corpus.yaml` 与 `unknown` 盲区审计 | `ready` | `-` | `P0` | `tests/benchmarks/corpus.yaml`, `tests/test_benchmark_corpus.py`, `tests/AGENTS.md` |
-| `P8.2` | S03 人工对照实验包构造与实证数据回写（禁自动化代判） | `ready` | `-` | `P8.1` | `tools/prepare_s03_study.py`, `docs/spikes/s03-20mod-study.md`, `docs/positioning.md` |
-| **P9** | **Phase 4+ 第三语言前端与 `WorkSlice` 拓扑并发调度** | `ready` | `-` | `P0` | *(聚合父任务，由 P9.1–P9.3 覆盖)* |
-| `P9.1` | TypeScript `LanguageFrontend` 只读依赖提取与 `typescript_tests.py` | `ready` | `-` | `P0` | `trevidev/adapters/typescript.py`, `trevidev/adapters/typescript_tests.py`, `trevidev/adapters/registry.py`, `tests/test_typescript_adapter.py`, `trevidev/adapters/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P9.2` | 基于 `plan-slices` 四级里程碑与 `verify-snapshot` 的多 Worktree 调度器 | `ready` | `-` | `P0` | `trevidev/interfaces/slice_runner.py`, `trevidev/interfaces/cli.py`, `tests/test_slice_runner.py`, `trevidev/interfaces/AGENTS.md`, `.trevidev/contracts.yaml` |
-| `P9.3` | 工作台「切片并发投币」拓扑状态与多 Worktree 结算面板 | `ready` | `-` | `P9.2` | `trevidev/interfaces/workbench.py`, `web/src/shared/chrome.ts`, `tests/test_viewer.py` |
-| **P10** | **主干合并、工程打包冷启动与 GitHub 门面文档收口** | `ready` | `-` | `P0` | *(聚合父任务，由 P10.1–P10.2 覆盖)* |
-| `P10.1` | 根目录权威 `README.md` 与干净 venv `pip install -e .[all]` 冷启动测试 | `ready` | `-` | `P0` | `README.md`, `tests/test_packaging_smoke.py` |
-| `P10.2` | 特性分支 rebase、`tools/git_merge.py` 原子合入 `main` 与远端同步 | `blocked` | `-` | `P10.1` | `docs/TASKS.md` *(结算态)* |
+| ID | 层级 / 所属 | 任务名称 | 状态 | 前置依赖 | 写入范围（`write_scope`） | 关键成果物 / 提交 |
+|---|---|---|---|---|---|---|
+| **P0** | **Baseline** | **已完成基线（工作台交互、多项目切换、视角居中、会话自愈、权威文档）** | `DONE` | `-` | `-` | `878ee1e`, `7660f9d`, `cd54e6b`, `1aec107`, `9221da0`, `57adcae`, `6494124` |
+| **P1** | **Epic** | **分布式任务看板、Git-Push CAS 认领工具与 `LedgerFlow` L1 官方标尺** | `TODO` | `P0` | `tools/`, `trevidev/interfaces/cli.py`, `tests/` | L1 官方 Playground 与分布式 CAS 工具链 |
+| `P1.1` | 子任务 | 将 `LedgerFlow` 升级为官方 Playground、纳入 `run_examples.py` 并固化 L1 黄金标尺测试 | `TODO` | `P0` | `tools/harness_fixture.py`, `tools/run_examples.py`, `trevidev/interfaces/cli.py`, `tests/test_ledgerflow_ruler.py` | `trevidev playground` + L1 黄金测试 |
+| `P1.2` | 子任务 | 实现状态表解析、校验、渲染与依赖/写范围冲突静态审计工具 `tools/task_board.py` | `TODO` | `P0` | `tools/task_board.py`, `tests/test_task_board.py` | `task_board.py --check` / `--next` |
+| `P1.3` | 子任务 | 实现 Git-Push CAS 原子认领/心跳/释放 CLI `tools/task_claim.py` 与本地模拟并发竞态测试 | `TODO` | `P0` | `tools/task_claim.py`, `tests/test_task_claim.py`, `tools/AGENTS.md` | `task_claim.py claim/heartbeat/release` |
+| **P2** | **Epic** | **Prompt 包装层升级（`AgentRunner` 结构化契约包与自愈重试闭环）** | `TODO` | `P1` | `trevidev/interfaces/trevidev_agent.py`, `trevidev/interfaces/workbench_server.py`, `tests/` | 契约注入、愿望队列并发调度与自动校验闭环 |
+| `P2.1.1` | 子任务 | 构建 `ContextPack` 组装器（模块契约、相邻边、违例摘要与拓扑上下文确定性序列化） | `TODO` | `P1.1` | `trevidev/engine/context_pack.py`, `tests/test_context_pack.py` | 纯核确定性 Prompt 契约包构造器 |
+| `P2.1.2` | 子任务 | 升级 `trevidev_agent.py` Prompt 包装层：注入 `ContextPack` 与模式专属系统约束（`plan_graph` vs `implement`） | `TODO` | `P2.1.1` | `trevidev/interfaces/trevidev_agent.py`, `tests/test_trevidev_agent.py` | 结构化双阶段 Prompt 包装与输出解析 |
+| `P2.2` | 子任务 | 增加执行后自动门禁校验与最多 1 轮结构化自愈重试（违例未清则自动回传诊断给 Agent） | `TODO` | `P2.1.2` | `trevidev/interfaces/trevidev_agent.py`, `trevidev/interfaces/workbench_verify.py`, `tests/test_agent_self_heal.py` | 自动验证-诊断-自愈重试闭环 |
+| `P2.3` | 子任务 | `workbench_server.py` 接入 `WorkSlice` 队列预算、SSE 细粒度步骤流与 `ContextPack` 快照关联 | `TODO` | `P2.2` | `trevidev/interfaces/workbench_server.py`, `tests/test_workbench_agent_flow.py` | 工作台队列流式监控与精确进度回传 |
+| **P3** | **Epic** | **向下生长的 Git 风格快照树版本控制（Save / Fork / Checkout / Diff + GC 防护）** | `TODO` | `P1` | `trevidev/engine/snapshot_tree.py`, `trevidev/adapters/`, `trevidev/interfaces/`, `tests/` | Git 风格 DAG 向下生长快照树与全栈分叉对比 |
+| `P3.1` | 子任务 | 纯核快照树 DAG 数据模型与布局算法（`SnapshotNode`、`parent_id`、`branch`、拓扑排序、列泳道分配与 LCA 差异计算） | `TODO` | `P1.1` | `trevidev/engine/snapshot_tree.py`, `tests/test_snapshot_tree.py` | 纯核向下生长树模型与轨道坐标计算 |
+| `P3.2` | 子任务 | 后端 GC-safe `refs/trevidev/snapshots/*` 锚定、`POST /api/snapshots/fork`、脏工作区自动保护快照与 `SnapshotStore` 升级 | `TODO` | `P3.1` | `trevidev/interfaces/workbench_snapshots.py`, `trevidev/interfaces/workbench_server.py`, `trevidev/adapters/git_client.py`, `tests/test_workbench_snapshots.py` | 防 `git gc` 持久树 + Fork/Checkout/Diff API |
+| `P3.3` | 子任务 | 工作台右侧栏向下生长 SVG Git 树可视化（节点点击、分支泳道、悬停 Diff、一键 Fork / 切换 / 对比 / 删除） | `TODO` | `P3.2` | `trevidev/interfaces/viewer_web/`, `tests/test_viewer_snapshot_tree.py` | 右侧版本控制标签页向下生长树 UI |
+| **P4** | **Epic** | **在线治理闭环与目录双向同步（`approve` / `untrack` / `rename` / 文件树映射）** | `TODO` | `P1` | `trevidev/engine/`, `trevidev/interfaces/`, `tests/` | 在线交互式契约治理与文件树同步 |
+| `P4.1` | 子任务 | 实现画布与侧栏在线治理操作 API（边 `approve` 升格、未归属文件 `untrack` / 划归、模块 `rename` 与 `ContractGraph` 原子写入） | `TODO` | `P1.1` | `trevidev/interfaces/workbench_governance.py`, `trevidev/interfaces/workbench_server.py`, `tests/test_workbench_governance.py` | `/api/governance/*` 接口与原子写回 |
+| `P4.2` | 子任务 | 左侧架构模块树双向同步（节点与目录映射拖拽/归属调整、未归属文件角标与即时重算） | `TODO` | `P4.1` | `trevidev/interfaces/viewer_web/`, `tests/test_viewer_governance.py` | 交互式模块树与在线治理 UI |
+| **P5** | **Epic** | **高星设计体系（浅色/深色双主题 Token、微交互与 `.trevidev/layout.json` 持久化）** | `TODO` | `P1` | `trevidev/interfaces/viewer_web/`, `trevidev/storage/`, `tests/` | 现代设计 Token 系统与布局状态持久化 |
+| `P5.1` | 子任务 | 提炼 CSS 变量 Token 体系与浅色/深色双主题切换（面板阴影、高对比度层级、聚焦高亮动效与节点选中平滑过渡） | `TODO` | `P1.1` | `trevidev/interfaces/viewer_web/styles/`, `tests/test_viewer_theme.py` | 双主题 CSS Token 与微交互规范 |
+| `P5.2` | 子任务 | 实现 `.trevidev/layout.json` 节点坐标、折叠状态与视口持久化读写（含项目切换隔离与脏状态提示） | `TODO` | `P5.1` | `trevidev/storage/layout_store.py`, `trevidev/interfaces/workbench_server.py`, `tests/test_layout_store.py` | 画布位置与折叠记忆跨重启持久 |
+| **P6** | **Epic** | **纯 Python Sugiyama 分层有向图布局引擎（`trevidev/engine/layout.py`）** | `TODO` | `P1` | `trevidev/engine/layout.py`, `trevidev/interfaces/viewer_web/`, `tests/` | 零外部依赖确定性分层自动排布 |
+| `P6.1` | 子任务 | 实现纯核 Sugiyama 四阶段算法（去环、分层、重心法减少交叉、正交坐标分配与固定种子确定性） | `TODO` | `P1.1` | `trevidev/engine/layout.py`, `tests/test_sugiyama_layout.py` | 纯 Python 确定性图布局引擎 |
+| `P6.2` | 子任务 | 接入 `trevidev ui` 后端初始布局与 `viewer_web` `A` 键一键排布兜底（与 ELK 无缝协作且离线不退化） | `TODO` | `P6.1` | `trevidev/interfaces/workbench_server.py`, `trevidev/interfaces/viewer_web/`, `tests/test_layout_integration.py` | 前后端协同自动排版与离线兜底 |
+| **P7** | **Epic** | **Fix Mode CLI（`trevidev fix` 确定性违例修复工作流与补丁预览/回滚）** | `TODO` | `P2`, `P3` | `trevidev/interfaces/fix_mode.py`, `trevidev/interfaces/cli.py`, `tests/` | 命令行安全自动修复与快照保护 |
+| `P7.1` | 子任务 | 设计 `trevidev fix` 执行计划器（按拓扑波次排序违例、自动在修复前创建防 GC 快照锚点） | `TODO` | `P2.2`, `P3.2` | `trevidev/interfaces/fix_mode.py`, `tests/test_fix_mode_plan.py` | 带快照锚点的修复规划器 |
+| `P7.2` | 子任务 | 实现 `trevidev fix --apply` / `--dry-run` CLI 子命令、Diff 预览与失败自动回滚到修复前快照 | `TODO` | `P7.1` | `trevidev/interfaces/cli.py`, `tests/test_cli_fix.py` | CLI 安全修复与一键回滚 |
+| **P8** | **Epic** | **Git 历史共变 SAR 校准与波次棘轮（`git_history.py` + 棘轮门禁）** | `TODO` | `P1` | `trevidev/adapters/git_history.py`, `trevidev/engine/sar.py`, `trevidev/rules/`, `tests/` | 基于演化共变的模块发现与违例棘轮 |
+| `P8.1` | 子任务 | 实现 `trevidev/adapters/git_history.py` 提取提交共变矩阵并融合进纯核 `sar.py` 权重模型 | `TODO` | `P1.1` | `trevidev/adapters/git_history.py`, `trevidev/engine/sar.py`, `tests/test_sar_cochange.py` | 共变增强 SAR 聚类 |
+| `P8.2` | 子任务 | 实现历史违例波次棘轮（Ratchet）：允许存量历史违例登记白名单但严格阻断新增违例与回退 | `TODO` | `P8.1` | `trevidev/rules/ratchet.py`, `trevidev/interfaces/cli.py`, `tests/test_ratchet.py` | 渐进式治理棘轮门禁 |
+| **P9** | **Epic** | **20+ 模块大型真实语料盲测扩展与 `S03` 人工对比评估** | `TODO` | `P6`, `P8` | `tests/benchmarks/`, `spikes/s03_supervision_view/`, `docs/spikes/` | 大型语料盲测标尺与人机对照报告 |
+| `P9.1` | 子任务 | 扩充 `tests/benchmarks/corpus.yaml` 至 20+ 模块级别大型 Python/C++ 开源项目并固化盲测（`dir_affinity=0`）回归 | `TODO` | `P8.1` | `tests/benchmarks/corpus.yaml`, `tests/test_benchmarks_corpus.py` | 大规模跨语言盲测基准集 |
+| `P9.2` | 子任务 | 完成 `S03` 监督视图人类可读性/认知负荷对照评估实验并归档客观测量报告（严禁纯脚本伪造） | `TODO` | `P6.2`, `P9.1` | `spikes/s03_supervision_view/`, `docs/spikes/s03_report.md` | 真实人工对照评估结论 |
+| **P10** | **Epic** | **前端 TypeScript 工程化源码拆分、打包流水线与 `WorkSlice` 并行调度** | `TODO` | `P3`, `P4`, `P5`, `P6` | `trevidev/interfaces/viewer_web_src/`, `trevidev/interfaces/viewer_web/`, `tools/`, `tests/` | TS 模块化源码 + 单文件构建 + 多 slice 调度 |
+| `P10.1` | 子任务 | 将单文件内联脚本重构为模块化 TypeScript 源码（`viewer_web_src/`）并建立零外网单文件确定性打包脚本 | `TODO` | `P3.3`, `P4.2`, `P5.2`, `P6.2` | `trevidev/interfaces/viewer_web_src/`, `tools/build_viewer.py`, `trevidev/interfaces/viewer_web/` | TS 源码 + 确定性单文件构建产物 |
+| `P10.2` | 子任务 | 基于依赖波次图实现 `WorkSlice` 多 Agent 并行安全调度器（集成快照树分叉隔离与冲突合并检查） | `TODO` | `P3.2`, `P10.1` | `trevidev/engine/work_slice.py`, `trevidev/interfaces/workbench_server.py`, `tests/test_work_slice.py` | 多 slice 隔离执行与安全汇聚 |
+| **P11** | **Epic** | **对外 `README.md` 重塑、打包冷启动与 `main` 合入发布** | `TODO` | `P7`, `P9`, `P10` | `README.md`, `pyproject.toml`, `docs/`, `tests/` | 正式版发布就绪与 `main` 合入 |
+| `P11.1` | 子任务 | 重塑 `README.md`（产品定位、`LedgerFlow` 30 秒体验、向下生长快照树动图/说明与 CLI 速查）与冷启动安装验证 | `TODO` | `P7.2`, `P9.2`, `P10.2` | `README.md`, `pyproject.toml`, `tests/test_packaging_smoke.py` | 独立 venv 冷启动 `pip install -e .` 全通 |
+| `P11.2` | 子任务 | 全仓最终回归、`CHANGELOG` 整理与使用 `tools/git_merge.py --merge` 规范合入 `main` | `TODO` | `P11.1` | `docs/TASKS.md`, `docs/AGENTS.md` | `main` 干净发布与单调时间戳验证 |
 
 ---
 
-## 4. 逐项详细拆解（可落地 · 路径可达 · 可机检验收）
+## §3 各 Epic 与子任务详细规格（路径、契约与 L1/L2/L3 验收标准）
 
-### `P1` 分布式任务看板校验与 Git-CAS 认领工具链
-- **路径可达**：从 `tools/git_merge.py`、`tools/glossary_sync.py` 现有工具模式出发 → 新增 `tools/task_board.py`、`tools/task_claim.py`。
-- **可落地实施范围**：把 `docs/TASKS.md` 的表结构与 `refs/trevidev/claims/*` Git CAS 协议做成机器可解析、可防冲突的确定性命令行工具。
-- **父任务端到端验收**：`python3 -m pytest -q tools/test_task_board.py tests/test_task_claim.py` 全绿，且对当前 `docs/TASKS.md` 运行 `python3 tools/task_board.py --check` 返回 `0`。
+### P1：分布式任务看板、Git-Push CAS 认领工具与 `LedgerFlow` L1 官方标尺
 
-#### `P1.1` `docs/TASKS.md` 解析器、DAG 无环与写域冲突静态校验
-- **路径可达**：`docs/TASKS.md` → `tools/task_board.py`、`tools/test_task_board.py`、`tools/AGENTS.md`。
-- **可落地实施范围**：解析 Markdown 状态表为结构化记录（ID/状态/依赖/`write_scope`）；校验 ID 唯一、依赖存在且无环（DAG）、合法状态枚举、任意一对可同时认领任务路径解析合法。
-- **验收标准**：`python3 tools/task_board.py --check --json` 对本仓库返回 `"ok": true`；`python3 -m pytest -q tools/test_task_board.py` 覆盖环依赖、未知依赖、非法状态失败用例并全绿。
+#### `P1.1` 将 `LedgerFlow` 升级为官方 Playground 并固化 L1 黄金标尺测试
+- **父任务**：`P1`
+- **前置依赖**：`P0`
+- **写入范围**：`tools/harness_fixture.py`, `tools/run_examples.py`, `trevidev/interfaces/cli.py`, `tests/test_ledgerflow_ruler.py`
+- **交付物**：
+  1. 在 `tools/run_examples.py` 中将 `ledgerflow` 注册为默认内置示例（`DEFAULT_EXAMPLES` 首位）。
+  2. 在 `trevidev/interfaces/cli.py` 新增 `trevidev playground [--path <dir>] [--ui]` 子命令：一键在临时目录或指定目录初始化 4 层 `LedgerFlow`（`domain` / `infra` / `app` / `api` + `tests/protected/*` + 预置契约/违例场景 + 已提交 Git 仓库），可选直接拉起 `trevidev ui`。
+  3. 新增 `tests/test_ledgerflow_ruler.py` 作为 **L1 黄金标尺回归套件**，断言静态 `observe`、`reconcile` 违例数量/边标识、双向工作区修改漂移检测、项目切换与快照基础操作全通。
+- **验收标准（L1/L2/L3）**：
+  - `python3 -m trevidev playground --path /tmp/lf_smoke --no-ui` 在 2 秒内生成完整可分析 Git 仓库；
+  - `python3 -m pytest -q tests/test_ledgerflow_ruler.py` 100% 通过；
+  - `python3 tools/run_examples.py --only ledgerflow` 输出零报错；
+  - 通过 L3 门禁（`glossary_sync`、`pyright`、`check --staged`）。
 
-#### `P1.2` `refs/trevidev/claims/*` 原子 CAS 认领/续租/回收 CLI
-- **路径可达**：`tools/task_board.py` → `tools/task_claim.py`、`tests/test_task_claim.py`、`tools/AGENTS.md`。
-- **可落地实施范围**：实现 `list`、`claim <id> --owner --ttl`、`renew`、`release`、`complete`；使用 `git push origin <sha>:refs/trevidev/claims/<id>` 与 `--force-with-lease` 实现并发抢占、过期 TTL 接管，并在认领前校验 `depends_on` 全 `done` 及活跃 `write_scope` 零重叠。
-- **验收标准**：`python3 -m pytest -q tests/test_task_claim.py` 在 `tmp_path` 本地 bare Git 远端上模拟双进程/双线程抢同一任务严格 1 胜 1 负、未过期租约拒绝接管、过期租约可接管、重叠 `write_scope` 报错拒绝。
+#### `P1.2` 实现状态表审计与调度辅助工具 `tools/task_board.py`
+- **父任务**：`P1`
+- **前置依赖**：`P0`
+- **写入范围**：`tools/task_board.py`, `tests/test_task_board.py`
+- **交付物**：
+  1. 解析 `docs/TASKS.md` 中所有任务行与 §3 规格（`ID`、`status`、`depends_on`、`write_scope`）。
+  2. 提供 `--check`（校验无环依赖、同波次无 `write_scope` 冲突、所有 `TODO` 任务都有可到达路径与验收标准）与 `--next`（列出当前所有满足依赖可立即认领的叶子任务）。
+- **验收标准（L1/L2/L3）**：
+  - `python3 tools/task_board.py --check` 返回退出码 0；
+  - `python3 -m pytest -q tests/test_task_board.py` 覆盖循环依赖检测、写范围重叠检测与可认领列表计算。
 
----
-
-### `P2` 许愿池 Agent Prompt 包装升级与跨轮画布同步
-- **路径可达**：`trevidev/interfaces/workbench_agent.py:_build_prompt` + `trevidev/adapters/agent_runner.py:stream_claude_sandbox` → `trevidev/engine/prompt_context.py`（纯核）+ 上游调用链路。
-- **可落地实施范围**：解决 `--resume` 长会话后因画布手动 Pin/解 Pin/回滚快照导致的“过期记忆”问题，同时减少每轮重复静态模板注入。
-- **父任务端到端验收**：`python3 -m pytest -q tests/test_prompt_context.py tests/test_agent_runner.py tests/test_viewer.py` 与 `pyright trevidev` 全部通过。
-
-#### `P2.1` 纯函数画布实时边界摘要构造器
-- **路径可达**：`trevidev/contracts/models.py` (`ContractGraph`) + `trevidev/contracts/ownership.py` → `trevidev/engine/prompt_context.py`、`trevidev/engine/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：在 `pure` `engine` 层构造只读、确定性排序的上下文文本摘要，严禁任何文件 I/O。
-- **验收标准**：`trevidev check --staged` 验证 `engine.prompt_context` 保持 `effect_purity: pure`，单文件 `<= 350` 行、复杂度 `<= 12`，`pyright` 0 错误。
-
-##### `P2.1.1` 全图 `pinned` / `draft` / `mutation_lock` 与缺口契约摘要
-- **路径可达**：`trevidev/engine/prompt_context.py:summarize_contract_boundaries(graph)`、`tests/test_prompt_context.py`。
-- **可落地实施范围**：列出当前 `pinned` 模块（含四档锁）、`draft` 模块、禁边摘要与待实现契约统计，输出稳定紧凑的文本块。
-- **验收标准**：`pytest -q tests/test_prompt_context.py -k summary` 验证相同 `ContractGraph` 输出逐字节确定且准确区分 `pinned` / `draft` / `frozen`。
-
-##### `P2.1.2` 聚焦模块上下游允许边与公开签名上下文注入
-- **路径可达**：`trevidev/engine/prompt_context.py:focus_module_context(graph, target_module)`、`tests/test_prompt_context.py`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：当指定 `target_module` 时，附加其 `exports`、公开 `interfaces` 签名、`data_types` 及允许入出边邻接模块摘要；未指定时不冗长展开。
-- **验收标准**：`pytest -q tests/test_prompt_context.py` 全部通过；`.trevidev/contracts.yaml` 已登记新增函数签名且 `policy_digest` 同步。
-
-#### `P2.2` `agent_runner.py` 支持 `--append-system-prompt` 分离固定协议
-- **路径可达**：`trevidev/adapters/agent_runner.py:stream_claude_sandbox` → 新增可选参数 `append_system_prompt: str | None = None`。
-- **可落地实施范围**：在 `claude -p` 参数列表中按需追加 `--append-system-prompt <text>`，保持原有 `adh_bin_dir`、`resume_session_id` 签名兼容，文件保持 `<= 350` 行。
-- **验收标准**：`pytest -q tests/test_agent_runner.py` 验证命令行构造在首轮与 `--resume` 轮次均正确传递 `--append-system-prompt`，且 `trevidev check --staged` 通过行限与复杂度检查。
-
-#### `P2.3` `workbench_agent.py` 集成实时摘要、契约完整度要求与提问分流
-- **路径可达**：`trevidev/interfaces/workbench_agent.py` (`SandboxRunner`, `AgentTaskManager._build_prompt`, `_run_worker`) → 调用 `prompt_context` 并传递 `append_system_prompt`。
-- **可落地实施范围**：固定开闭原则/工具边界放到系统提示；每轮用户 Prompt 仅包「模式 + 实时画布边界摘要 + 用户愿望」，明确要求提议草稿补全 `summary`/`target_path`/`interfaces`/`data_types`，且对纯提问/探讨不强行调 `propose_contract_graph`。
-- **验收标准**：`pytest -q tests/test_viewer.py` 新增断言验证：画布手动 Pin 后下一轮 Prompt 立即反映最新 `pinned` 列表，且系统提示与用户轮次成功拆分。
+#### `P1.3` 实现 Git-Push CAS 原子认领工具 `tools/task_claim.py`
+- **父任务**：`P1`
+- **前置依赖**：`P0`
+- **写入范围**：`tools/task_claim.py`, `tests/test_task_claim.py`, `tools/AGENTS.md`
+- **交付物**：
+  1. 实现 `claim <TASK_ID>`、`heartbeat <TASK_ID>`、`release <TASK_ID>`、`list` 子命令，严格执行 §1.1–§1.2 的 `git push --force-with-lease` CAS 协议与 3 条准入校验。
+  2. 在 `tests/test_task_claim.py` 中使用本地 `git init --bare` 远端 + 双工作区并发抢占测试，证明两个进程同时认领同一 `<TASK_ID>` 时必有且仅有一个成功，另一个被拒绝且远端引用不被覆盖。
+  3. 同步更新 `tools/AGENTS.md` 记录新工具边界。
+- **验收标准（L1/L2/L3）**：
+  - 并发竞争单测在 10 次重复压力测试下均呈严格互斥（1 胜 1 败）；
+  - 模拟 `write_scope` 冲突或前置依赖未 `DONE` 时 `claim` 明确报错拒绝；
+  - 通过 L3 五项门禁。
 
 ---
 
-### `P3` 工作台在线治理与一键目录同步打通
-- **路径可达**：现有 CLI 已有 `trevidev sync-folders` (`folder_sync.py`)、`trevidev review-triage` / `approve-oracle` / `approve-manifest` (`verification.py`)、`trevidev constraint` (`cli.py`)，但 `viewer.py:live_capabilities()` 仍将 `can_approve_governance` 与 `can_sync_folders` 设为 `False`。
-- **可落地实施范围**：打通 Web 工作台到后端治理与物理目录整理 Skill 能力的端到端 HTTP 接口与交互弹窗。
-- **父任务端到端验收**：`pytest -q tests/test_viewer.py` 覆写预览/执行目录同步、治理审批与观察模式 `403` 拦截全部通过，`npm --prefix web run build` 与 `trevidev check --staged` 全绿。
+### P2：Prompt 包装层升级（`AgentRunner` 结构化契约包与自愈重试闭环）
 
-#### `P3.1` 后端治理与目录同步路由模块
-- **路径可达**：`trevidev/interfaces/workbench.py` + `workbench_page.py` + `trevidev/engine/viewer.py` → 新增 `trevidev/interfaces/workbench_governance.py`。
-- **可落地实施范围**：新增 `/api/folders/plan`、`/api/folders/sync`（调用 `folder_sync`）、`/api/governance/action`（分流 `review_triage`、`approve_oracle`、`approve_manifest`、`propose_constraint`），在 `live_capabilities()` 中开启 `governance=True, sync_folders=True`，并在 `observe=True` 时全部返回 `403`。
-- **验收标准**：`workbench.py` 保持 `<= 350` 行；`pyright` 0 errors；`pytest -q tests/test_viewer.py` 验证全部新增路由与权限拦截。
+#### `P2.1.1` 构建纯核 `ContextPack` 组装器
+- **父任务**：`P2`
+- **前置依赖**：`P1.1`
+- **写入范围**：`trevidev/engine/context_pack.py`, `tests/test_context_pack.py`
+- **交付物**：纯核函数 `build_context_pack(graph, observation, reconciliation, target_module, mode)`，确定性组装模块职责、出/入边契约、违例清单、允许编辑文件路径与禁止越界清单。
+- **验收标准（L1/L2/L3）**：
+  - 对 L1 `LedgerFlow` 的 `api` / `app` 模块生成确定性 JSON/Markdown 契约包（同一输入多次调用字节完全一致）；
+  - `trevidev/engine/context_pack.py` 零副作用导入、Pyright 0 error。
 
-#### `P3.2` 前端目录同步预览执行与治理审批交互 UI
-- **路径可达**：`web/src/shared/types.ts` (`TreviDevHost.governanceAction`) + `web/src/shared/chrome.ts`（右侧 `overview` 栏 `review-triage` 提示与连线违规详情）+ `web/src/shared/shell.css`。
-- **可落地实施范围**：右侧架构总览与顶栏接入「目录同步预览/执行」弹窗、验证熔断 `review-triage` 恢复按钮、及违规边「沉淀为禁用规则 (`ConstraintProposal`)」一键按钮。
-- **验收标准**：`npm --prefix web run typecheck && npm --prefix web run build` 通过；`tests/test_viewer.py` 验证 `window.TREVIDEV_HOST` 新方法与构建产物。
+#### `P2.1.2` 升级 `trevidev_agent.py` Prompt 包装层
+- **父任务**：`P2`
+- **前置依赖**：`P2.1.1`
+- **写入范围**：`trevidev/interfaces/trevidev_agent.py`, `tests/test_trevidev_agent.py`
+- **交付物**：将 `ContextPack` 注入 `trevidev_agent.py` 的 `plan_graph` 与 `implement` 双阶段系统提示词中，显式要求遵守 `ContractGraph` 边界并输出结构化变更摘要。
+- **验收标准（L1/L2/L3）**：
+  - 单元测试验证 `plan_graph` 模式禁止直接改写业务实现文件指令，`implement` 模式携带完整允许边与违例目标；
+  - L1 `LedgerFlow` 模拟 runner 回归全绿。
 
----
+#### `P2.2` 增加执行后自动门禁校验与 1 轮结构化自愈重试
+- **父任务**：`P2`
+- **前置依赖**：`P2.1.2`
+- **写入范围**：`trevidev/interfaces/trevidev_agent.py`, `trevidev/interfaces/workbench_verify.py`, `tests/test_agent_self_heal.py`
+- **交付物**：Agent 单轮完成后自动触发确定性 `observe + reconcile` 门禁检查；若引入新架构违例，将精确违例信息拼装成修复提示并在同一 `--resume` 会话内触发最多 1 轮自愈重试；若仍失败则标记阻塞并保留现场。
+- **验收标准（L1/L2/L3）**：
+  - 注入“首次故意违例、次轮修复”的桩 Agent 测试，验证准确触发且仅触发 1 次自愈重试并最终通过门禁；
+  - 二次仍失败时不无限循环，状态准确落为失败并附带诊断信息。
 
-### `P4` 许愿池工作台高星设计体系、深浅模式与坐标锚定持久化
-- **路径可达**：`web/src/shared/{chrome.ts,shell.css,colors.ts,types.ts}`、`web/src/viewer/main.tsx`、`trevidev/interfaces/{workbench.py,workbench_page.py}`。
-- **可落地实施范围**：落实用户从 `.adh_tmp/viewer_samples/theme-gallery.html` 选定的高星设计体系完整骨架与 `☀️/🌙` 深浅模式切换，并补齐 HLD §8.2 Rule 4 要求的已 `Pin` 模块画布拖拽坐标跨刷新锚定。
-- **父任务端到端验收**：`npm --prefix web run typecheck && npm --prefix web run build` 通过，Live 8766 页面支持深浅模式持久化且刷新后已 Pin 模块坐标保留自 `.trevidev/layout.json`。
-
-#### `P4.1` 选定 GitHub 高星结构样式与 `☀️/🌙` 深浅模式基础设施
-- **路径可达**：`web/src/shared/shell.css` + `chrome.ts` + `types.ts` → 新增 `web/src/shared/theme.ts`。
-- **可落地实施范围**：*(当前 `blocked`，待用户从 6 套方案中选定样式)* 抽离完整结构 Token（圆角、阴影、边框物理、字体、网格底纹）与 Light/Dark 双套 CSS 变量；顶栏右侧新增 `☀️ / 🌙` 切换按钮并持久化至 `localStorage`。
-- **验收标准**：`npm --prefix web run typecheck && npm --prefix web run build` 0 错误；切换深浅模式时左右活动栏、卡片、历史抽屉、快捷愿望、项目弹窗同步切换无对比度缺陷。
-
-#### `P4.2` React Flow 节点、通道边、底座栏、缩略图与控制组双模视觉对齐
-- **路径可达**：`web/src/shared/colors.ts` + `web/src/viewer/main.tsx` (`ModuleNode`, `GroupBoxNode`, `ChannelEdge`, `<MiniMap>`, `<Controls>`)。
-- **可落地实施范围**：移除组件内硬编码浅色色值，使模块边框、锁标、端口、通道边、`<MiniMap>` 遮罩与 `<Controls>` 随主题动态响应，保留 `A` 自动排布与点击居中。
-- **验收标准**：`npm --prefix web run build` 与 `pytest -q tests/test_viewer.py` 全部通过。
-
-#### `P4.3` 已 `Pin` 模块画布坐标持久化至 `.trevidev/layout.json`
-- **路径可达**：`trevidev/storage/config.py` (`config.LAYOUT`) + `trevidev/interfaces/workbench.py` → `POST /api/layout` + `ViewerPayload.layout` 读取，对接 `web/src/viewer/main.tsx` `onNodeDragStop`。
-- **可落地实施范围**：人类在工作台拖拽已 `Pin` 模块后，自动防抖写入 `.trevidev/layout.json`；后续重载或增量增加草稿模块时，老模块优先锚定在记忆坐标（仅点击 `A` 自动排布时才触发重算覆盖）。
-- **验收标准**：`pytest -q tests/test_viewer.py` 验证 `POST /api/layout` 写盘 `.trevidev/layout.json` 并在 `observe=True` 返回 `403`；重拉 `/api/payload` 返回保存坐标。
-
----
-
-### `P5` 纯 Python 确定性 Sugiyama 几何布局与 `ViewerPayload.layout`
-- **路径可达**：依据 [sar-and-layout-lld.md](specs/sar-and-layout-lld.md) §4，在 `trevidev/engine/viewer.py` 预留 `layout: dict | None` 与 `trevidev/engine/projection.py` 之间落盘实现。
-- **可落地实施范围**：在 `pure` 引擎层完成零外部重依赖、Bit-for-Bit 确定性的几何坐标与避障正交路由，彻底消除离线投影视图对前端手算的依赖。
-- **父任务端到端验收**：对本仓库全图调用 `compute_layout` 与 `verify_layout(scene)` 返回 `[]`（0 重叠、0 边穿无关盒），且 `trevidev xray --renderer legacy --html` 可消费该布局输出。
-
-#### `P5.1` 纯函数分层、4 轮 Barycenter、端口分散、正交避障与 `verify_layout`
-- **路径可达**：`trevidev/engine/topology.py` + `sar_metrics.py` → 新增 `trevidev/engine/layout.py`、`tests/test_layout_engine.py`、`trevidev/engine/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：实现 `compute_layout(report, expanded_modules) -> LayoutScene` 与 `verify_layout(scene) -> list[str]`（4 步 Sugiyama、4 轮交替 Barycenter、节点双层包围盒、端口分散、正交避障走廊）。
-- **验收标准**：`pytest -q tests/test_layout_engine.py` 验证 0 重叠、0 边穿无关节点、连续两次 JSON 序列化逐字节相等；`trevidev check --staged` 验证 `layout.py` `pure`、`<= 350` 行、复杂度 `<= 12`。
-
-#### `P5.2` `ViewerPayload.layout` 填充与离线 SVG 渲染器 `projection.py` 消费接入
-- **路径可达**：`trevidev/engine/viewer.py:build_viewer_payload` + `trevidev/engine/projection.py`。
-- **可落地实施范围**：在 `build_viewer_payload` 中填充确定性 `layout` 字段（保持 `schema_version: "1.0"` 向后兼容），并让 `projection.py`（`legacy` 离线导出）消费 `LayoutScene` 渲染内联正交 SVG。
-- **验收标准**：`pytest -q tests/test_viewer.py` 验证 `ViewerPayload["layout"]` 非空结构且幂等，`trevidev xray --renderer legacy --html` 输出合法自包含 HTML。
+#### `P2.3` `workbench_server.py` 接入队列预算与 SSE 细粒度步骤流
+- **父任务**：`P2`
+- **前置依赖**：`P2.2`
+- **写入范围**：`trevidev/interfaces/workbench_server.py`, `tests/test_workbench_agent_flow.py`
+- **交付物**：在 SSE 事件流中推送 `context_pack_ready`、`verifying`、`self_healing`、`settled` 阶段事件，并把执行前后的快照 ID 绑定到任务记录。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow` 工作台端到端集成测试观测到完整 SSE 状态机迁移；
+  - 愿望队列连续入队 3 条任务时 FIFO 顺序执行不丢单、不串话。
 
 ---
 
-### `P6` 修复模式（Fix Mode）端到端 CLI 闭环
-- **路径可达**：依据 [HLD §7.3](architecture/hld.md#73-有界失败归因与纠偏即规则沉淀failure-triage--constraintproposal) 与 [requirements.md §6](specs/requirements.md#6-修复模式对齐-hld-failure-triage-基线)，复用 `trevidev/interfaces/verification.py` 与 `trevidev/adapters/oracles.py`。
-- **可落地实施范围**：建立不代管 `git commit` 的不可变复现取证闭环，区分代码实现缺陷与测试/规格歧义。
-- **父任务端到端验收**：`pytest -q tests/test_fix_storage.py tests/test_fix_mode.py` 全绿，`trevidev fix --help` 与全流程 `start → verify` 在临时仓库实测通过。
+### P3：向下生长的 Git 风格快照树版本控制（Save / Fork / Checkout / Diff + GC 防护）
 
-#### `P6.1` 失败复现用例与红灯证据绑定 `snapshot_identity` 模型及 SQLite 存储
-- **路径可达**：`trevidev/contracts/models.py` + `trevidev/storage/state.py` → `tests/test_fix_storage.py`、`trevidev/contracts/AGENTS.md`、`trevidev/storage/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：新增 `FixCase` Pydantic 模型（绑定 `repro_cmd`、`oracle_path`、`baseline_snapshot`、`baseline_result: failed`、`triage_classification`）并在 `StateStore` 增加幂等读写表。
-- **验收标准**：`pyright trevidev` 0 errors；`pytest -q tests/test_fix_storage.py` 覆盖落盘、跨 generation 读写与损坏 JSON 防护。
+#### `P3.1` 纯核向下生长快照树 DAG 模型与轨道布局引擎
+- **父任务**：`P3`
+- **前置依赖**：`P1.1`
+- **写入范围**：`trevidev/engine/snapshot_tree.py`, `tests/test_snapshot_tree.py`
+- **交付物**：
+  1. 定义不可变 Pydantic/Dataclass 模型：`SnapshotTreeNode`（`id`、`parent_id: str | None`、`branch: str`、`label`、`tree_oid`、`created_at`、`summary`、`is_head: bool`）与 `SnapshotTreeLayout`（每个节点的向下生长坐标 `(row, lane)`、父子连线与分叉折线列表）。
+  2. 实现向下生长确定性排布：时间越晚 `row` 越大（**严格向下生长**）；主线占据 `lane = 0`，从任意历史节点 Fork 出的分支分配独立右移泳道 `lane >= 1`，永不节点重叠或连线穿心。
+  3. 提供纯核函数计算任意两节点间的树形祖先路径（LCA）与结构摘要对比契约。
+- **验收标准（L1/L2/L3）**：
+  - 多分支交错（根 -> A -> B -> 从 A Fork 出 C -> 从 B Fork 出 D -> 切回 C 再保存 E）单测验证所有节点 `(row, lane)` 唯一、严格满足 `child.row > parent.row`；
+  - 纯核零 Git / I/O 依赖，Pyright 0 error。
 
-#### `P6.2` `trevidev fix start/status/verify`、`Failure Triage` 分流与升格重构拦截
-- **路径可达**：`trevidev/interfaces/verification.py` + `cli.py` → 新增 `trevidev/interfaces/fix_mode.py`、`tests/test_fix_mode.py`、`trevidev/interfaces/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：`start` 强制先验证复现红灯绑定不可变快照；`verify` 重测原复现 + 受保护回归全绿才放行，若检测到公开接口/跨模块结构变更则提示升格重构（走图协议），若归因为 `test_defect` / `spec_ambiguity` 则安全中止交回人类。
-- **验收标准**：`pytest -q tests/test_fix_mode.py` 覆盖红灯落盘、绿灯放行、结构漂移升格提示与 `test_defect` 中止四条分支。
+#### `P3.2` 后端 GC-safe `refs/trevidev/snapshots/*` 锚定与 Fork/Checkout/Diff API
+- **父任务**：`P3`
+- **前置依赖**：`P3.1`
+- **写入范围**：`trevidev/interfaces/workbench_snapshots.py`, `trevidev/interfaces/workbench_server.py`, `trevidev/adapters/git_client.py`, `tests/test_workbench_snapshots.py`
+- **交付物**：
+  1. 升级 `SnapshotStore` 元数据（兼容旧扁平 `snapshots.json` 自动迁移为线性单链）：记录 `head_id`、`current_branch`、`parent_id`、`branch` 并在每次 `save_snapshot` / `fork_snapshot` 时同时写入 Git 引用 `refs/trevidev/snapshots/<snapshot_id>` 锚定树对象，彻底防止 `git gc --prune=now` 回收快照。
+  2. 新增 `POST /api/snapshots/fork`（从任意历史节点分叉创建新分支节点并可选立即切出）、升级 `POST /api/snapshots/restore`（切换任意节点前自动检测工作区是否有未保存变更并支持自动生成保护快照或按契约拒绝覆盖，切换后将 `head_id` 与 `current_branch` 指向目标节点而不破坏历史分支）、升级 `DELETE /api/snapshots`（安全处理父子重连或禁止删除非叶节点）与 `GET /api/snapshots/diff?base=<id>&target=<id>`（返回节点/边/违例的增量差异给画布高亮）。
+  3. 同步更新 `trevidev/interfaces/AGENTS.md`（若接口契约变更）。
+- **验收标准（L1/L2/L3）**：
+  - 在 L1 `LedgerFlow` 仓库中创建根快照 -> 保存 S1 -> 从根快照 Fork 分支 `exp-a` 并保存 S2 -> 执行 `git gc --prune=now` -> 切回 S1 与 S2 内容 **100% 字节级无损还原**；
+  - 存在未保存脏文件时切换节点不会静默覆盖工作区；
+  - 所有写接口严格校验 `Host`、`Origin` 与 `X-TreviDev-Review`（`trevidev-review-token`）。
 
----
-
-### `P7` 存量 Git 共变耦合增强与模块级波次重构棘轮
-- **路径可达**：[sar-and-layout-lld.md §1.2](specs/sar-and-layout-lld.md#12-从-observationir-构图与边权规则) 已预留 `FileGraph.co_change` 与 `co_change_weight` ($\beta$)，[requirements.md §8](specs/requirements.md#8-变更分级四档锁与模块级波次重构) 定义了 `observed_legacy` 波次棘轮。
-- **可落地实施范围**：补齐存量大型仓历史耦合信号与增量波次从 `observed_legacy` 升格 `glass_box_strict` 的工具链。
-- **父任务端到端验收**：`pytest -q tests/test_co_change_sar.py tests/test_wave_ratchet.py` 全绿，且不破坏现有纯静态 `dir_affinity=0` 盲测回归。
-
-#### `P7.1` Git 非合并提交共变矩阵提取与 SAR `co_change_weight` ($\beta$) 叠加
-- **路径可达**：`trevidev/adapters/git.py` + `trevidev/engine/clustering.py` → 新增 `trevidev/adapters/git_history.py`、`tests/test_co_change_sar.py`、`trevidev/adapters/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：只读扫描最近 $N$ 次非合并提交（过滤触及 `>30` 文件的大批量格式化提交），计算 Jaccard 共变矩阵并通过只读参数传入 `clustering.py`（默认 $\beta = 0.0$ 保持纯静态确定性，开启时可按 $\beta \in (0, 0.5]$ 叠加）。
-- **验收标准**：`pytest -q tests/test_co_change_sar.py` 验证大批量提交过滤、确定性权重计算及 $\beta=0$ 零变更退化。
-
-#### `P7.2` 存量 `observed_legacy` 棘轮基线锁定与波次升格 `glass_box_strict` 命令
-- **路径可达**：`trevidev/rules/` + `trevidev/interfaces/cli.py` → 新增 `trevidev/interfaces/wave_ratchet.py`、`tests/test_wave_ratchet.py`、`trevidev/interfaces/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：提供 `trevidev wave freeze-baseline`（记录非波次老模块当前违禁边/文件行数基线，允许存量兼容但严禁继续恶化）与 `trevidev wave promote <design_id>`（将选定模块升格为 `glass_box_strict` 全套硬门禁）。
-- **验收标准**：`pytest -q tests/test_wave_ratchet.py` 验证存量恶化被拦、非恶化放行、升格后立即启用 `strict_typing` 阻断。
-
----
-
-### `P8` 20+ 模块真实盲测扩充与 `S03` 人工对照实证收口
-- **路径可达**：`tests/benchmarks/corpus.yaml`、`tests/test_benchmark_corpus.py`、`docs/positioning.md` §4.2。
-- **可落地实施范围**：用 ≥ 20 模块的真实多轮 Python/C++ 仓库实测数据回应 `positioning.md` §4.2 中标注为 `Inconclusive` / `无证据` 的主张。
-- **父任务端到端验收**：`corpus.yaml` 全量离线/在线回放通过，且 `docs/spikes/s03-20mod-study.md` 与 `docs/positioning.md` 基于真实人工实验记录完成更新。
-
-#### `P8.1` 扩充 20+ 模块 Python/C++ 标杆仓至 `corpus.yaml` 与 `unknown` 盲区审计
-- **路径可达**：`tests/benchmarks/corpus.yaml` + `tests/test_benchmark_corpus.py` + `tests/AGENTS.md`。
-- **可落地实施范围**：新增至少 1 个 20+ 模块多级 Python 标杆仓（如 `litestar` / `pdm`）与 1 个多文件 C++ 标杆仓固定 `pinned_commit_sha`，记录 `dir_affinity=0` 盲测指标与 `unknown` 盲区分类占比。
-- **验收标准**：`pytest -q tests/test_benchmark_corpus.py` 在缓存语料就绪时全部通过，并产出可复现耗时与盲区报告。
-
-#### `P8.2` S03 人工对照实验包构造与实证数据回写（禁自动化代判）
-- **路径可达**：`tools/prepare_s03_study.py`（生成盲测题目包）→ 人类评测结果记录于 `docs/spikes/s03-20mod-study.md` 并同步 `docs/positioning.md` §4.2。
-- **可落地实施范围**：在 ≥ 20 模块真实仓注入真实跨层飞线/签名漂移/周期依赖故障点，构造 `plain git diff / CI log` vs `trevidev ui` 对照任务包；**必须由真实人类完成计时与准确率评测后才可标记 `done`，严禁自动化脚本代判 S03 通过**。
-- **验收标准**：`docs/spikes/s03-20mod-study.md` 记录真实人类试测样本量、耗时与准确率对比数据，无论结论正负均诚实回写 `docs/positioning.md` §4.2。
+#### `P3.3` 右侧栏向下生长 SVG Git 树可视化与 Fork/切换/对比 UI
+- **父任务**：`P3`
+- **前置依赖**：`P3.2`
+- **写入范围**：`trevidev/interfaces/viewer_web/`, `tests/test_viewer_snapshot_tree.py`
+- **交付物**：
+  1. 重构右侧活动栏第一标签页（版本控制）为**向下生长的 Git 风格 SVG 快照树**：
+     - 顶部提供当前分支标识、快速 `保存当前` 按钮；
+     - 树干**严格从上往下生长**，不同分支使用清晰配色与圆滑 SVG 贝塞尔分叉连线；
+     - 当前 `HEAD` 节点高亮环形光标；
+     - 每个节点行支持快捷动作：`切到此节点（Checkout）`、`从此处分叉（Fork）`、`与当前画布对比（Diff）`、叶节点 `删除`。
+  2. 点击 `对比` 时主画布进入 Diff 模式（新增/删除/违例变化边与模块高亮并带顶部退出对比横幅），并在 `window.TREVIDEV_HOST` 中补齐 `forkSnapshot(snapshotId, branch, label?)`。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow` live workbench 实测（或无头 DOM 测试）验证多分支向下生长树节点、SVG 连线、Fork 弹窗、Checkout 切换与画布 Diff 高亮全通，无重叠、无控制台 JS 报错；
+  - 保持 L3 单文件离线打包与浅/深色主题视觉一致性。
 
 ---
 
-### `P9` Phase 4+ 第三语言前端与 `WorkSlice` 拓扑并发调度
-- **路径可达**：`trevidev/adapters/registry.py` (`LanguageFrontend`)、`trevidev/interfaces/cli.py` (`plan-slices`, `verify-snapshot`)、`trevidev/interfaces/workbench.py`。
-- **可落地实施范围**：验证核心引擎在第三语言（TypeScript）下的零侵入扩展能力，并在不侵入确定性内核的前提下挂接基于 `WorkSlice` 的独立调度上层。
-- **父任务端到端验收**：`pytest -q tests/test_typescript_adapter.py tests/test_slice_runner.py tests/test_viewer.py` 全绿，`trevidev/engine/` 保持零语言扩展名硬编码与零线程/进程调度入侵。
+### P4：在线治理闭环与目录双向同步
 
-#### `P9.1` TypeScript `LanguageFrontend` 只读依赖提取与 `typescript_tests.py`
-- **路径可达**：`trevidev/adapters/registry.py` → 新增 `trevidev/adapters/typescript.py`、`trevidev/adapters/typescript_tests.py`、`tests/test_typescript_adapter.py`、`trevidev/adapters/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：实现 `.ts`/`.tsx` `import`/`export` 与导出接口签名提取（零侵入 `engine/`），并在 `typescript_tests.py` 内封装 `*.test.ts`/`*.spec.ts`/`__tests__/` 识别规则。
-- **验收标准**：`pytest -q tests/test_typescript_adapter.py` 覆盖跨文件导出依赖、测试文件过滤及与 Python 混仓合并；`trevidev check --staged` PASS。
+#### `P4.1` 在线治理操作 API 与 `ContractGraph` 原子写回
+- **父任务**：`P4`
+- **前置依赖**：`P1.1`
+- **写入范围**：`trevidev/interfaces/workbench_governance.py`, `trevidev/interfaces/workbench_server.py`, `tests/test_workbench_governance.py`
+- **交付物**：实现 `/api/governance/approve-edge`、`/api/governance/untrack`、`/api/governance/assign-module`、`/api/governance/rename-module` 四个写接口，均受 `trevidev-review-token` 保护，只显式修改 `.trevidev/contracts.yaml` 并保持 Observation 不可变与确定性重算。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow` 将一条跨层违例边执行 `approve-edge` 后，重算结果违例数减 1 且 `contracts.yaml` 中出现精确记录；
+  - 所有操作均可被 `P3` 快照树完整保存与回滚。
 
-#### `P9.2` 基于 `plan-slices` 四级里程碑与 `verify-snapshot` 的多 Worktree 调度器
-- **路径可达**：`trevidev/interfaces/cli.py` (`plan_slices`, `verify_snapshot`) → 新增 `trevidev/interfaces/slice_runner.py`、`tests/test_slice_runner.py`、`trevidev/interfaces/AGENTS.md`、`.trevidev/contracts.yaml`。
-- **可落地实施范围**：消费 `plan-slices --json`，按 `depends_on_milestones` 拓扑序在独立 `git worktree` 中并发启动切片 Worker，限制写域在 `write_scope` 内，完成后经 `verify-snapshot` 验关才允许合入。
-- **验收标准**：`pytest -q tests/test_slice_runner.py` 用 stub runner 验证：无前置阻塞切片真并发执行、受阻切片严格等待里程碑、`verify-snapshot` 失败切片拒绝合入。
-
-#### `P9.3` 工作台「切片并发投币」拓扑状态与多 Worktree 结算面板
-- **路径可达**：`trevidev/interfaces/workbench.py` + `web/src/shared/chrome.ts` (`overview` 已有 `slices` 展示)。
-- **可落地实施范围**：在工作台为多切片已 Pin 契约提供可选并发投币入口，并在面板实时展示各 `slice_id` 进度与 `verify-snapshot` 结算状态。
-- **验收标准**：`npm --prefix web run build` 与 `pytest -q tests/test_viewer.py` 全绿。
-
----
-
-### `P10` 主干合并、工程打包冷启动与 GitHub 门面文档收口
-- **路径可达**：仓库根目录 `pyproject.toml`、`tools/git_merge.py`、`README.md`。
-- **可落地实施范围**：确保任何新机器克隆 `git@github.com:LurkerPhD/TreviDev.git` 后可一键安装运行，并将当前 `feat/agent-harness-simulation` 成果原子合入 `main`。
-- **父任务端到端验收**：干净 venv 下 `trevidev --help` 与 `trevidev check` 跑通，`main` 与 `origin/main` 同步一致且门禁全绿。
-
-#### `P10.1` 根目录权威 `README.md` 与干净 venv `pip install -e .[all]` 冷启动测试
-- **路径可达**：`pyproject.toml` + `docs/positioning.md` → 新建 `README.md`、`tests/test_packaging_smoke.py`。
-- **可落地实施范围**：编写简洁的中/英 README（定位、许愿池工作台截图/流程图、`trevidev init/xray/ui/check` 快速开始、`LurkerPhD/TreviDev` 链接）；编写打包/CLI 入口冷启动验证测试。
-- **验收标准**：`pytest -q tests/test_packaging_smoke.py` 验证 `trevidev` 控制台入口、捆绑技能资源与 `web/dist` 资源加载正常。
-
-#### `P10.2` 特性分支 rebase、`tools/git_merge.py` 原子合入 `main` 与远端同步
-- **路径可达**：`tools/git_merge.py`、`docs/TASKS.md`。
-- **可落地实施范围**：待需要封板发布时，先执行 `python3 tools/git_merge.py --check`，再按规则 `--no-ff` 合入 `main` 并推送至 `origin/main`，更新本表状态。
-- **验收标准**：`python3 tools/git_merge.py --check` 返回可合并；合入后 `main` 满足提交时间戳单调递增且 5 项门禁全绿。
+#### `P4.2` 左侧架构模块树双向同步与未归属文件治理 UI
+- **父任务**：`P4`
+- **前置依赖**：`P4.1`
+- **写入范围**：`trevidev/interfaces/viewer_web/`, `tests/test_viewer_governance.py`
+- **交付物**：左侧活动栏模块树展示未归属文件警告角标，支持点击一键归入模块或标记 `untrack`，支持违例边右键/检查面板一键 `Approve 写入契约`，操作后平滑刷新画布。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow` 实测从点击 `Approve` 到右侧契约计数与画布边颜色即时刷新一致，无页面整页重载。
 
 ---
 
-## 5. 零写域冲突的分布式并行波次编排图
+### P5：高星设计体系与 `.trevidev/layout.json` 持久化
 
-根据上表 `write_scope`，以下任务彼此**文件写域完全不相交**，可按波次安全并发认领（**注意**：由于 `.trevidev/contracts.yaml` 是共享契约文件，需要修改 `.trevidev/contracts.yaml` 的任务之间不可同时并发，但它们可与不改 `.trevidev/contracts.yaml` 的 `tools/`、`web/`、`tests/benchmarks/`、`README.md` 任务安全并发）：
+#### `P5.1` 提炼 CSS 变量 Token 体系与浅色/深色双主题切换
+- **父任务**：`P5`
+- **前置依赖**：`P1.1`
+- **写入范围**：`trevidev/interfaces/viewer_web/styles/`, `tests/test_viewer_theme.py`
+- **交付物**：建立语义化 CSS Custom Properties（背景层、玻璃面板层、模块态色板、边模态色板、阴影、字号层级），在顶栏提供浅色/深色主题切换并记忆至本地存储，优化节点选中高亮与面板收展微交互。
+- **验收标准（L1/L2/L3）**：
+  - L3 单文件产物在浅色与深色模式下所有文本对比度与边标签可读性达标，无硬编码色值泄露。
 
-- **Wave 1（当前可立即同时拉起 5 路零冲突并发）**：
-  1. **`P1.1`**（仅改 `tools/task_board.py`, `tools/test_task_board.py`, `tools/AGENTS.md`）
-  2. **`P2.1.1`**（仅改 `trevidev/engine/prompt_context.py`, `tests/test_prompt_context.py` —— *把 `.trevidev/contracts.yaml` 更新收敛到 `P2.1.2`*）
-  3. **`P4.3`**（仅改 `trevidev/interfaces/workbench.py`, `workbench_page.py`, `web/src/shared/types.ts`, `web/src/viewer/main.tsx`, `tests/test_viewer.py`）
-  4. **`P8.1`**（仅改 `tests/benchmarks/corpus.yaml`, `tests/test_benchmark_corpus.py`, `tests/AGENTS.md`）
-  5. **`P10.1`**（仅改 `README.md`, `tests/test_packaging_smoke.py`）
-- **Wave 2（`P1.1` / `P2.1.1` 合入后，且 `.trevidev/contracts.yaml` 每次仅授权 1 个活跃写者）**：
-  - 每次选 **1 个** 涉及 `.trevidev/contracts.yaml` 的任务（如 `P2.1.2` / `P2.2` / `P3.1` / `P5.1` / `P6.1` / `P7.1` / `P9.1`），同时可并行搭配 `P1.2`、`P4.1`（用户选型后）、`P8.2`。
-- **Wave 3（收口与集成）**：`P2.3`、`P3.2`、`P4.2`、`P5.2`、`P6.2`、`P7.2`、`P9.2`、`P9.3`、`P10.2`。
+#### `P5.2` `.trevidev/layout.json` 节点坐标与折叠状态持久化
+- **父任务**：`P5`
+- **前置依赖**：`P5.1`
+- **写入范围**：`trevidev/storage/layout_store.py`, `trevidev/interfaces/workbench_server.py`, `tests/test_layout_store.py`
+- **交付物**：实现原子写入 `.trevidev/layout.json` 存储用户拖拽后的节点坐标、侧栏折叠状态与主题偏好，按项目隔离并在服务重启/切换项目后自动恢复。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow` 拖拽节点位置 -> 切换至另一项目再切回 -> 节点坐标保持用户摆放位置不变；
+  - 原子写失败不损坏现有 `layout.json`。
+
+---
+
+### P6：纯 Python Sugiyama 分层有向图布局引擎
+
+#### `P6.1` 实现纯核 Sugiyama 四阶段布局引擎 `trevidev/engine/layout.py`
+- **父任务**：`P6`
+- **前置依赖**：`P1.1`
+- **写入范围**：`trevidev/engine/layout.py`, `tests/test_sugiyama_layout.py`
+- **交付物**：纯 Python 实现反馈弧集去环、最长路径分层、重心法双向扫描降交叉、Brandes-Köpf 简化正交坐标分配，保证同一图输入完全确定性输出。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow`（4 层）严格按 `api -> app -> {domain, infra}` 自顶向下分层无重叠；
+  - 20+ 节点随机 DAG 100 次运行边界零重叠、耗时 < 50ms。
+
+#### `P6.2` 前后端协同自动排版与离线兜底接入
+- **父任务**：`P6`
+- **前置依赖**：`P6.1`
+- **写入范围**：`trevidev/interfaces/workbench_server.py`, `trevidev/interfaces/viewer_web/`, `tests/test_layout_integration.py`
+- **交付物**：无持久化坐标时服务端直接注入 `trevidev/engine/layout.py` 初始坐标；前端 `A` 键一键自动排版支持无 ELK 环境下无缝回退至纯核布局接口。
+- **验收标准（L1/L2/L3）**：
+  - 禁用前端 ELK 条件下打开 L1 `LedgerFlow` 工作台，画布首屏直接呈现整洁分层视图而非堆叠在 `(0,0)`。
+
+---
+
+### P7：Fix Mode CLI（`trevidev fix` 确定性违例修复工作流）
+
+#### `P7.1` 带快照锚点的修复规划器 `trevidev/interfaces/fix_mode.py`
+- **父任务**：`P7`
+- **前置依赖**：`P2.2`, `P3.2`
+- **写入范围**：`trevidev/interfaces/fix_mode.py`, `tests/test_fix_mode_plan.py`
+- **交付物**：将当前违例按模块拓扑顺序编排为修复批次；执行前强制调用 `SnapshotStore` 创建 `pre-fix` GC-safe 快照节点，支持失败时原子恢复。
+- **验收标准（L1/L2/L3）**：
+  - L1 `LedgerFlow` 违例集合能生成确定性分批修复计划并成功创建 `pre-fix` 快照锚点。
+
+#### `P7.2` 实现 `trevidev fix` CLI 与一键回滚
+- **父任务**：`P7`
+- **前置依赖**：`P7.1`
+- **写入范围**：`trevidev/interfaces/cli.py`, `tests/test_cli_fix.py`
+- **交付物**：CLI 新增 `trevidev fix [--dry-run] [--apply] [--module <name>] [--rollback-on-fail]`，支持 Diff 预览与门禁失败自动回滚。
+- **验收标准（L1/L2/L3）**：
+  - `--dry-run` 不改动工作区任何文件；
+  - 模拟修复失败时工作区 100% 还原至 `pre-fix` 快照状态。
+
+---
+
+### P8：Git 历史共变 SAR 校准与波次棘轮
+
+#### `P8.1` `trevidev/adapters/git_history.py` 与共变融合 SAR
+- **父任务**：`P8`
+- **前置依赖**：`P1.1`
+- **写入范围**：`trevidev/adapters/git_history.py`, `trevidev/engine/sar.py`, `tests/test_sar_cochange.py`
+- **交付物**：从 Git 提交历史提取文件共变权重矩阵（纯数据输入纯核 `sar.py`，保持引擎零 Git 依赖），用于提升冷启动模块划分准确率。
+- **验收标准（L1/L2/L3）**：
+  - L2 真实语料盲测（`dir_affinity=0`）下 `httpx` / `rich` / `trevidev` 模块聚类 F1 不低于基线且可稳定提升。
+
+#### `P8.2` 历史违例波次棘轮（Ratchet）门禁
+- **父任务**：`P8`
+- **前置依赖**：`P8.1`
+- **写入范围**：`trevidev/rules/ratchet.py`, `trevidev/interfaces/cli.py`, `tests/test_ratchet.py`
+- **交付物**：支持生成 `.trevidev/ratchet.json` 锁定存量违例基线，`trevidev check` 允许存量逐步清零但不允许新增违例或存量回升。
+- **验收标准（L1/L2/L3）**：
+  - 存量违例减少时门禁放行并提示可收紧基线；新增任意 1 条违例时门禁立即阻断返回非零退出码。
+
+---
+
+### P9：20+ 模块大型真实语料盲测扩展与 `S03` 人工对比评估
+
+#### `P9.1` 扩充 `corpus.yaml` 至 20+ 模块级别大型项目盲测回归
+- **父任务**：`P9`
+- **前置依赖**：`P8.1`
+- **写入范围**：`tests/benchmarks/corpus.yaml`, `tests/test_benchmarks_corpus.py`
+- **交付物**：纳入更大规模（20+ 模块、Python 与 C++ 混合）真实开源项目固定 commit SHA 回归条目与负例审计。
+- **验收标准（L1/L2/L3）**：
+  - L2 盲测全通过，无语言硬编码渗漏，运行时间在合理预算内。
+
+#### `P9.2` `S03` 监督视图人类认知对照评估与报告归档
+- **父任务**：`P9`
+- **前置依赖**：`P6.2`, `P9.1`
+- **写入范围**：`spikes/s03_supervision_view/`, `docs/spikes/s03_report.md`
+- **交付物**：遵循根 `AGENTS.md` 诚实验证原则，完成真实人类对比（文本报告 vs 向下生长快照树+分层画布视图）的任务计时与准确率记录，写入 `docs/spikes/s03_report.md`。
+- **验收标准（L1/L2/L3）**：
+  - 记录真实对照样本与原始观察指标，严禁纯自动化脚本伪造通过结论。
+
+---
+
+### P10：前端 TypeScript 工程化源码拆分、打包流水线与 `WorkSlice` 并行调度
+
+#### `P10.1` 模块化 TypeScript 源码与确定性单文件离线打包
+- **父任务**：`P10`
+- **前置依赖**：`P3.3`, `P4.2`, `P5.2`, `P6.2`
+- **写入范围**：`trevidev/interfaces/viewer_web_src/`, `tools/build_viewer.py`, `trevidev/interfaces/viewer_web/`
+- **交付物**：将内联脚本拆分为强类型 TypeScript 模块（画布、向下生长快照树、左侧模块树、Agent 会话、Diff 高亮、主题），通过 `tools/build_viewer.py` 生成单一离线 HTML 产物。
+- **验收标准（L1/L2/L3）**：
+  - `tsc --noEmit` 0 错误；
+  - 生成的单文件产物满足 L3 零外网依赖且通过 `LedgerFlow` L1 全栈测试。
+
+#### `P10.2` 基于拓扑波次的 `WorkSlice` 多 Agent 并行安全调度器
+- **父任务**：`P10`
+- **前置依赖**：`P3.2`, `P10.1`
+- **写入范围**：`trevidev/engine/work_slice.py`, `trevidev/interfaces/workbench_server.py`, `tests/test_work_slice.py`
+- **交付物**：将跨模块大规模任务拆解为 `write_scope` 互不相交的 `WorkSlice` 波次，借助 `P3` 快照树分支隔离并行执行并在汇聚前校验契约一致性。
+- **验收标准（L1/L2/L3）**：
+  - 在 L1 `LedgerFlow` 上并行调度 `domain` 与 `api` 两个不相交 `WorkSlice`，合并后契约零冲突且自动生成汇聚快照节点。
+
+---
+
+### P11：对外 `README.md` 重塑、打包冷启动与 `main` 合入发布
+
+#### `P11.1` 重塑 `README.md` 与独立虚拟环境冷启动安装验证
+- **父任务**：`P11`
+- **前置依赖**：`P7.2`, `P9.2`, `P10.2`
+- **写入范围**：`README.md`, `pyproject.toml`, `tests/test_packaging_smoke.py`
+- **交付物**：更新 `README.md` 展示 `TreviDev` 核心定位、30 秒 `trevidev playground` 体验指南、向下生长快照树能力与全套 CLI/Workbench 文档；验证全新隔离 venv `pip install .` 后命令可用。
+- **验收标准（L1/L2/L3）**：
+  - 在无源码工作目录的全新 venv 中执行 `trevidev playground --no-ui` 与 `trevidev check` 全部成功。
+
+#### `P11.2` 全仓最终回归与 `main` 规范合入
+- **父任务**：`P11`
+- **前置依赖**：`P11.1`
+- **写入范围**：`docs/TASKS.md`, `docs/AGENTS.md`
+- **交付物**：运行全部 L1/L2/L3 标尺与五项强制门禁，通过 `python3 tools/git_merge.py --merge` 规范合入 `main` 并清理临时分支。
+- **验收标准（L1/L2/L3）**：
+  - 5 项强制门禁 + `LedgerFlow` L1 全套 + 语料盲测全部 0 失败；`main` 首父时间戳严格单调递增。
+
+---
+
+## §4 并行波次调度建议（Parallel Dispatch Waves）
+
+> 本节仅供未来多 Agent 并行认领参考，当前仅规划不分发。每一波次内部任务的 `write_scope` 严格互不重叠，可安全并行执行：
+
+1. **Wave 1（基础设施与黄金标尺就绪）**：
+   - 并行认领：`P1.1`（`LedgerFlow` Playground + L1 测试）、`P1.2`（`tools/task_board.py`）、`P1.3`（`tools/task_claim.py`）。
+2. **Wave 2（`P1` 完成后可 6 路并发启动的纯核/独立模块）**：
+   - 并行认领：`P2.1.1`（`context_pack.py`）、`P3.1`（`snapshot_tree.py`）、`P4.1`（`workbench_governance.py`）、`P5.1`（`viewer_web/styles/`）、`P6.1`（`engine/layout.py`）、`P8.1`（`git_history.py` + `sar.py`）。
+3. **Wave 3（接口与 UI 集成波次）**：
+   - 在各自父依赖完成后并行推进：`P2.1.2` -> `P2.2` -> `P2.3`、`P3.2` -> `P3.3`、`P4.2`、`P5.2`、`P6.2`、`P8.2`。
+4. **Wave 4（高阶 CLI、盲测与前端工程化）**：
+   - 并行推进：`P7.1` -> `P7.2`、`P9.1` -> `P9.2`、`P10.1` -> `P10.2`。
+5. **Wave 5（收尾与发布）**：
+   - `P11.1` -> `P11.2`。
