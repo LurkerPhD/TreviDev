@@ -797,6 +797,7 @@ def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) ->
     idle = client.get("/api/agent/status", headers={"host": "127.0.0.1:8000"})
     assert idle.status_code == 200
     assert idle.json()["status"] == "idle"
+    assert idle.json()["history"] == []
 
     # Phase 1: plan_graph runs with Read + MCP only
     run_resp = client.post("/api/agent/run", json={"prompt": "新增通知服务", "target_module": "app", "mode": "plan_graph"}, headers=headers)

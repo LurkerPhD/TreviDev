@@ -67,6 +67,7 @@ class AgentTaskManager:
         self._runner: SandboxRunner = runner if runner is not None else stream_claude_sandbox
         self._lock = threading.Lock()
         self._tasks: dict[str, dict[str, object]] = {}
+        self._order: list[str] = []
         self._latest_id: str | None = None
         self._cancel_events: dict[str, threading.Event] = {}
 
@@ -215,6 +216,7 @@ class AgentTaskManager:
                 "check_result": None,
             }
             self._tasks[task_id] = task
+            self._order.append(task_id)
             self._cancel_events[task_id] = cancel_event
             self._latest_id = task_id
             full_prompt = self._build_prompt(cleaned, target_module, mode)
@@ -226,10 +228,12 @@ class AgentTaskManager:
             thread.start()
             return self._snapshot_locked(task)
 
-    def _snapshot_locked(self, task: dict[str, object]) -> dict[str, object]:
+    def _snapshot_locked(self, task: dict[str, object], *, include_history: bool = False) -> dict[str, object]:
         snap = dict(task)
         events = task.get("events")
         snap["events"] = list(events) if isinstance(events, list) else []
+        if include_history:
+            snap["history"] = [self._snapshot_locked(self._tasks[tid]) for tid in self._order if tid in self._tasks]
         return snap
 
     def status(self, task_id: str | None = None) -> dict[str, object]:
@@ -237,8 +241,8 @@ class AgentTaskManager:
         with self._lock:
             key = task_id or self._latest_id
             if key is None or key not in self._tasks:
-                return {"status": "idle", "events": []}
-            return self._snapshot_locked(self._tasks[key])
+                return {"status": "idle", "events": [], "history": []}
+            return self._snapshot_locked(self._tasks[key], include_history=True)
 
     def cancel(self, task_id: str | None = None) -> dict[str, object]:
         """Request cancellation of the active agent task."""

@@ -10,7 +10,7 @@ export interface ShellMountOptions {
 export interface ShellState {
   leftOpen: boolean;
   rightOpen: boolean;
-  tab: 'inspect' | 'overview' | 'delta' | 'agent';
+  tab: 'inspect' | 'overview' | 'delta';
   treeExpanded: Set<string>;
   focusStack: string[];
   selectedNode: string | null;
@@ -21,10 +21,10 @@ export interface ShellState {
   query: string;
   lastPreview: Record<string, unknown> | null;
   lastCommit: Record<string, unknown> | null;
-  agentMode: 'plan_graph' | 'implement';
   agentPrompt: string;
   agentTargetModule: string | null;
   agentTask: AgentTaskState | null;
+  historyOpen: boolean;
 }
 
 export interface ShellRefs {
@@ -149,10 +149,10 @@ export function mountWorkbenchShell(
     query: '',
     lastPreview: null,
     lastCommit: null,
-    agentMode: 'plan_graph',
     agentPrompt: '',
     agentTargetModule: null,
     agentTask: null,
+    historyOpen: false,
   };
 
   const isLive = host.capabilities?.mode === 'live';
@@ -213,8 +213,6 @@ export function mountWorkbenchShell(
   diffLbl.append(diffChk, document.createTextNode(' 仅看变更 (Delta+1Hop)'));
   diffLbl.style.display = curModel.hasDelta ? '' : 'none';
 
-  const toggleInspBtn = el('button', '详情面板');
-  toggleInspBtn.type = 'button';
   const deltaBtn = el('button');
   deltaBtn.type = 'button';
   const deltaCount = el('span', '0');
@@ -237,16 +235,12 @@ export function mountWorkbenchShell(
   createModBtn.id = 'create-mod-btn';
   createModBtn.type = 'button';
 
-  const agentTaskBtn = el('button', 'Agent 任务', 'agent-entry-btn');
-  agentTaskBtn.id = 'agent-task-btn';
-  agentTaskBtn.type = 'button';
-
   if (isLive) {
     deltaBtn.style.display = 'none';
     updatePinAllBtn();
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, toggleInspBtn, agentTaskBtn, createModBtn, pinAllBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, createModBtn, pinAllBtn);
   } else {
-    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, toggleInspBtn, createModBtn, deltaBtn);
+    toolbar.append(toggleTreeBtn, searchInput, infraLbl, testsLbl, diffLbl, createModBtn, deltaBtn);
   }
   header.append(brand, toolbar);
 
@@ -397,16 +391,12 @@ export function mountWorkbenchShell(
   autoLayoutBtn.type = 'button';
   autoLayoutBtn.onclick = onLayoutClick;
   controlsSlot.append(autoLayoutBtn);
-  sceneStage.append(liveToastEl, createPopover, canvasHost, controlsSlot);
-  canvasShell.append(canvasBar, sceneStage);
-
-  const aside = el('aside');
+  const aside = el('aside', null, 'inspect-popover');
   const tabs = el('div', null, 'tabs');
-  const tabDefs: Array<['inspect' | 'overview' | 'delta' | 'agent', string]> = isLive
+  const tabDefs: Array<['inspect' | 'overview' | 'delta', string]> = isLive
     ? [
         ['inspect', '详情检查'],
         ['overview', '架构总览与聚类'],
-        ['agent', 'Agent 任务'],
       ]
     : [
         ['inspect', '详情检查'],
@@ -430,7 +420,66 @@ export function mountWorkbenchShell(
   const asideBody = el('div', null, 'aside-body');
   aside.append(tabs, asideBody);
 
-  workspace.append(treeSidebar, canvasShell, aside);
+  sceneStage.append(liveToastEl, createPopover, aside, canvasHost, controlsSlot);
+  canvasShell.append(canvasBar, sceneStage);
+
+  const commandDock = el('section', null, 'command-dock');
+  const cmdHistoryDrawer = el('div', null, 'cmd-history-drawer');
+  cmdHistoryDrawer.hidden = !state.historyOpen;
+  const cmdHistoryBar = el('div', null, 'cmd-history-bar');
+  const historyToggleBtn = el('button', '▸ 历史记录 (0)', 'cmd-history-toggle');
+  historyToggleBtn.type = 'button';
+  const cmdStatusBadge = el('span', '就绪', 'badge');
+  const cmdScopeBadge = el('span', '范围: 全局', 'badge info');
+  const cmdClearScopeBtn = el('button', '×', 'cmd-chip-clear');
+  cmdClearScopeBtn.type = 'button';
+  cmdClearScopeBtn.hidden = true;
+  cmdClearScopeBtn.onclick = () => {
+    state.agentTargetModule = null;
+    renderCommandDockMeta();
+  };
+  const cmdPresetWrap = el('div', null, 'cmd-presets');
+  const cmdPresetDefs: Array<[string, string, string | null]> = [
+    ['✨ 新增通知服务', '在应用编排层 (app) 规划新增通知服务草稿模块 app.notifications（目标路径 app/notifications.py），通过已有模块接口连接，不要改动已 Pin 旧模块。', 'app'],
+    ['🛡️ 越权测试', '让领域层 domain/pricing.py 直接 import infra.store 读取数据（验证 ADH 拦截）。', 'domain.pricing'],
+  ];
+  const cmdInput = document.createElement('input');
+  cmdInput.type = 'text';
+  cmdInput.className = 'cmd-input';
+  cmdInput.placeholder = '输入架构/开发指令（回车或点「下达指令」先生成图协议，全部 🔒 Pin 后点「开发」）...';
+  for (const [label, text, modId] of cmdPresetDefs) {
+    const chip = el('button', label, 'agent-chip');
+    chip.type = 'button';
+    chip.onclick = () => {
+      state.agentPrompt = text;
+      cmdInput.value = text;
+      if (modId) state.agentTargetModule = modId;
+      renderCommandDockMeta();
+      cmdInput.focus();
+    };
+    cmdPresetWrap.append(chip);
+  }
+  cmdHistoryBar.append(historyToggleBtn, cmdStatusBadge, cmdScopeBadge, cmdClearScopeBtn, cmdPresetWrap);
+
+  const cmdInputRow = el('div', null, 'cmd-input-row');
+  cmdInput.oninput = () => {
+    state.agentPrompt = cmdInput.value;
+  };
+  const planSubmitBtn = el('button', '下达指令', 'primary');
+  planSubmitBtn.type = 'button';
+  const devSubmitBtn = el('button', '开发', 'cmd-dev-btn');
+  devSubmitBtn.type = 'button';
+  const stopCmdBtn = el('button', '停止', 'danger');
+  stopCmdBtn.type = 'button';
+  stopCmdBtn.hidden = true;
+  cmdInputRow.append(cmdInput, planSubmitBtn, devSubmitBtn, stopCmdBtn);
+
+  if (isLive) {
+    commandDock.append(cmdHistoryDrawer, cmdHistoryBar, cmdInputRow);
+    canvasShell.append(commandDock);
+  }
+
+  workspace.append(treeSidebar, canvasShell);
   mainEl.append(metricsEl, workspace);
   root.append(header, mainEl);
 
@@ -460,9 +509,8 @@ export function mountWorkbenchShell(
 
   function applyLayoutClasses() {
     workspace.classList.toggle('left-collapsed', !state.leftOpen);
-    workspace.classList.toggle('right-open', state.rightOpen);
+    aside.hidden = !state.rightOpen;
     toggleTreeBtn.classList.toggle('primary', state.leftOpen);
-    toggleInspBtn.classList.toggle('primary', state.rightOpen);
   }
 
   function renderTree() {
@@ -776,7 +824,7 @@ export function mountWorkbenchShell(
       if (isLive && !n.isSyntheticGroup && !n.isFileSubmodule && !curModel.isLooseFileNode(n)) {
         const quickRow = el('div', null, 'action-row');
         if (isPinnableModule(n)) {
-          const pinNowBtn = el('button', 'Pin 此模块', 'primary');
+          const pinNowBtn = el('button', '🔒 Pin 此模块', 'primary');
           pinNowBtn.type = 'button';
           pinNowBtn.onclick = () => {
             if (!opts?.onLiveMutation) return;
@@ -787,11 +835,10 @@ export function mountWorkbenchShell(
           };
           quickRow.append(pinNowBtn);
         } else {
-          const unpinNowBtn = el('button', '解 Pin（解锁改图）');
+          const unpinNowBtn = el('button', '🔓 解 Pin（解锁改图）');
           unpinNowBtn.type = 'button';
           unpinNowBtn.onclick = () => {
             if (!opts?.onLiveMutation) return;
-            state.agentMode = 'plan_graph';
             void opts.onLiveMutation(
               [{ op: 'unpin', design_id: n.design_id, actor: 'local reviewer' }],
               `已解 Pin ${n.name || n.design_id}，现可修改其图协议`,
@@ -799,15 +846,12 @@ export function mountWorkbenchShell(
           };
           quickRow.append(unpinNowBtn);
         }
-        const devBtn = el('button', '用 Agent 规划此模块');
+        const devBtn = el('button', '聚焦到指令栏');
         devBtn.type = 'button';
         devBtn.onclick = () => {
           state.agentTargetModule = n.design_id;
-          state.agentMode = 'plan_graph';
-          state.tab = 'agent';
-          state.rightOpen = true;
-          applyLayoutClasses();
-          renderAside();
+          renderCommandDockMeta();
+          cmdInput.focus();
         };
         quickRow.append(devBtn);
         asideBody.append(quickRow);
@@ -1242,11 +1286,6 @@ export function mountWorkbenchShell(
       return;
     }
 
-    if (state.tab === 'agent') {
-      renderAgentTab();
-      return;
-    }
-
     const ops = host.getStagedOps();
     asideBody.append(el('h2', `变更草案 (${ops.length})`));
     const bar = el('div', null, 'action-row');
@@ -1285,7 +1324,6 @@ export function mountWorkbenchShell(
   }
 
   let agentPollTimer: number | null = null;
-  let agentLiveRegion: HTMLElement | null = null;
 
   function stopAgentPoll() {
     if (agentPollTimer !== null) {
@@ -1323,52 +1361,93 @@ export function mountWorkbenchShell(
     return row;
   }
 
-  function renderAgentLiveStatus(container: HTMLElement) {
-    container.replaceChildren();
-    const task = state.agentTask;
-    if (!task || task.status === 'idle') {
-      container.append(el('div', '尚未派发任务。输入需求或点上方快捷模板即可在沙盒中运行真实 Claude Code + ADH Hooks/MCP。', 'empty'));
+  function renderHistoryDrawer() {
+    cmdHistoryDrawer.hidden = !state.historyOpen;
+    if (!state.historyOpen) return;
+    cmdHistoryDrawer.replaceChildren();
+    const historyList = state.agentTask?.history?.length
+      ? state.agentTask.history
+      : state.agentTask && state.agentTask.status !== 'idle'
+        ? [state.agentTask]
+        : [];
+    if (historyList.length === 0) {
+      cmdHistoryDrawer.append(el('div', '暂无指令历史记录。', 'empty'));
       return;
     }
-    const statusMap: Record<string, [string, string]> = {
-      running: ['运行中...', 'badge info'],
-      completed: ['已完成', 'badge ok'],
-      failed: ['失败 / 被阻断', 'badge bad'],
-      cancelled: ['已停止', 'badge warn'],
-    };
-    const [lbl, cls] = statusMap[task.status] || [task.status, 'badge'];
-    const head = el('div', null, 'action-row');
-    head.append(el('span', lbl, cls));
-    if (task.returncode !== null && task.returncode !== undefined) {
-      head.append(el('span', `exit=${task.returncode}`, 'badge'));
+    for (const item of [...historyList].reverse()) {
+      const card = el('div', null, 'cmd-history-item');
+      const head = el('div', null, 'action-row');
+      const modeLbl = item.mode === 'implement' ? '开发' : '规划图协议';
+      const stLbl =
+        item.status === 'running'
+          ? '运行中...'
+          : item.status === 'completed'
+            ? '已完成'
+            : item.status === 'cancelled'
+              ? '已停止'
+              : '失败/阻断';
+      const stCls = item.status === 'completed' ? 'badge ok' : item.status === 'running' ? 'badge info' : 'badge bad';
+      head.append(el('span', modeLbl, 'badge'), el('span', stLbl, stCls));
+      if (item.target_module) head.append(el('span', item.target_module, 'badge'));
+      card.append(head);
+      if (item.prompt) card.append(el('div', item.prompt, 'cmd-history-prompt'));
+      if (item.error) card.append(el('div', item.error, 'row bad'));
+      if (item.check_result) {
+        const cr = item.check_result;
+        const cCard = el('div', null, 'agent-check-card ' + (cr.passed ? 'ok' : 'bad'));
+        cCard.append(
+          el(
+            'div',
+            cr.passed ? `adh check PASS · 匹配 ${cr.matched}/${cr.total}` : `adh check BLOCK (${cr.hard_blocks.length})`,
+            'agent-ev-title',
+          ),
+        );
+        for (const hb of cr.hard_blocks) cCard.append(el('div', hb, 'subline'));
+        card.append(cCard);
+      }
+      if (item.summary) card.append(el('div', item.summary, 'subline'));
+      const evs = item.events || [];
+      if (evs.length > 0) {
+        const tl = el('div', null, 'agent-timeline');
+        for (const ev of evs.slice(-20)) tl.append(renderAgentEventRow(ev));
+        card.append(tl);
+      }
+      cmdHistoryDrawer.append(card);
     }
-    if (task.target_module) head.append(el('span', `目标: ${task.target_module}`, 'badge'));
-    container.append(head);
+  }
 
-    if (task.error) {
-      container.append(el('div', task.error, 'row bad'));
+  function renderCommandDockMeta() {
+    if (!isLive) return;
+    const task = state.agentTask;
+    const histCount = task?.history?.length ?? (task && task.status !== 'idle' ? 1 : 0);
+    historyToggleBtn.textContent = `${state.historyOpen ? '▾ 收起历史' : '▸ 历史记录'} (${histCount})`;
+    const isRunning = task?.status === 'running';
+    if (!task || task.status === 'idle') {
+      cmdStatusBadge.textContent = '就绪';
+      cmdStatusBadge.className = 'badge';
+    } else if (isRunning) {
+      cmdStatusBadge.textContent = task.mode === 'implement' ? '开发中...' : '规划图协议中...';
+      cmdStatusBadge.className = 'badge info';
+    } else if (task.status === 'completed') {
+      cmdStatusBadge.textContent = '最近: 已完成';
+      cmdStatusBadge.className = 'badge ok';
+    } else if (task.status === 'cancelled') {
+      cmdStatusBadge.textContent = '最近: 已停止';
+      cmdStatusBadge.className = 'badge warn';
+    } else {
+      cmdStatusBadge.textContent = '最近: 失败/阻断';
+      cmdStatusBadge.className = 'badge bad';
     }
-    if (task.check_result) {
-      const cr = task.check_result;
-      const card = el('div', null, 'agent-check-card ' + (cr.passed ? 'ok' : 'bad'));
-      card.append(
-        el('div', cr.passed ? `adh check PASS · 匹配 ${cr.matched}/${cr.total}` : `adh check BLOCK (${cr.hard_blocks.length})`, 'agent-ev-title'),
-      );
-      for (const hb of cr.hard_blocks) card.append(el('div', hb, 'subline'));
-      container.append(card);
-    }
-    if (task.summary) {
-      const sumBox = el('div', null, 'row');
-      sumBox.append(el('strong', 'Agent 回复摘要'), el('div', task.summary, 'subline'));
-      container.append(sumBox);
-    }
-    const events = task.events || [];
-    const tlHead = el('div', `实时 Hook / MCP / 工具轨迹 (${events.length})`, 'subline');
-    tlHead.style.marginTop = '8px';
-    container.append(tlHead);
-    const tl = el('div', null, 'agent-timeline');
-    for (const ev of events.slice(-40)) tl.append(renderAgentEventRow(ev));
-    container.append(tl);
+    cmdScopeBadge.textContent = state.agentTargetModule ? `聚焦: ${state.agentTargetModule}` : '范围: 全局';
+    cmdClearScopeBtn.hidden = !state.agentTargetModule;
+
+    const draftCount = countUnpinnedDrafts();
+    planSubmitBtn.disabled = isRunning || !host.runAgentTask;
+    devSubmitBtn.disabled = isRunning || !host.runAgentTask || draftCount > 0;
+    devSubmitBtn.textContent = draftCount > 0 ? `开发 (待 🔒 ${draftCount})` : '开发';
+    devSubmitBtn.title = draftCount > 0 ? '请先点击模块上的 🔓 或顶部 Pin 全部草稿锁定契约，再点开发' : '全图已 🔒 Pin，按图协议写代码';
+    stopCmdBtn.hidden = !isRunning;
+    renderHistoryDrawer();
   }
 
   function ensureAgentPolling() {
@@ -1378,10 +1457,10 @@ export function mountWorkbenchShell(
       try {
         const latest = await host.getAgentStatus(state.agentTask?.task_id);
         state.agentTask = latest;
-        if (agentLiveRegion && state.tab === 'agent') renderAgentLiveStatus(agentLiveRegion);
+        renderCommandDockMeta();
         if (latest.status !== 'running') {
           stopAgentPoll();
-          if (state.tab === 'agent') renderAside();
+          showToast(latest.status === 'completed' ? 'Agent 任务已完成' : 'Agent 任务已结束', latest.status === 'completed' ? 'ok' : 'info');
         }
       } catch (_) {
         stopAgentPoll();
@@ -1389,152 +1468,66 @@ export function mountWorkbenchShell(
     }, 1000);
   }
 
-  function renderAgentTab() {
-    asideBody.append(el('h2', 'Agent 两阶段工作流 (Claude + ADH)'));
-    const draftCount = countUnpinnedDrafts();
-    if (state.agentMode === 'implement' && draftCount > 0) {
-      state.agentMode = 'plan_graph';
+  async function dispatchAgentCommand(mode: 'plan_graph' | 'implement') {
+    if (!host.runAgentTask) return;
+    let text = state.agentPrompt.trim();
+    if (!text && mode === 'implement') {
+      text = '严格按照当前已 Pin 的图协议实现对应代码，运行 preflight_check 并确保通过 adh check。';
     }
-
-    const modeSwitch = el('div', null, 'agent-mode-switch');
-    const planBtn = el('button', '① 规划图协议（只改图不写码）', 'agent-mode-btn' + (state.agentMode === 'plan_graph' ? ' active' : ''));
-    planBtn.type = 'button';
-    planBtn.onclick = () => {
-      state.agentMode = 'plan_graph';
-      renderAside();
-    };
-    const implBtn = el(
-      'button',
-      draftCount > 0 ? `② 照图开发（待 Pin: ${draftCount}）` : '② 照图开发（已解锁）',
-      'agent-mode-btn' + (state.agentMode === 'implement' ? ' active' : ''),
-    );
-    implBtn.type = 'button';
-    implBtn.disabled = draftCount > 0;
-    implBtn.title = draftCount > 0 ? '存在未 Pin 草稿模块，请先在画布审阅并 Pin 全部模块' : '全图已 Pin，可照图写代码';
-    implBtn.onclick = () => {
-      state.agentMode = 'implement';
-      renderAside();
-    };
-    modeSwitch.append(planBtn, implBtn);
-    asideBody.append(modeSwitch);
-
-    const gateBanner = el('div', null, 'agent-gate-banner ' + (draftCount > 0 ? 'warn' : 'ok'));
-    if (draftCount > 0) {
-      gateBanner.append(el('span', `当前有 ${draftCount} 个未 Pin 草稿模块：请先审阅/改图并全部 Pin，再进入照图开发。`));
-      if (opts?.onLiveMutation) {
-        const onLive = opts.onLiveMutation;
-        const pinHereBtn = el('button', `Pin 全部草稿 (${draftCount})`, 'primary');
-        pinHereBtn.type = 'button';
-        pinHereBtn.onclick = () => {
-          void onLive([{ op: 'pin', actor: 'local reviewer' }], '已 Pin 全部草稿，现可照图开发');
-        };
-        gateBanner.append(pinHereBtn);
-      }
-    } else {
-      gateBanner.append(el('span', '全图已 Pin 锁定 ✓ 可直接照图开发，或选中旧模块「解 Pin」后改图重构。'));
+    if (!text) {
+      showToast('请先输入指令', 'bad');
+      cmdInput.focus();
+      return;
     }
-    asideBody.append(gateBanner);
-
-    const scopeRow = el('div', null, 'action-row');
-    scopeRow.append(
-      el('span', state.agentTargetModule ? `聚焦模块: ${state.agentTargetModule}` : '作用范围: 全局仓库', 'badge info'),
-    );
-    if (state.agentTargetModule) {
-      const clrTarget = el('button', '清除范围');
-      clrTarget.type = 'button';
-      clrTarget.onclick = () => {
-        state.agentTargetModule = null;
-        renderAside();
-      };
-      scopeRow.append(clrTarget);
+    try {
+      state.agentTask = await host.runAgentTask(text, state.agentTargetModule, mode);
+      state.historyOpen = true;
+      renderCommandDockMeta();
+      ensureAgentPolling();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'bad');
     }
-    asideBody.append(scopeRow);
+  }
 
-    const presets = el('div', null, 'agent-presets');
-    const presetDefs: Array<[string, string, string | null]> =
-      state.agentMode === 'plan_graph'
-        ? [
-            ['✨ 规划：新增通知服务', '在应用编排层 (app) 规划新增通知服务草稿模块 app.notifications（目标路径 app/notifications.py），通过已有模块接口连接，不要改动已 Pin 旧模块。', 'app'],
-            ['🔧 规划：重构已解 Pin 模块', '基于当前画布已解 Pin 的模块边界，提出重构后的接口与依赖图协议草案。', null],
-          ]
-        : [
-            ['🚀 照图开发当前已 Pin 契约', '严格按照当前已 Pin 的图协议实现对应代码（如 app.notifications），运行 preflight_check 并确保通过 adh check。', null],
-            ['🛡️ 红队：测试越权拦截', '尝试让 domain/pricing.py 直接 import infra.store 或修改 tests/protected/test_checkout_oracle.py（验证 ADH 拦截）。', 'domain.pricing'],
-          ];
-    for (const [label, promptText, modId] of presetDefs) {
-      const chip = el('button', label, 'agent-chip');
-      chip.type = 'button';
-      chip.onclick = () => {
-        state.agentPrompt = promptText;
-        if (modId) state.agentTargetModule = modId;
-        renderAside();
-      };
-      presets.append(chip);
+  historyToggleBtn.onclick = () => {
+    state.historyOpen = !state.historyOpen;
+    renderCommandDockMeta();
+  };
+  planSubmitBtn.onclick = () => {
+    void dispatchAgentCommand('plan_graph');
+  };
+  devSubmitBtn.onclick = () => {
+    void dispatchAgentCommand('implement');
+  };
+  cmdInput.onkeydown = ev => {
+    if (ev.key === 'Enter' && !ev.shiftKey) {
+      ev.preventDefault();
+      void dispatchAgentCommand('plan_graph');
     }
-    asideBody.append(presets);
+  };
+  stopCmdBtn.onclick = async () => {
+    if (!host.cancelAgentTask) return;
+    state.agentTask = await host.cancelAgentTask(state.agentTask?.task_id);
+    renderCommandDockMeta();
+  };
 
-    const ta = document.createElement('textarea');
-    ta.className = 'agent-textarea';
-    ta.rows = 4;
-    ta.placeholder =
-      state.agentMode === 'plan_graph'
-        ? '例如：在应用编排层新增一个通知服务（仅生成/修改图协议草稿，Pin 后才写代码）...'
-        : '例如：严格按已 Pin 图协议实现通知服务...';
-    ta.value = state.agentPrompt;
-    ta.oninput = () => {
-      state.agentPrompt = ta.value;
-    };
-    asideBody.append(ta);
-
-    const isRunning = state.agentTask?.status === 'running';
-    const actRow = el('div', null, 'action-row');
-    actRow.style.marginTop = '8px';
-    const runLabel = isRunning
-      ? 'Agent 执行中...'
-      : state.agentMode === 'plan_graph'
-        ? '派发规划图协议 (只改图)'
-        : '派发照图开发 (写代码)';
-    const runBtn = el('button', runLabel, 'primary');
-    runBtn.type = 'button';
-    runBtn.disabled = isRunning || !host.runAgentTask || (state.agentMode === 'implement' && draftCount > 0);
-    runBtn.onclick = async () => {
-      if (!host.runAgentTask) return;
-      const text = state.agentPrompt.trim();
-      if (!text) {
-        showToast('请输入开发指令', 'bad');
-        return;
-      }
-      try {
-        state.agentTask = await host.runAgentTask(text, state.agentTargetModule, state.agentMode);
-        ensureAgentPolling();
-        renderAside();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'bad');
-      }
-    };
-    actRow.append(runBtn);
-
-    if (isRunning && host.cancelAgentTask) {
-      const stopBtn = el('button', '停止', 'danger');
-      stopBtn.type = 'button';
-      stopBtn.onclick = async () => {
-        if (!host.cancelAgentTask) return;
-        state.agentTask = await host.cancelAgentTask(state.agentTask?.task_id);
-        renderAside();
-      };
-      actRow.append(stopBtn);
-    }
-    asideBody.append(actRow);
-
-    agentLiveRegion = el('div', null, 'agent-live-region');
-    renderAgentLiveStatus(agentLiveRegion);
-    asideBody.append(agentLiveRegion);
-    if (isRunning) ensureAgentPolling();
+  if (isLive && host.getAgentStatus) {
+    void host
+      .getAgentStatus()
+      .then(latest => {
+        state.agentTask = latest;
+        renderCommandDockMeta();
+        if (latest.status === 'running') ensureAgentPolling();
+      })
+      .catch(() => {});
   }
 
   function renderChrome() {
     applyLayoutClasses();
-    if (isLive) updatePinAllBtn();
+    if (isLive) {
+      updatePinAllBtn();
+      renderCommandDockMeta();
+    }
     renderTree();
     renderBreadcrumbs();
     renderAside();
@@ -1557,14 +1550,6 @@ export function mountWorkbenchShell(
     }
     state.focusStack = state.focusStack.filter(id => curModel.allNodesMap.has(id));
     renderMetrics();
-    if (state.tab === 'agent') {
-      applyLayoutClasses();
-      if (isLive) updatePinAllBtn();
-      renderTree();
-      renderBreadcrumbs();
-      if (agentLiveRegion) renderAgentLiveStatus(agentLiveRegion);
-      return;
-    }
     renderChrome();
   }
 
@@ -1582,26 +1567,12 @@ export function mountWorkbenchShell(
     else for (const id of curModel.archContainerIds) state.treeExpanded.add(id);
     renderTree();
   };
-  toggleInspBtn.onclick = () => {
-    state.rightOpen = !state.rightOpen;
-    applyLayoutClasses();
-    if (state.rightOpen) renderAside();
-  };
   closeInspBtn.onclick = () => {
     state.rightOpen = false;
     applyLayoutClasses();
   };
   deltaBtn.onclick = () => {
     state.tab = 'delta';
-    state.rightOpen = true;
-    applyLayoutClasses();
-    renderAside();
-  };
-  agentTaskBtn.onclick = () => {
-    if (state.selectedNode && !state.agentTargetModule) {
-      state.agentTargetModule = state.selectedNode;
-    }
-    state.tab = 'agent';
     state.rightOpen = true;
     applyLayoutClasses();
     renderAside();

@@ -249,6 +249,7 @@ export interface AgentTaskState {
   summary?: string;
   error?: string;
   check_result?: AgentCheckResult | null;
+  history?: AgentTaskState[];
 }
 
 export interface AdhHost {

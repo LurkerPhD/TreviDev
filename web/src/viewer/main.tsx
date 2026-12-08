@@ -56,8 +56,9 @@ type FlowModuleData = {
   childCount: number;
   diffStatus?: 'added' | 'modified' | 'removed';
   isLive: boolean;
-  canPin: boolean;
-  onPin?: () => void;
+  isPinned: boolean;
+  canTogglePin: boolean;
+  onTogglePin?: () => void;
   onExpand?: () => void;
   accent: NodePaletteColor;
 };
@@ -68,6 +69,10 @@ type FlowGroupData = {
   kindLabel: string;
   depth: number;
   selected: boolean;
+  isLive: boolean;
+  isPinned: boolean;
+  canTogglePin: boolean;
+  onTogglePin?: () => void;
   accent: NodePaletteColor;
   onCollapse: () => void;
 };
@@ -158,17 +163,17 @@ function ModuleCardNode({ data }: NodeProps<FlowModuleNode>) {
             ) : (
               data.hasIssue && <span className="rf-sev-pill warn">告警</span>
             )}
-            {data.isLive && data.canPin && !muted && (
+            {data.isLive && data.canTogglePin && !muted && (
               <button
                 type="button"
-                className="rf-pin-btn"
-                title="1-click Pin 此模块契约"
+                className={data.isPinned ? 'rf-lock-btn pinned' : 'rf-lock-btn draft'}
+                title={data.isPinned ? '已 Pin（点击解 Pin 以修改图协议）' : '未 Pin 草稿（点击 Pin 锁定）'}
                 onClick={ev => {
                   ev.stopPropagation();
-                  data.onPin?.();
+                  data.onTogglePin?.();
                 }}
               >
-                Pin
+                {data.isPinned ? '🔒' : '🔓'}
               </button>
             )}
             {data.expandable && !muted && (
@@ -225,6 +230,19 @@ function ExpandedGroupNode({ data }: NodeProps<FlowGroupNode>) {
           <span className="expanded-group-sub">
             {data.childCount} {data.kindLabel}
           </span>
+          {data.isLive && data.canTogglePin && (
+            <button
+              type="button"
+              className={data.isPinned ? 'rf-lock-btn pinned' : 'rf-lock-btn draft'}
+              title={data.isPinned ? '已 Pin（点击解 Pin 以修改图协议）' : '未 Pin 草稿（点击 Pin 锁定）'}
+              onClick={ev => {
+                ev.stopPropagation();
+                data.onTogglePin?.();
+              }}
+            >
+              {data.isPinned ? '🔒' : '🔓'}
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -577,7 +595,7 @@ function FlowBoard({
   onClearSelection,
   onSelectEdge,
   onStageConnection,
-  onPinModule,
+  onTogglePinModule,
 }: {
   model: ArchModel;
   canvasHost: HTMLElement;
@@ -595,7 +613,7 @@ function FlowBoard({
   onClearSelection: () => void;
   onSelectEdge: (edge: ReportEdge) => void;
   onStageConnection: (src: string, dst: string) => void;
-  onPinModule: (n: ReportNode) => void;
+  onTogglePinModule: (n: ReportNode) => void;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -604,17 +622,17 @@ function FlowBoard({
   const mountedRef = useRef(false);
   const onExpandRef = useRef(onExpandNode);
   const onCollapseRef = useRef(onCollapseExpanded);
-  const onPinRef = useRef(onPinModule);
+  const onTogglePinRef = useRef(onTogglePinModule);
   onExpandRef.current = onExpandNode;
   onCollapseRef.current = onCollapseExpanded;
-  onPinRef.current = onPinModule;
-  const canPinNode = (n: ReportNode): boolean =>
+  onTogglePinRef.current = onTogglePinModule;
+  const isNodePinned = (n: ReportNode): boolean =>
+    n.status === 'pinned' || n.contract_origin === 'human_pinned';
+  const canTogglePinNode = (n: ReportNode): boolean =>
     isLive &&
     !n.isSyntheticGroup &&
     !n.isFileSubmodule &&
-    !model.isLooseFileNode(n) &&
-    n.status !== 'pinned' &&
-    n.contract_origin !== 'human_pinned';
+    !model.isLooseFileNode(n);
   const focusKey = focusStack.join('/');
 
   const animateNodesTo = useCallback(
@@ -804,6 +822,10 @@ function FlowBoard({
               kindLabel: internal.kind === 'files' ? '个文件' : '子模块',
               depth: focusStack.length,
               selected: selectedNode === expandedMod.design_id,
+              isLive,
+              isPinned: isNodePinned(expandedMod),
+              canTogglePin: canTogglePinNode(expandedMod),
+              onTogglePin: canTogglePinNode(expandedMod) ? () => onTogglePinRef.current(expandedMod) : undefined,
               accent: expandedColor,
               onCollapse: () => onCollapseRef.current(),
             },
@@ -842,8 +864,9 @@ function FlowBoard({
               childCount: childExpandable ? childSub.items.length : 0,
               diffStatus: model.nodeDiffStatus.get(child.design_id),
               isLive,
-              canPin: canPinNode(child),
-              onPin: canPinNode(child) ? () => onPinRef.current(child) : undefined,
+              isPinned: isNodePinned(child),
+              canTogglePin: canTogglePinNode(child),
+              onTogglePin: canTogglePinNode(child) ? () => onTogglePinRef.current(child) : undefined,
               onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
               accent: colorForNode(child.design_id, innerColors),
             },
@@ -873,8 +896,9 @@ function FlowBoard({
               childCount: outerExpandable ? outerSub.items.length : 0,
               diffStatus: model.nodeDiffStatus.get(n.design_id),
               isLive,
-              canPin: canPinNode(n),
-              onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
+              isPinned: isNodePinned(n),
+              canTogglePin: canTogglePinNode(n),
+              onTogglePin: canTogglePinNode(n) ? () => onTogglePinRef.current(n) : undefined,
               accent: colorForNode(n.design_id, outerColors),
             },
           });
@@ -989,6 +1013,10 @@ function FlowBoard({
           kindLabel: internal.kind === 'files' ? '个文件' : '子模块',
           depth: focusStack.length,
           selected: selectedNode === expandedMod.design_id,
+          isLive,
+          isPinned: isNodePinned(expandedMod),
+          canTogglePin: canTogglePinNode(expandedMod),
+          onTogglePin: canTogglePinNode(expandedMod) ? () => onTogglePinRef.current(expandedMod) : undefined,
           accent: expandedColor,
           onCollapse: () => onCollapseRef.current(),
         },
@@ -1027,8 +1055,9 @@ function FlowBoard({
             childCount: childExpandable ? childSub.items.length : 0,
             diffStatus: model.nodeDiffStatus.get(child.design_id),
             isLive,
-            canPin: canPinNode(child),
-            onPin: canPinNode(child) ? () => onPinRef.current(child) : undefined,
+            isPinned: isNodePinned(child),
+            canTogglePin: canTogglePinNode(child),
+            onTogglePin: canTogglePinNode(child) ? () => onTogglePinRef.current(child) : undefined,
             onExpand: childExpandable ? () => onExpandRef.current(child) : undefined,
             accent: colorForNode(child.design_id, innerColors),
           },
@@ -1059,8 +1088,9 @@ function FlowBoard({
             childCount: outerExpandable ? outerSub.items.length : 0,
             diffStatus: model.nodeDiffStatus.get(n.design_id),
             isLive,
-            canPin: canPinNode(n),
-            onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
+            isPinned: isNodePinned(n),
+            canTogglePin: canTogglePinNode(n),
+            onTogglePin: canTogglePinNode(n) ? () => onTogglePinRef.current(n) : undefined,
             accent: colorForNode(n.design_id, outerColors),
           },
         });
@@ -1181,8 +1211,9 @@ function FlowBoard({
           childCount: expandable ? sub.items.length : 0,
           diffStatus: model.nodeDiffStatus.get(n.design_id),
           isLive,
-          canPin: canPinNode(n),
-          onPin: canPinNode(n) ? () => onPinRef.current(n) : undefined,
+          isPinned: isNodePinned(n),
+          canTogglePin: canTogglePinNode(n),
+          onTogglePin: canTogglePinNode(n) ? () => onTogglePinRef.current(n) : undefined,
           onExpand: expandable ? () => onExpandRef.current(n) : undefined,
           accent: colorForNode(n.design_id, colorMap),
         },
@@ -1527,11 +1558,19 @@ function bootstrap() {
             diffOnly={state.diffOnly}
             query={state.query}
             layoutNonce={layoutNonce}
-            onPinModule={item => {
-              void applyLiveMutation(
-                [{ op: 'pin', design_id: item.design_id, actor: 'local reviewer' }],
-                `已 Pin 模块 ${item.name || item.design_id}`,
-              );
+            onTogglePinModule={item => {
+              const pinned = item.status === 'pinned' || item.contract_origin === 'human_pinned';
+              if (pinned) {
+                void applyLiveMutation(
+                  [{ op: 'unpin', design_id: item.design_id, actor: 'local reviewer' }],
+                  `已解 Pin ${item.name || item.design_id}`,
+                );
+              } else {
+                void applyLiveMutation(
+                  [{ op: 'pin', design_id: item.design_id, actor: 'local reviewer' }],
+                  `已 Pin ${item.name || item.design_id}`,
+                );
+              }
             }}
             onSelectNode={rawId => {
               state.selectedNode = rawId;
@@ -1546,7 +1585,6 @@ function bootstrap() {
               state.focusStack = model.focusPathFor(item.design_id);
               state.selectedNode = item.design_id;
               state.selectedEdge = null;
-              state.rightOpen = true;
               renderChrome();
               setTick(t => t + 1);
             }}
@@ -1560,6 +1598,7 @@ function bootstrap() {
             onClearSelection={() => {
               state.selectedNode = null;
               state.selectedEdge = null;
+              state.rightOpen = false;
               renderChrome();
               setTick(t => t + 1);
             }}
