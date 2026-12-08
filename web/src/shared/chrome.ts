@@ -1339,47 +1339,8 @@ export function mountWorkbenchShell(
       if (!n) return;
       asideBody.append(el('h2', n.name || n.design_id), el('div', n.design_id, 'subline'));
       const statusBar = el('div', null, 'action-row');
-      const isPinned = n.contract_origin === 'human_pinned' || n.status === 'pinned';
-      statusBar.append(
-        el('span', isPinned ? '🔒 已 Pin 契约' : '✨ 草稿 / 待 Pin', 'rf-status-badge ' + (isPinned ? 'pinned' : 'assumed')),
-        el('span', `锁: ${n.mutation_lock || 'unlocked'}`, 'pill-lock'),
-      );
+      statusBar.append(el('span', `锁: ${n.mutation_lock || 'unlocked'}`, 'pill-lock'));
       asideBody.append(statusBar);
-      if (isLive && !n.isSyntheticGroup && !n.isFileSubmodule && !curModel.isLooseFileNode(n)) {
-        const quickRow = el('div', null, 'action-row');
-        if (isPinnableModule(n)) {
-          const pinNowBtn = el('button', '🔒 Pin 此模块', 'primary');
-          pinNowBtn.type = 'button';
-          pinNowBtn.onclick = () => {
-            if (!opts?.onLiveMutation) return;
-            void opts.onLiveMutation(
-              [{ op: 'pin', design_id: n.design_id, actor: 'local reviewer' }],
-              `已 Pin 模块 ${n.name || n.design_id}`,
-            );
-          };
-          quickRow.append(pinNowBtn);
-        } else {
-          const unpinNowBtn = el('button', '🔓 解 Pin（解锁改图）');
-          unpinNowBtn.type = 'button';
-          unpinNowBtn.onclick = () => {
-            if (!opts?.onLiveMutation) return;
-            void opts.onLiveMutation(
-              [{ op: 'unpin', design_id: n.design_id, actor: 'local reviewer' }],
-              `已解 Pin ${n.name || n.design_id}，现可修改其图协议`,
-            );
-          };
-          quickRow.append(unpinNowBtn);
-        }
-        const devBtn = el('button', '聚焦到指令栏');
-        devBtn.type = 'button';
-        devBtn.onclick = () => {
-          state.agentTargetModule = n.design_id;
-          renderCommandDockMeta();
-          cmdInput.focus();
-        };
-        quickRow.append(devBtn);
-        asideBody.append(quickRow);
-      }
       asideBody.append(el('div', '作用：' + (n.summary && n.summary.trim() ? n.summary.trim() : '无'), 'row'));
       const sources = curModel.report.navigation?.sources || {};
       const entries = (curModel.report.navigation?.entries || []).filter(ent => n.members.includes(ent.file));
@@ -1528,12 +1489,6 @@ export function mountWorkbenchShell(
           );
         const r1 = el('div', null, 'action-row');
         r1.append(nameIn, sumIn, saveBtn);
-        if (!isLive) {
-          const pinBtn = el('button', '锁定契约 (pin)');
-          pinBtn.type = 'button';
-          pinBtn.onclick = () => stageOp({ op: 'pin', design_id: n.design_id, actor: 'viewer' });
-          r1.append(pinBtn);
-        }
         act.append(r1);
 
         const lockSel = el('select');
