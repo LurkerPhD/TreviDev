@@ -18,7 +18,7 @@ from trevidev.engine.viewer import build_viewer_payload, get_renderer, live_capa
 from trevidev.interfaces.mcp import mutate
 from trevidev.interfaces.workbench_agent import AgentRunMode, AgentTaskManager
 from trevidev.interfaces.workbench_page import CONTROLS, LIVE_HOST_BRIDGE_SCRIPT, SCRIPT
-from trevidev.interfaces.workbench_snapshots import SnapshotStore
+from trevidev.interfaces.workbench_projects import WorkbenchProjectSession, register_project_routes
 from trevidev.interfaces.workflow import cached_projection, inspect_readonly, observe_baseline
 from trevidev.storage import config
 from trevidev.storage.state import StorageError
@@ -69,12 +69,18 @@ def _contract_version(repo: Path) -> str:
 
 def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
                scope: list[str] | None = None, default_renderer: str = "legacy",
-               agent_manager: AgentTaskManager | None = None) -> FastAPI:
+               agent_manager: AgentTaskManager | None = None,
+               recent_projects_path: Path | None = None) -> FastAPI:
     if default_renderer != "legacy":
         get_renderer(default_renderer)
-    manager = agent_manager if agent_manager is not None else AgentTaskManager(repo)
-    snapshots = SnapshotStore(repo)
+    session = WorkbenchProjectSession(repo, agent_manager=agent_manager, recent_file=recent_projects_path)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    register_project_routes(app, session, observe=observe)
+
+    def _load_report(cur_repo: Path) -> dict[str, object]:
+        if observe or not (cur_repo / config.CONTRACT).is_file():
+            return observe_baseline(cur_repo, scope)
+        return cached_projection(cur_repo)
 
     @app.middleware("http")
     async def local_request(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -93,7 +99,7 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     @app.get("/", response_class=HTMLResponse)
     def workspace(renderer: str | None = None) -> str:
         chosen = renderer or default_renderer
-        report = observe_baseline(repo, scope) if observe else cached_projection(repo)
+        report = _load_report(session.repo)
         if chosen == "legacy":
             html = render_html(report)
             if observe:
@@ -127,13 +133,14 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
             get_renderer(chosen)
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
+        cur_repo = session.repo
         if base:
             try:
-                report = inspect_readonly(repo, base=base)
+                report = inspect_readonly(cur_repo, base=base)
             except (ValueError, OSError, StorageError) as error:
                 raise HTTPException(400, str(error)) from error
         else:
-            report = observe_baseline(repo, scope) if observe else cached_projection(repo)
+            report = _load_report(cur_repo)
         caps = offline_capabilities() if observe else live_capabilities()
         return dict(build_viewer_payload(report, renderer=chosen, capabilities=caps))
 
@@ -141,15 +148,19 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     def graph() -> dict[str, object]:
         if observe:
             raise HTTPException(404)
-        raw = (repo / config.CONTRACT).read_bytes()
-        data = config.graph_from(raw, git.branch(repo)).model_dump(mode="json", by_alias=True)
+        cur_repo = session.repo
+        contract_file = cur_repo / config.CONTRACT
+        if not contract_file.is_file():
+            raise HTTPException(404, "Repository is not initialized")
+        raw = contract_file.read_bytes()
+        data = config.graph_from(raw, git.branch(cur_repo)).model_dump(mode="json", by_alias=True)
         return {"graph": data, "version": sha256(raw).hexdigest()}
 
     def change(edit: Edit, preview: bool) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            return mutate(repo, edit.operations, human=True, preview=preview, confirmation=edit.review_id,
+            return mutate(session.repo, edit.operations, human=True, preview=preview, confirmation=edit.review_id,
                           expected_graph=edit.graph_version)
         except (ValueError, KeyError, TypeError, OSError, StorageError, yaml.YAMLError) as error:
             raise HTTPException(409, str(error)) from error
@@ -167,7 +178,7 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            return manager.start(req_body.prompt, req_body.target_module, mode=req_body.mode)
+            return session.agent_manager().start(req_body.prompt, req_body.target_module, mode=req_body.mode)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 
@@ -175,20 +186,20 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     def agent_status(task_id: str | None = None) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
-        return manager.status(task_id)
+        return session.agent_manager().status(task_id)
 
     @app.post("/api/agent/cancel")
     def agent_cancel(req_body: AgentCancelRequest) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
-        return manager.cancel(req_body.task_id)
+        return session.agent_manager().cancel(req_body.task_id)
 
     @app.post("/api/agent/reset")
     def agent_reset() -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            return manager.reset_session()
+            return session.agent_manager().reset_session()
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 
@@ -196,57 +207,62 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     def agent_queue_remove(req_body: AgentQueueRemoveRequest) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
-        return manager.remove_queued(req_body.task_id)
+        return session.agent_manager().remove_queued(req_body.task_id)
 
     @app.get("/api/snapshots")
     def list_snapshots() -> dict[str, object]:
-        return {"snapshots": snapshots.list_snapshots()}
+        return {"snapshots": session.snapshots().list_snapshots()}
 
     @app.post("/api/snapshots/save")
     def save_snapshot(req_body: SnapshotSaveRequest) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            item = snapshots.save_snapshot(req_body.label)
+            store = session.snapshots()
+            item = store.save_snapshot(req_body.label)
         except (ValueError, OSError, StorageError) as error:
             raise HTTPException(409, str(error)) from error
-        return {"snapshot": item, "snapshots": snapshots.list_snapshots()}
+        return {"snapshot": item, "snapshots": store.list_snapshots()}
 
     @app.post("/api/snapshots/restore")
     def restore_snapshot(req_body: SnapshotTargetRequest) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            res = snapshots.restore_snapshot(req_body.snapshot_id)
+            store = session.snapshots()
+            res = store.restore_snapshot(req_body.snapshot_id)
         except (ValueError, OSError, StorageError) as error:
             raise HTTPException(409, str(error)) from error
-        return {**res, "snapshots": snapshots.list_snapshots()}
+        return {**res, "snapshots": store.list_snapshots()}
 
     @app.post("/api/snapshots/delete")
     def delete_snapshot(req_body: SnapshotTargetRequest) -> dict[str, object]:
         if observe:
             raise HTTPException(403, "Observation is read-only")
         try:
-            remaining = snapshots.delete_snapshot(req_body.snapshot_id)
+            store = session.snapshots()
+            remaining = store.delete_snapshot(req_body.snapshot_id)
         except ValueError as error:
             raise HTTPException(404, str(error)) from error
         return {"snapshots": remaining}
 
     @app.get("/api/events")
     async def events(once: bool = False) -> StreamingResponse:
-        return StreamingResponse(_events(repo, once), media_type="text/event-stream",
+        return StreamingResponse(_events(session, once), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no"})
 
     return app
 
 
-async def _events(repo: Path, once: bool) -> AsyncIterator[str]:
-    last: tuple[str, str, str] | None = None
+async def _events(session: WorkbenchProjectSession, once: bool) -> AsyncIterator[str]:
+    last: tuple[str, str, str, str] | None = None
     while True:
-        branch, tree, contract_ver = await asyncio.to_thread(
-            lambda: (git.branch(repo), git.capture(repo), _contract_version(repo))
-        )
-        current = (branch, tree, contract_ver)
+        def _probe() -> tuple[str, str, str, str]:
+            cur_repo = session.repo
+            return (str(cur_repo), git.branch(cur_repo), git.capture(cur_repo), _contract_version(cur_repo))
+
+        repo_str, branch, tree, contract_ver = await asyncio.to_thread(_probe)
+        current = (repo_str, branch, tree, contract_ver)
         if current != last:
             yield "event: snapshot\ndata: " + json.dumps(
                 {"branch": branch, "tree": tree, "contract_version": contract_ver}

@@ -253,6 +253,34 @@ export interface SnapshotEntry {
   pinned_count?: number;
 }
 
+export interface ProjectEntry {
+  path: string;
+  name: string;
+  last_opened?: number | null;
+  initialized?: boolean;
+  exists?: boolean;
+}
+
+export interface ProjectsState {
+  current: ProjectEntry;
+  recent: ProjectEntry[];
+}
+
+export interface DirectoryEntry {
+  name: string;
+  path: string;
+  is_git: boolean;
+  initialized: boolean;
+}
+
+export interface DirectoryListing {
+  current: string;
+  parent: string | null;
+  is_git: boolean;
+  initialized: boolean;
+  directories: DirectoryEntry[];
+}
+
 export interface AgentTaskState {
   task_id?: string;
   status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -292,6 +320,9 @@ export interface TreviDevHost {
   saveSnapshot?(label?: string): Promise<{ snapshot: SnapshotEntry; snapshots: SnapshotEntry[] }>;
   restoreSnapshot?(snapshotId: string): Promise<{ ok: boolean; snapshot: SnapshotEntry; snapshots: SnapshotEntry[]; restored_files?: number }>;
   deleteSnapshot?(snapshotId: string): Promise<{ snapshots: SnapshotEntry[] }>;
+  listProjects?(): Promise<ProjectsState>;
+  browseDirectory?(path?: string | null): Promise<DirectoryListing>;
+  openProject?(path: string): Promise<ProjectsState>;
 }
 
 declare global {

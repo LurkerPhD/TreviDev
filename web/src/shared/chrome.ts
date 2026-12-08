@@ -5,7 +5,10 @@ import type {
   TreviDevHost,
   AgentEvent,
   AgentTaskState,
+  DirectoryListing,
   GraphOp,
+  ProjectEntry,
+  ProjectsState,
   ReportEdge,
   ReportNode,
   SnapshotEntry,
@@ -16,6 +19,7 @@ export interface ShellMountOptions {
   onLiveMutation?: (ops: GraphOp[], successMsg: string) => Promise<void>;
   onCompareSnapshot?: (snapshot: SnapshotEntry | null) => Promise<void>;
   onRestoreSnapshot?: () => Promise<void>;
+  onProjectSwitched?: () => Promise<void>;
 }
 
 export interface ShellState {
@@ -213,11 +217,35 @@ export function mountWorkbenchShell(
   const header = el('header');
   const brand = el('div', null, 'brand');
   const brow = el('div', null, 'brand-row');
-  brow.append(
-    el('h1', '许愿池 · TreviDev'),
-    el('span', engineBadge, 'pill engine'),
-    el('span', isLive ? '在线工作台模式' : '离线导出模式', 'pill' + (isLive ? ' live' : '')),
-  );
+  const projectPicker = el('div', null, 'project-picker');
+  const projectBtn = el('button', '📁 选择项目 ▾', 'project-picker-btn');
+  projectBtn.type = 'button';
+  projectBtn.title = '切换最近项目或打开本地目录';
+  const projectDropdown = el('div', null, 'project-dropdown');
+  projectDropdown.hidden = true;
+  const projectDropHead = el('div', '最近编辑的项目', 'project-drop-head');
+  const projectRecentList = el('div', null, 'project-recent-list');
+  const projectDropFoot = el('div', null, 'project-drop-foot');
+  const openProjectMenuBtn = el('button', '📂 打开项目...', 'project-open-btn');
+  openProjectMenuBtn.type = 'button';
+  projectDropFoot.append(openProjectMenuBtn);
+  projectDropdown.append(projectDropHead, projectRecentList, projectDropFoot);
+  projectPicker.append(projectBtn, projectDropdown);
+
+  if (isLive) {
+    brow.append(
+      projectPicker,
+      el('h1', '许愿池 · TreviDev'),
+      el('span', engineBadge, 'pill engine'),
+      el('span', '在线工作台模式', 'pill live'),
+    );
+  } else {
+    brow.append(
+      el('h1', '许愿池 · TreviDev'),
+      el('span', engineBadge, 'pill engine'),
+      el('span', '离线导出模式', 'pill'),
+    );
+  }
   const sublineEl = el('div', formatMetaLine(curModel), 'subline');
   brand.append(brow, sublineEl);
 
@@ -760,6 +788,198 @@ export function mountWorkbenchShell(
   workspace.append(leftDock, canvasShell, rightDock);
   mainEl.append(metricsEl, workspace);
   root.append(header, mainEl);
+
+  const projectModalBackdrop = el('div', null, 'project-modal-backdrop');
+  projectModalBackdrop.hidden = true;
+  const projectModal = el('div', null, 'project-modal');
+  const pmHead = el('div', null, 'project-modal-head');
+  const pmCloseBtn = el('button', '✕', 'drawer-close');
+  pmCloseBtn.type = 'button';
+  pmHead.append(el('strong', '打开本地项目目录'), pmCloseBtn);
+  const pmPathBar = el('div', null, 'project-path-bar');
+  const pmUpBtn = el('button', '上级 ..');
+  pmUpBtn.type = 'button';
+  const pmPathInput = document.createElement('input');
+  pmPathInput.type = 'text';
+  pmPathInput.className = 'project-path-input';
+  pmPathInput.placeholder = '输入或粘贴本地 Git 项目路径...';
+  const pmGoBtn = el('button', '前往');
+  pmGoBtn.type = 'button';
+  pmPathBar.append(pmUpBtn, pmPathInput, pmGoBtn);
+  const pmDirList = el('div', null, 'project-dir-list');
+  const pmFoot = el('div', null, 'project-modal-foot');
+  const pmStatusText = el('span', '', 'subline');
+  const pmFootBtns = el('div', null, 'action-row');
+  const pmCancelBtn = el('button', '取消');
+  pmCancelBtn.type = 'button';
+  const pmConfirmBtn = el('button', '打开此目录', 'primary');
+  pmConfirmBtn.type = 'button';
+  pmFootBtns.append(pmCancelBtn, pmConfirmBtn);
+  pmFoot.append(pmStatusText, pmFootBtns);
+  projectModal.append(pmHead, pmPathBar, pmDirList, pmFoot);
+  projectModalBackdrop.append(projectModal);
+  if (isLive) {
+    root.append(projectModalBackdrop);
+  }
+
+  let projectsState: ProjectsState | null = null;
+  let dirListing: DirectoryListing | null = null;
+  let projectDropOpen = false;
+
+  function closeProjectDropdown() {
+    projectDropOpen = false;
+    projectDropdown.hidden = true;
+  }
+
+  function renderProjectPicker() {
+    if (!isLive) return;
+    const cur = projectsState?.current;
+    projectBtn.textContent = `📁 ${cur?.name || '选择项目'} ▾`;
+    projectBtn.title = cur?.path ? `当前项目: ${cur.path}` : '切换最近项目或打开本地目录';
+    projectRecentList.replaceChildren();
+    const list: ProjectEntry[] = projectsState?.recent || [];
+    if (list.length === 0) {
+      projectRecentList.append(el('div', '暂无最近项目记录', 'empty'));
+      return;
+    }
+    for (const p of list) {
+      const isCur = cur?.path === p.path;
+      const row = el('button', null, 'project-item' + (isCur ? ' active' : ''));
+      row.type = 'button';
+      const top = el('div', null, 'project-item-top');
+      top.append(
+        el('span', `${isCur ? '✓ ' : ''}${p.name}`, 'project-item-name'),
+        el('span', p.initialized ? '已初始化' : '未初始化', 'badge' + (p.initialized ? ' ok' : '')),
+      );
+      row.append(top, el('div', p.path, 'project-item-path'));
+      row.onclick = () => {
+        void switchToProject(p.path);
+      };
+      projectRecentList.append(row);
+    }
+  }
+
+  async function refreshProjectsState() {
+    if (!isLive || !host.listProjects) return;
+    try {
+      projectsState = await host.listProjects();
+      renderProjectPicker();
+    } catch (_) {}
+  }
+
+  async function loadBrowseDir(dirPath?: string | null) {
+    if (!host.browseDirectory) return;
+    try {
+      dirListing = await host.browseDirectory(dirPath);
+      pmPathInput.value = dirListing.current;
+      pmUpBtn.disabled = !dirListing.parent;
+      pmStatusText.textContent = dirListing.is_git
+        ? dirListing.initialized
+          ? '✓ 已检测到 Git 仓库与 TreviDev 契约'
+          : '✓ 已检测到 Git 仓库（打开后可查看架构）'
+        : '进入一个包含 .git 的项目文件夹，或直接输入路径';
+      pmDirList.replaceChildren();
+      if (dirListing.directories.length === 0) {
+        pmDirList.append(el('div', '此目录下没有可见子文件夹', 'empty'));
+      } else {
+        for (const d of dirListing.directories) {
+          const row = el('div', null, 'project-dir-row');
+          const info = el('button', null, 'project-dir-enter');
+          info.type = 'button';
+          info.append(el('span', `📁 ${d.name}`, 'project-dir-name'));
+          if (d.is_git) info.append(el('span', 'Git', 'badge ok'));
+          if (d.initialized) info.append(el('span', 'TreviDev', 'badge info'));
+          info.onclick = () => {
+            void loadBrowseDir(d.path);
+          };
+          row.append(info);
+          if (d.is_git) {
+            const openBtn = el('button', '打开', 'primary');
+            openBtn.type = 'button';
+            openBtn.onclick = () => {
+              void switchToProject(d.path);
+            };
+            row.append(openBtn);
+          }
+          pmDirList.append(row);
+        }
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'bad');
+    }
+  }
+
+  async function switchToProject(targetPath: string) {
+    if (!host.openProject) return;
+    try {
+      projectsState = await host.openProject(targetPath);
+      closeProjectDropdown();
+      projectModalBackdrop.hidden = true;
+      state.focusStack = [];
+      state.selectedNode = null;
+      state.selectedEdge = null;
+      state.comparingSnapshot = null;
+      state.agentTargetModule = null;
+      renderProjectPicker();
+      if (opts?.onProjectSwitched) await opts.onProjectSwitched();
+      await loadSnapshots();
+      if (host.getAgentStatus) {
+        state.agentTask = await host.getAgentStatus();
+        renderCommandDockMeta();
+      }
+      showToast(`已切换项目: ${projectsState.current.name}`, 'ok');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'bad');
+    }
+  }
+
+  projectBtn.onclick = () => {
+    projectDropOpen = !projectDropOpen;
+    projectDropdown.hidden = !projectDropOpen;
+    if (projectDropOpen) void refreshProjectsState();
+  };
+  openProjectMenuBtn.onclick = () => {
+    closeProjectDropdown();
+    projectModalBackdrop.hidden = false;
+    void loadBrowseDir(projectsState?.current?.path ? undefined : null);
+  };
+  pmCloseBtn.onclick = () => {
+    projectModalBackdrop.hidden = true;
+  };
+  pmCancelBtn.onclick = () => {
+    projectModalBackdrop.hidden = true;
+  };
+  projectModalBackdrop.onclick = ev => {
+    if (ev.target === projectModalBackdrop) projectModalBackdrop.hidden = true;
+  };
+  pmUpBtn.onclick = () => {
+    if (dirListing?.parent) void loadBrowseDir(dirListing.parent);
+  };
+  pmGoBtn.onclick = () => {
+    void loadBrowseDir(pmPathInput.value.trim());
+  };
+  pmPathInput.onkeydown = ev => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      void loadBrowseDir(pmPathInput.value.trim());
+    }
+  };
+  pmConfirmBtn.onclick = () => {
+    const target = pmPathInput.value.trim() || dirListing?.current || '';
+    if (target) void switchToProject(target);
+  };
+  document.addEventListener(
+    'pointerdown',
+    ev => {
+      if (projectDropOpen && ev.target instanceof Node && !projectPicker.contains(ev.target)) {
+        closeProjectDropdown();
+      }
+    },
+    true,
+  );
+  if (isLive) {
+    void refreshProjectsState();
+  }
 
   const refs: ShellRefs = {
     workspace,

@@ -217,6 +217,7 @@ modules:
     trevidev/interfaces/workbench.py: 本地 FastAPI 工作台，以离线投影为唯一画布。
     trevidev/interfaces/workbench_agent.py: 为在线工作台编排后台沙盒 Agent 任务与实时事件流。
     trevidev/interfaces/workbench_page.py: 为实时 X-Ray 渲染器添加图编辑控件。
+    trevidev/interfaces/workbench_projects.py: 为在线工作台提供最近项目持久化、目录浏览与动态切换仓库能力。
     trevidev/interfaces/workbench_snapshots.py: 为在线工作台提供基于 Git tree 的快照保存、对比与回滚存储。
     trevidev/interfaces/workflow.py: 为 CLI 与宿主门禁编排同一不可变分析。
   parent: null
@@ -238,6 +239,7 @@ modules:
   - trevidev/interfaces/workbench.py
   - trevidev/interfaces/workbench_agent.py
   - trevidev/interfaces/workbench_page.py
+  - trevidev/interfaces/workbench_projects.py
   - trevidev/interfaces/workbench_snapshots.py
   - trevidev/interfaces/verification.py
   - trevidev/interfaces/semantics.py

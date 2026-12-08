@@ -1469,6 +1469,9 @@ function bootstrap() {
       onRestoreSnapshot: async () => {
         if (runRefreshPayload) await runRefreshPayload();
       },
+      onProjectSwitched: async () => {
+        if (runRefreshPayload) await runRefreshPayload();
+      },
     },
   );
 

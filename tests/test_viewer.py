@@ -970,3 +970,56 @@ def test_workbench_snapshot_version_control(tmp_path: Path) -> None:
     assert ro_client.post("/api/snapshots/save", json={"label": "ro"}, headers=headers).status_code == 403
 
 
+def test_workbench_project_switcher_and_directory_browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+    from trevidev.interfaces.workbench import create_app
+
+    repo1 = tmp_path / "proj_alpha"
+    repo2 = tmp_path / "proj_beta"
+    plain_dir = tmp_path / "not_a_git_repo"
+    plain_dir.mkdir()
+    for repo, fn_name in ((repo1, "alpha_fn"), (repo2, "beta_fn")):
+        repo.mkdir()
+        (repo / "svc.py").write_text(f"def {fn_name}() -> int:\n    return 1\n", encoding="utf-8")
+        git.git(repo, "init", "-b", "main")
+        git.git(repo, "add", "svc.py")
+        git.git(repo, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-m", "init")
+    monkeypatch.chdir(repo1)
+    init_res = CliRunner().invoke(app, ["init"], catch_exceptions=False)
+    assert init_res.exit_code == 0
+
+    origin = "http://127.0.0.1:8000"
+    secret = "test-secret"
+    headers = {"host": "127.0.0.1:8000", "origin": origin, "x-trevidev-review": secret}
+    recent_file = tmp_path / "recent.json"
+    client = TestClient(create_app(repo1, origin, secret, default_renderer="web", recent_projects_path=recent_file))
+
+    listed = client.get("/api/projects", headers={"host": "127.0.0.1:8000"})
+    assert listed.status_code == 200
+    assert listed.json()["current"]["name"] == "proj_alpha"
+    assert [p["name"] for p in listed.json()["recent"]] == ["proj_alpha"]
+
+    browsed = client.get(f"/api/projects/browse?path={tmp_path}", headers={"host": "127.0.0.1:8000"})
+    assert browsed.status_code == 200
+    by_name = {d["name"]: d for d in browsed.json()["directories"]}
+    assert by_name["proj_alpha"]["is_git"] is True and by_name["proj_alpha"]["initialized"] is True
+    assert by_name["proj_beta"]["is_git"] is True and by_name["proj_beta"]["initialized"] is False
+    assert by_name["not_a_git_repo"]["is_git"] is False
+
+    bad_open = client.post("/api/projects/open", json={"path": str(plain_dir)}, headers=headers)
+    assert bad_open.status_code == 400
+
+    switched = client.post("/api/projects/open", json={"path": str(repo2)}, headers=headers)
+    assert switched.status_code == 200
+    assert switched.json()["current"]["name"] == "proj_beta"
+    assert [p["name"] for p in switched.json()["recent"]] == ["proj_beta", "proj_alpha"]
+
+    payload_resp = client.get("/api/payload?renderer=web", headers={"host": "127.0.0.1:8000"})
+    assert payload_resp.status_code == 200
+    assert Path(payload_resp.json()["report"]["repository"]).name == "proj_beta"
+
+    ro_client = TestClient(create_app(repo1, origin, secret, observe=True, recent_projects_path=recent_file))
+    assert ro_client.post("/api/projects/open", json={"path": str(repo2)}, headers=headers).status_code == 403
+
+
+

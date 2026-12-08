@@ -260,6 +260,19 @@ window.TREVIDEV_HOST = {
   },
   async deleteSnapshot(snapshotId) {
     return req('/api/snapshots/delete', { snapshot_id: snapshotId });
+  },
+  async listProjects() {
+    return req('/api/projects');
+  },
+  async browseDirectory(path) {
+    const q = path ? '?path=' + encodeURIComponent(path) : '';
+    return req('/api/projects/browse' + q);
+  },
+  async openProject(path) {
+    const res = await req('/api/projects/open', { path });
+    graphVersion = null;
+    stagedOps.length = 0;
+    return res;
   }
 };
 })();
