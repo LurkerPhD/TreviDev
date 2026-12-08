@@ -16,6 +16,7 @@ from adh.adapters import git
 from adh.engine.projection import render_html
 from adh.engine.viewer import build_viewer_payload, get_renderer, live_capabilities, offline_capabilities, render_viewer_html
 from adh.interfaces.mcp import mutate
+from adh.interfaces.workbench_agent import AgentTaskManager
 from adh.interfaces.workbench_page import CONTROLS, LIVE_HOST_BRIDGE_SCRIPT, SCRIPT
 from adh.interfaces.workflow import cached_projection, observe_baseline
 from adh.storage import config
@@ -29,6 +30,17 @@ class Edit(BaseModel):
     graph_version: str
 
 
+class AgentRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str = Field(min_length=1)
+    target_module: str | None = None
+
+
+class AgentCancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_id: str | None = None
+
+
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from pathlib import Path
 
@@ -39,9 +51,11 @@ def _contract_version(repo: Path) -> str:
 
 
 def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
-               scope: list[str] | None = None, default_renderer: str = "legacy") -> FastAPI:
+               scope: list[str] | None = None, default_renderer: str = "legacy",
+               agent_manager: AgentTaskManager | None = None) -> FastAPI:
     if default_renderer != "legacy":
         get_renderer(default_renderer)
+    manager = agent_manager if agent_manager is not None else AgentTaskManager(repo)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -123,6 +137,27 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     @app.post("/api/apply")
     def apply(edit: Edit) -> dict[str, object]:
         return change(edit, False)
+
+    @app.post("/api/agent/run")
+    def agent_run(req_body: AgentRunRequest) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        try:
+            return manager.start(req_body.prompt, req_body.target_module)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.get("/api/agent/status")
+    def agent_status(task_id: str | None = None) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        return manager.status(task_id)
+
+    @app.post("/api/agent/cancel")
+    def agent_cancel(req_body: AgentCancelRequest) -> dict[str, object]:
+        if observe:
+            raise HTTPException(403, "Observation is read-only")
+        return manager.cancel(req_body.task_id)
 
     @app.get("/api/events")
     async def events(once: bool = False) -> StreamingResponse:

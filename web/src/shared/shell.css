@@ -644,6 +644,93 @@ aside {
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.bad { background: var(--bad-bg); color: var(--bad); }
 .badge.info { background: rgba(219, 234, 254, 0.72); color: var(--info); }
+.agent-entry-btn {
+  background: rgba(219, 234, 254, 0.80);
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.36);
+  font-weight: 650;
+}
+.agent-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+.agent-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+}
+.agent-chip:hover {
+  border-color: rgba(15, 118, 110, 0.55);
+  background: rgba(204, 251, 241, 0.55);
+}
+.agent-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  background: rgba(255, 255, 255, 0.86);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.agent-live-region {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 300px;
+  overflow: auto;
+}
+.agent-ev {
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 9px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.64);
+  font-size: 11.5px;
+}
+.agent-ev.block {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(254, 226, 226, 0.70);
+  color: #991b1b;
+}
+.agent-ev.allow {
+  border-color: rgba(16, 185, 129, 0.40);
+  background: rgba(209, 250, 229, 0.58);
+  color: #065f46;
+}
+.agent-ev.mcp {
+  border-color: rgba(59, 130, 246, 0.38);
+  background: rgba(219, 234, 254, 0.60);
+  color: #1e40af;
+}
+.agent-ev-title { font-weight: 650; font-size: 11.5px; }
+.agent-check-card {
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.30);
+}
+.agent-check-card.ok {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(209, 250, 229, 0.72);
+  color: #065f46;
+}
+.agent-check-card.bad {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(254, 226, 226, 0.78);
+  color: #991b1b;
+}
 @media (max-width: 1100px) {
   .workspace, .workspace.left-collapsed, .workspace.right-open, .workspace.left-collapsed.right-open { grid-template-columns: 1fr; }
   #tree-sidebar, aside { position: static; height: auto; max-height: 50vh; }

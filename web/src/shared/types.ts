@@ -213,6 +213,43 @@ export interface SnapshotEvent {
   contract_version?: string;
 }
 
+export interface AgentEvent {
+  seq?: number;
+  ts?: number;
+  kind: 'hook' | 'mcp' | 'tool' | 'thought' | 'result' | string;
+  subtype?: string;
+  hook_event?: string;
+  outcome?: string;
+  exit_code?: number | null;
+  detail?: string;
+  name?: string;
+  target?: string;
+  text?: string;
+  is_error?: boolean;
+}
+
+export interface AgentCheckResult {
+  passed: boolean;
+  findings_count: number;
+  hard_blocks: string[];
+  matched: number;
+  total: number;
+}
+
+export interface AgentTaskState {
+  task_id?: string;
+  status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled';
+  prompt?: string;
+  target_module?: string | null;
+  started_at?: number;
+  finished_at?: number | null;
+  returncode?: number | null;
+  events: AgentEvent[];
+  summary?: string;
+  error?: string;
+  check_result?: AgentCheckResult | null;
+}
+
 export interface AdhHost {
   capabilities: ViewerCapabilities;
   getPayload(): Promise<ViewerPayload>;
@@ -225,6 +262,9 @@ export interface AdhHost {
   commitDelta(ops?: GraphOp[], reviewId?: string): Promise<Record<string, unknown>>;
   subscribe(cb: (snap: SnapshotEvent) => void): () => void;
   governanceAction(action: string): Promise<Record<string, unknown>>;
+  runAgentTask?(prompt: string, targetModule?: string | null): Promise<AgentTaskState>;
+  getAgentStatus?(taskId?: string | null): Promise<AgentTaskState>;
+  cancelAgentTask?(taskId?: string | null): Promise<AgentTaskState>;
 }
 
 declare global {

@@ -8,6 +8,9 @@ import shlex
 import shutil
 import signal
 import subprocess
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -193,14 +196,7 @@ def _save_log(log_dir: Path | None, seam: str, signature: str, command: list[str
     log_dir.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256(f"{seam}\0{signature}".encode("utf-8")).hexdigest()[:16]
     target = log_dir / f"{seam}-{digest}.json"
-    record = {
-        "seam": seam,
-        "signature": signature,
-        "command": command,
-        "returncode": returncode,
-        "stdout": stdout,
-        "stderr": stderr,
-    }
+    record = {"seam": seam, "signature": signature, "command": command, "returncode": returncode, "stdout": stdout, "stderr": stderr}
     target.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -270,3 +266,82 @@ def extract_json_payload(raw_stdout: str) -> object:
         except json.JSONDecodeError as exc:
             raise SeamFailed(f"agent result envelope does not contain valid JSON: {exc}", raw=raw_stdout) from exc
     return parsed
+
+
+def _tool_target(inp: object) -> str:
+    if isinstance(inp, dict):
+        for k in ("file_path", "path", "design_id", "command"):
+            if isinstance(inp.get(k), str) and str(inp[k]).strip():
+                return str(inp[k]).strip()[:120]
+    return ""
+
+
+def _parse_assistant_event(ev: dict[str, object]) -> list[dict[str, object]]:
+    msg = ev.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if not isinstance(content, list):
+        return []
+    out: list[dict[str, object]] = []
+    for blk in content:
+        if not isinstance(blk, dict):
+            continue
+        if blk.get("type") == "tool_use":
+            name = str(blk.get("name", ""))
+            out.append({"kind": "mcp" if name.startswith("mcp__") else "tool", "name": name, "target": _tool_target(blk.get("input"))})
+        elif blk.get("type") == "text" and isinstance(blk.get("text"), str) and blk["text"].strip():
+            out.append({"kind": "thought", "text": blk["text"].strip()[:240]})
+    return out
+
+
+def _parse_stream_line(raw: str) -> list[dict[str, object]]:
+    line = raw.strip()
+    if not line.startswith("{"):
+        return []
+    try:
+        ev = json.loads(line)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(ev, dict):
+        return []
+    etype = ev.get("type")
+    if etype == "system" and ev.get("subtype") in ("hook_started", "hook_response"):
+        return [{"kind": "hook", "subtype": str(ev.get("subtype", "")), "hook_event": str(ev.get("hook_event", "")),
+                 "outcome": str(ev.get("outcome") or ""), "exit_code": ev.get("exit_code"),
+                 "detail": str(ev.get("stdout") or ev.get("stderr") or "").strip()[:240]}]
+    if etype == "assistant":
+        return _parse_assistant_event(ev)
+    if etype == "result":
+        return [{"kind": "result", "text": str(ev.get("result") or "").strip(), "is_error": bool(ev.get("is_error"))}]
+    return []
+
+
+def stream_claude_sandbox(
+    repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event,
+    adh_bin_dir: Path | None = None, max_budget_usd: float = 1.5, timeout_seconds: float = 180.0,
+) -> int:
+    """Run `claude -p` in stream-json mode inside `repo` and emit parsed hook/MCP/tool events."""
+    if not shutil.which("claude"):
+        raise AgentUnavailable("claude CLI is not installed on PATH")
+    cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--include-hook-events",
+           "--permission-mode", "acceptEdits", "--allowedTools", "Read,Edit,Write,Bash,mcp__adh__*",
+           "--no-session-persistence", "--max-budget-usd", f"{max_budget_usd:.2f}"]
+    if (repo / ".mcp.json").is_file():
+        cmd.extend(["--mcp-config", str(repo / ".mcp.json")])
+    proc_env = dict(os.environ)
+    adh_root = str(Path(__file__).resolve().parents[2])
+    prev_py = proc_env.get("PYTHONPATH", "")
+    proc_env["PYTHONPATH"] = f"{adh_root}{os.pathsep}{prev_py}" if prev_py else adh_root
+    if adh_bin_dir is not None:
+        proc_env["PATH"] = f"{adh_bin_dir}{os.pathsep}{proc_env.get('PATH', '')}"
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace", cwd=str(repo), env=proc_env, start_new_session=True)
+    deadline = time.monotonic() + timeout_seconds
+    assert proc.stdout is not None
+    for raw_line in proc.stdout:
+        for item in _parse_stream_line(raw_line):
+            on_event(item)
+        if cancel_event.is_set() or time.monotonic() > deadline:
+            _kill_process_group(proc)
+            return 130 if cancel_event.is_set() else 124
+    proc.wait(timeout=10)
+    return proc.returncode if proc.returncode is not None else 1

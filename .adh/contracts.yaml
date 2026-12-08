@@ -211,6 +211,7 @@ modules:
     adh/interfaces/semantics.py: 基于统一 agent_runner 的结构化语义增强接缝。
     adh/interfaces/verification.py: 缓存验证证据并仅结算可信不可变候选。
     adh/interfaces/workbench.py: 本地 FastAPI 工作台，以离线投影为唯一画布。
+    adh/interfaces/workbench_agent.py: 为在线工作台编排后台沙盒 Agent 任务与实时事件流。
     adh/interfaces/workbench_page.py: 为实时 X-Ray 渲染器添加图编辑控件。
     adh/interfaces/workflow.py: 为 CLI 与宿主门禁编排同一不可变分析。
   parent: null
@@ -230,6 +231,7 @@ modules:
   - adh/interfaces/navigation.py
   - adh/interfaces/viewer_bundles.py
   - adh/interfaces/workbench.py
+  - adh/interfaces/workbench_agent.py
   - adh/interfaces/workbench_page.py
   - adh/interfaces/verification.py
   - adh/interfaces/semantics.py
@@ -1079,6 +1081,16 @@ interfaces:
   module: adapters
   qualified_name: adh.adapters.agent_runner.extract_json_payload
   signature: '(raw_stdout: str) -> object'
+  language: null
+- design_id: adapters.stream_claude_sandbox
+  status: pinned
+  contract_origin: human_pinned
+  governance_coverage: required_upfront
+  change_authority: human_approval
+  confirmed_by: Workbench interactive agent entry
+  module: adapters
+  qualified_name: adh.adapters.agent_runner.stream_claude_sandbox
+  signature: '(repo: Path, prompt: str, *, on_event: Callable[[dict[str, object]], None], cancel_event: threading.Event, adh_bin_dir: Path | None = None, max_budget_usd: float = 1.5, timeout_seconds: float = 180.0) -> int'
   language: null
 - design_id: rules.test_path
   status: pinned

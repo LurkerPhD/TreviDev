@@ -28,6 +28,7 @@ from adh.engine.viewer import (
 )
 from adh.interfaces.cli import app
 from adh.interfaces.workbench import create_app
+from adh.interfaces.workbench_agent import AgentTaskManager
 from adh.interfaces.workflow import update_graph
 from adh.storage import config
 
@@ -744,4 +745,75 @@ process.stdout.write(JSON.stringify({{
     assert len(by_pair["app/checkout.py->domain"]["observations"]) == 1
     assert by_pair["app/receipts.py->domain"]["count"] == 1
     assert by_pair["app/checkout.py->infra"]["count"] == 4
+
+
+def test_workbench_agent_task_endpoints_with_streaming_runner(tmp_path: Path) -> None:
+    import time
+    import threading
+    from collections.abc import Callable
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git.git(repo, "init", "-b", "main")
+    git.git(repo, "config", "user.name", "Test")
+    git.git(repo, "config", "user.email", "test@example.invalid")
+    config.initialize(repo, "main")
+    (repo / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+    update_graph(
+        repo,
+        [
+            {"op": "create_module", "design_id": "app", "members": ["app.py"]},
+            {"op": "pin", "actor": "human"},
+        ],
+        approved=True,
+    )
+    git.git(repo, "add", "--", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml", ".gitignore", "app.py")
+    git.git(repo, "commit", "-m", "baseline")
+
+    def fake_runner(
+        target_repo: Path,
+        prompt: str,
+        *,
+        on_event: Callable[[dict[str, object]], None],
+        cancel_event: threading.Event,
+        adh_bin_dir: Path | None = None,
+        max_budget_usd: float = 1.5,
+        timeout_seconds: float = 180.0,
+    ) -> int:
+        assert target_repo == repo
+        assert "通知服务" in prompt
+        on_event({"kind": "mcp", "name": "mcp__adh__get_pinned_contracts", "target": ""})
+        on_event({"kind": "hook", "subtype": "hook_response", "hook_event": "PreToolUse", "outcome": "success", "exit_code": 0, "detail": ""})
+        on_event({"kind": "result", "text": "已完成通知服务。", "is_error": False})
+        return 0
+
+    origin = "http://127.0.0.1:8000"
+    secret = "test-secret"
+    headers = {"host": "127.0.0.1:8000", "origin": origin, "x-adh-review": secret}
+    manager = AgentTaskManager(repo, runner=fake_runner)
+    client = TestClient(create_app(repo, origin, secret, default_renderer="web", agent_manager=manager))
+
+    idle = client.get("/api/agent/status", headers={"host": "127.0.0.1:8000"})
+    assert idle.status_code == 200
+    assert idle.json()["status"] == "idle"
+
+    run_resp = client.post("/api/agent/run", json={"prompt": "新增通知服务", "target_module": "app"}, headers=headers)
+    assert run_resp.status_code == 200
+    task_id = run_resp.json()["task_id"]
+
+    final = None
+    for _ in range(30):
+        st = client.get(f"/api/agent/status?task_id={task_id}", headers={"host": "127.0.0.1:8000"}).json()
+        if st["status"] != "running":
+            final = st
+            break
+        time.sleep(0.02)
+    assert final is not None
+    assert final["status"] == "completed"
+    assert final["summary"] == "已完成通知服务。"
+    assert len(final["events"]) == 3
+    assert final["check_result"]["passed"] is True
+
+    ro_client = TestClient(create_app(repo, origin, secret, observe=True))
+    assert ro_client.post("/api/agent/run", json={"prompt": "hi"}, headers=headers).status_code == 403
 

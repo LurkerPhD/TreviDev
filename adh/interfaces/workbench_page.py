@@ -231,6 +231,16 @@ window.ADH_HOST = {
   },
   async governanceAction(action) {
     return { ok: false, mode: 'live', action, message: 'Phase 3 governance actions are not yet enabled on workbench.' };
+  },
+  async runAgentTask(prompt, targetModule) {
+    return req('/api/agent/run', { prompt, target_module: targetModule || null });
+  },
+  async getAgentStatus(taskId) {
+    const q = taskId ? '?task_id=' + encodeURIComponent(taskId) : '';
+    return req('/api/agent/status' + q);
+  },
+  async cancelAgentTask(taskId) {
+    return req('/api/agent/cancel', { task_id: taskId || null });
   }
 };
 })();
