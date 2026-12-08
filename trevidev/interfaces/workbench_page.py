@@ -42,7 +42,9 @@ CONTROLS = """
 SCRIPT = r"""
 (() => {
 'use strict';
-const el = id => document.getElementById(id), key = location.hash.slice(1);
+const el = id => document.getElementById(id);
+const metaEl = document.querySelector('meta[name="trevidev-review-token"]');
+const key = (metaEl && metaEl.getAttribute('content')) || location.hash.slice(1);
 let graph, version, pending, busy = false, source;
 async function request(path, data) {
  const init = data ? {method:'POST',headers:{'Content-Type':'application/json','X-TreviDev-Review':key},body:JSON.stringify(data)} : {};
@@ -140,7 +142,11 @@ guard(attach)();
 LIVE_HOST_BRIDGE_SCRIPT = r"""
 (() => {
 'use strict';
-const key = location.hash.slice(1);
+const metaEl = document.querySelector('meta[name="trevidev-review-token"]');
+const key = (metaEl && metaEl.getAttribute('content')) || location.hash.slice(1);
+if (key && location.hash.slice(1) !== key) {
+  try { history.replaceState(null, '', '#' + key); } catch (_) {}
+}
 const stagedOps = [];
 let graphVersion = null;
 let initialRenderer = 'simple';

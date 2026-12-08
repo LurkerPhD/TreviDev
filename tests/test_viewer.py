@@ -1020,6 +1020,12 @@ def test_workbench_project_switcher_and_directory_browser(tmp_path: Path, monkey
 
     ro_client = TestClient(create_app(repo1, origin, secret, observe=True, recent_projects_path=recent_file))
     assert ro_client.post("/api/projects/open", json={"path": str(repo2)}, headers=headers).status_code == 403
+    assert 'name="trevidev-review-token"' not in ro_client.get("/", headers={"host": "127.0.0.1:8000"}).text
+
+    home_html = client.get("/", headers={"host": "127.0.0.1:8000"}).text
+    assert f'<meta name="trevidev-review-token" content="{secret}">' in home_html
+    bare_post = client.post("/api/preview", json={"operations": [{"op": "pin"}], "graph_version": "v"}, headers={"host": "127.0.0.1:8000", "origin": origin})
+    assert bare_post.status_code == 403
 
 
 

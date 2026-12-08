@@ -2,6 +2,7 @@
 import asyncio
 from hashlib import sha256
 import hmac
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import secrets
@@ -100,11 +101,16 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
     def workspace(renderer: str | None = None) -> str:
         chosen = renderer or default_renderer
         report = _load_report(session.repo)
+        token_meta = f'<meta name="trevidev-review-token" content="{escape(secret, quote=True)}">'
         if chosen == "legacy":
             html = render_html(report)
             if observe:
                 return html
-            return html.replace("</main>", CONTROLS + "</main>", 1).replace("</html>", '<script src="/workbench.js"></script></html>')
+            return (
+                html.replace("</head>", token_meta + "</head>", 1)
+                .replace("</main>", CONTROLS + "</main>", 1)
+                .replace("</html>", '<script src="/workbench.js"></script></html>')
+            )
         try:
             get_renderer(chosen)
         except ValueError as error:
@@ -113,6 +119,7 @@ def create_app(repo: Path, origin: str, secret: str, *, observe: bool = False,
         html = render_viewer_html(report, renderer=chosen, capabilities=caps)
         if observe:
             return html
+        html = html.replace("</head>", token_meta + "</head>", 1)
         bridge = '<script src="/live-host.js"></script>'
         if "<!-- TREVIDEV_HOST_BOOTSTRAP -->" in html:
             return html.replace("<!-- TREVIDEV_HOST_BOOTSTRAP -->", bridge, 1)
