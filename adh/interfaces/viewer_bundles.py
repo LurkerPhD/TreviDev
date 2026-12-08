@@ -32,8 +32,14 @@ class BundledViewerRenderer:
 
 
 _BUNDLED_SPECS: tuple[tuple[str, str, str], ...] = (
-    ("xyflow", "React Flow (@xyflow/react) + ELKjs interactive architecture viewer", "xyflow.html"),
+    ("web", "ADH interactive architecture viewer", "index.html"),
 )
+
+
+def default_html_renderer(dist_dir: Path | None = None) -> str | None:
+    """Return 'web' when the built interactive viewer bundle is available."""
+    base = dist_dir if dist_dir is not None else _WEB_DIST_DIR
+    return "web" if (base / "index.html").is_file() else None
 
 
 def register_bundled_renderers(dist_dir: Path | None = None) -> tuple[str, ...]:

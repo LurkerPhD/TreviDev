@@ -380,33 +380,46 @@ def test_simple_tree_sidebar_contains_architecture_modules_only(tmp_path: Path) 
         assert check.returncode == 0, check.stderr
 
 
-def test_bundled_xyflow_renderer_registered_and_xss_safe() -> None:
+def test_bundled_web_renderer_registered_and_xss_safe(tmp_path: Path) -> None:
     import adh.interfaces  # noqa: F401
 
-    assert "xyflow" in available_renderers()
-    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    assert "web" in available_renderers()
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
-        pytest.skip("web/dist/xyflow.html bundle not built")
+        pytest.skip("web/dist/index.html bundle not built")
 
     xss = "</script><script>alert(0)</script>"
-    html = render_viewer_html(_sample_report(snapshot_identity=xss), renderer="xyflow")
+    html = render_viewer_html(_sample_report(snapshot_identity=xss), renderer="web")
     assert xss not in html
     assert not re.search(r"<(?:link|script|img)\s[^>]*(?:src|href)=", html)
     match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
     assert match is not None
     decoded = json.loads(match.group(1))
     assert decoded["schema_version"] == "1.0"
-    assert decoded["renderer"] == "xyflow"
+    assert decoded["renderer"] == "web"
     assert decoded["report"]["snapshot_identity"] == xss
 
+    # Verify adh xray --html (without --renderer) uses "web" when web/dist/index.html exists
+    repo = tmp_path / "repo_default_web"
+    repo.mkdir()
+    git.git(repo, "init", "-b", "main")
+    (repo / "a.py").write_text("def f() -> int:\n    return 1\n", encoding="utf-8")
+    git.git(repo, "add", "a.py")
+    git.git(repo, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-m", "init")
+    out_html = tmp_path / "default.html"
+    res = CliRunner().invoke(app, ["xray", "--repo", str(repo), "--html", "--out", str(out_html), "--json"], catch_exceptions=False)
+    assert res.exit_code == 0
+    m2 = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', out_html.read_text(encoding="utf-8"), re.S)
+    assert m2 is not None and json.loads(m2.group(1))["renderer"] == "web"
 
-def test_workbench_xyflow_live_and_observe_modes(tmp_path: Path) -> None:
+
+def test_workbench_web_live_and_observe_modes(tmp_path: Path) -> None:
     import adh.interfaces  # noqa: F401
     from adh.interfaces.workbench_page import LIVE_HOST_BRIDGE_SCRIPT
 
-    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
-        pytest.skip("web/dist/xyflow.html bundle not built")
+        pytest.skip("web/dist/index.html bundle not built")
 
     node_bin = shutil.which("node")
     if node_bin is not None:
@@ -424,15 +437,15 @@ def test_workbench_xyflow_live_and_observe_modes(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unknown viewer renderer"):
         create_app(tmp_path, origin, "sec", default_renderer="nope")
 
-    live_client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="xyflow"), base_url=origin)
+    live_client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="web"), base_url=origin)
     home = live_client.get("/")
     assert home.status_code == 200
     assert '<script src="/live-host.js"></script>' in home.text
-    assert '"renderer":"xyflow"' in home.text
+    assert '"renderer":"web"' in home.text
 
-    payload_resp = live_client.get("/api/payload?renderer=xyflow")
+    payload_resp = live_client.get("/api/payload?renderer=web")
     assert payload_resp.status_code == 200
-    assert payload_resp.json()["renderer"] == "xyflow"
+    assert payload_resp.json()["renderer"] == "web"
     assert live_client.get("/api/payload?renderer=nope").status_code == 400
 
     before_events = live_client.get("/api/events?once=true").text
@@ -441,7 +454,7 @@ def test_workbench_xyflow_live_and_observe_modes(tmp_path: Path) -> None:
     after_events = live_client.get("/api/events?once=true").text
     assert after_events != before_events
 
-    obs_client = TestClient(create_app(tmp_path, origin, "sec", observe=True, default_renderer="xyflow"), base_url=origin)
+    obs_client = TestClient(create_app(tmp_path, origin, "sec", observe=True, default_renderer="web"), base_url=origin)
     obs_home = obs_client.get("/")
     assert obs_home.status_code == 200
     assert '<script src="/live-host.js"></script>' not in obs_home.text
@@ -457,12 +470,12 @@ def test_cli_ui_renderer_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert bad.exit_code != 0
 
 
-def test_workbench_xyflow_direct_edit_roundtrip(tmp_path: Path) -> None:
+def test_workbench_web_direct_edit_roundtrip(tmp_path: Path) -> None:
     import adh.interfaces  # noqa: F401
 
-    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
-        pytest.skip("web/dist/xyflow.html bundle not built")
+        pytest.skip("web/dist/index.html bundle not built")
 
     git.git(tmp_path, "init", "-b", "main")
     config.initialize(tmp_path, "main")
@@ -471,7 +484,7 @@ def test_workbench_xyflow_direct_edit_roundtrip(tmp_path: Path) -> None:
     update_graph(tmp_path, [{"op": "create_module", "design_id": "a", "members": ["a.py"]}])
 
     origin = "http://127.0.0.1:8032"
-    client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="xyflow"), base_url=origin)
+    client = TestClient(create_app(tmp_path, origin, "sec", default_renderer="web"), base_url=origin)
     headers = {"Origin": origin, "X-ADH-Review": "sec"}
 
     def commit_ops(ops: list[dict[str, object]]) -> None:
@@ -498,8 +511,8 @@ def test_workbench_xyflow_direct_edit_roundtrip(tmp_path: Path) -> None:
     commit_ops([{"op": "set_exports", "design_id": "a", "exports": ["a.total"]}])
     commit_ops([{"op": "pin", "design_id": "a", "actor": "local reviewer"}])
 
-    payload = client.get("/api/payload?renderer=xyflow").json()
-    assert payload["renderer"] == "xyflow"
+    payload = client.get("/api/payload?renderer=web").json()
+    assert payload["renderer"] == "web"
     nodes = {n["design_id"]: n for n in payload["report"]["nodes"]}
     assert nodes["b"]["name"] == "应用服务"
     assert nodes["b"]["summary"] == "编排入口"
@@ -511,12 +524,12 @@ def test_workbench_xyflow_direct_edit_roundtrip(tmp_path: Path) -> None:
     assert any(t["design_id"] == "a.Item" for t in nodes["a"]["data_types"])
 
 
-def test_diff_html_xyflow_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_diff_html_web_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import adh.interfaces  # noqa: F401
 
-    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
-        pytest.skip("web/dist/xyflow.html bundle not built")
+        pytest.skip("web/dist/index.html bundle not built")
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -546,11 +559,11 @@ def test_diff_html_xyflow_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path
     git.git(repo, "commit", "-m", "second")
 
     monkeypatch.chdir(repo)
-    diff_html = tmp_path / "diff-xyflow.html"
+    diff_html = tmp_path / "diff-web.html"
     runner = CliRunner()
     res = runner.invoke(
         app,
-        ["diff", "HEAD~1", "--html", "--renderer", "xyflow", "--out", str(diff_html), "--json"],
+        ["diff", "HEAD~1", "--html", "--renderer", "web", "--out", str(diff_html), "--json"],
         catch_exceptions=False,
     )
     assert res.exit_code == 0
@@ -559,7 +572,7 @@ def test_diff_html_xyflow_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path
     match = re.search(r'<script type="application/json" id="adh-viewer-payload">(.*?)</script>', html, re.S)
     assert match is not None
     decoded = json.loads(match.group(1))
-    assert decoded["renderer"] == "xyflow"
+    assert decoded["renderer"] == "web"
     delta = decoded["report"]["delta"]
     assert "extra.py" in delta["added_files"]
     assert "app.py" in delta["modified_files"]
@@ -588,7 +601,7 @@ def test_container_cross_boundary_edges_resolve_to_child_modules(tmp_path: Path)
 const {{ buildArchModel }} = require({json.dumps(str(bundled_js))});
 const payload = {{
   schema_version: "1.0",
-  renderer: "xyflow",
+  renderer: "web",
   capabilities: {{ mode: "offline", can_export_delta: true, can_preview: false, can_commit: false, can_subscribe: false, can_approve_governance: false, can_sync_folders: false }},
   report: {{
     nodes: [

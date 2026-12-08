@@ -1363,7 +1363,7 @@ function bootstrap() {
 
   const { state, refs, renderChrome, updateData, showToast } = mountWorkbenchShell(
     root,
-    'React Flow (@xyflow/react) + ELKjs',
+    '交互式架构图',
     '单击选中查看详情 · 双击原地动画展开模块（外部变灰） · 点空白或按 Esc 收起 · 拖拽自由调整',
     initialPayload,
     initialModel,

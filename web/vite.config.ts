@@ -10,7 +10,7 @@ export default defineConfig({
     emptyOutDir: true,
     assetsInlineLimit: 100_000_000,
     rollupOptions: {
-      input: resolve(__dirname, 'xyflow.html'),
+      input: resolve(__dirname, 'index.html'),
     },
   },
 });

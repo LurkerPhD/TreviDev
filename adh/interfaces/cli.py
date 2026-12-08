@@ -10,6 +10,7 @@ from adh.adapters import git
 from adh.adapters.agent_runner import list_profiles, resolve_profile
 from adh.interfaces import adopt as adopt_cmd, graph, hooks
 from adh.interfaces.output import emit, protected, repo
+from adh.interfaces.viewer_bundles import default_html_renderer
 from adh.interfaces.workflow import (
     approve_manifest as approve_manifest_file, approve_oracle as approve_oracle_file,
     cached_projection, export_html, export_report, export_viewer_payload, inspect_readonly,
@@ -81,6 +82,20 @@ def _readonly_html(project: Path, filename: str, contract: Path | None, html: bo
     return out
 
 
+def _export_inspect_outputs(
+    project: Path, result: dict, filename: str, html: bool, out: Path | None,
+    report: bool, out_report: Path | None, renderer: str | None, out_payload: Path | None,
+) -> None:
+    html_renderer = renderer or default_html_renderer()
+    if html or out is not None:
+        export_html(project, result, filename, out=out, renderer=html_renderer)
+    if out_report is not None or (report and (project / ".adh").is_dir()):
+        export_report(project, result, out=out_report)
+    if out_payload is not None:
+        payload_renderer = renderer or (html_renderer if (html or out is not None) else None)
+        export_viewer_payload(project, result, out=out_payload, renderer=payload_renderer)
+
+
 def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
              gate: bool = False, staged: bool = False,
              target_repo: Path | None = None, out: Path | None = None,
@@ -90,12 +105,7 @@ def _inspect(json: bool, html: bool, filename: str, base: str | None = None,
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
     out = _readonly_html(project, filename, contract, html, out, gate)
     result = _load_report(project, base, gate, staged, contract)
-    if html or out is not None:
-        export_html(project, result, filename, out=out, renderer=renderer)
-    if out_report is not None or (report and (project / ".adh").is_dir()):
-        export_report(project, result, out=out_report)
-    if out_payload is not None:
-        export_viewer_payload(project, result, out=out_payload, renderer=renderer)
+    _export_inspect_outputs(project, result, filename, html, out, report, out_report, renderer, out_payload)
     emit(result, json)
     if gate and not result["ok"]:
         raise typer.Exit(1)
@@ -109,7 +119,7 @@ def xray(html: bool = False, json: bool = False,
          contract: Path | None = typer.Option(None, "--contract"),
          report: bool = typer.Option(False, "--report"),
          out_report: Path | None = typer.Option(None, "--out-report"),
-         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (xyflow, simple, legacy)"),
+         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (web, simple, legacy)"),
          out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     _inspect(json, html, "architecture.html", target_repo=target_repo, out=out, contract=contract,
              report=report, out_report=out_report, renderer=renderer, out_payload=out_payload)
@@ -123,7 +133,7 @@ def diff(base_snapshot: str | None = typer.Argument(None), html: bool = False, j
          contract: Path | None = typer.Option(None, "--contract"),
          report: bool = typer.Option(False, "--report"),
          out_report: Path | None = typer.Option(None, "--out-report"),
-         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (xyflow, simple, legacy)"),
+         renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (web, simple, legacy)"),
          out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON")) -> None:
     _inspect(json, html, "diff.html", base_snapshot, target_repo=target_repo, out=out, contract=contract,
              report=report, out_report=out_report, renderer=renderer, out_payload=out_payload)
@@ -138,14 +148,15 @@ def observe(target_repo: Path | None = typer.Option(None, "--repo"),
             html: bool = False, json: bool = False,
             report: bool = typer.Option(False, "--report"),
             out_report: Path | None = typer.Option(None, "--out-report"),
-            renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (xyflow, simple, legacy)"),
+            renderer: str | None = typer.Option(None, "--renderer", help="HTML viewer renderer (web, simple, legacy)"),
             out_payload: Path | None = typer.Option(None, "--out-payload", help="Export ViewerPayload v1 JSON"),
             describe: bool = typer.Option(False, "--describe", help="Enrich module names/summaries via configured LLM/Agent"),
             agent: str | None = typer.Option(None, "--agent", help="Agent profile name for --describe")) -> None:
     project = git.root(target_repo.resolve()) if target_repo is not None else repo()
     html_out = out if out is not None else (config.observation_html(project) if html else None)
     report_out = out_report if out_report is not None else (project / ".adh/out/report.md" if report and (project / ".adh").is_dir() else None)
-    emit(observe_baseline(project, scope, out_contract, html_out, report_out, renderer=renderer,
+    effective_renderer = renderer or (default_html_renderer() if html_out is not None else None)
+    emit(observe_baseline(project, scope, out_contract, html_out, report_out, renderer=effective_renderer,
                           out_payload=out_payload, describe=describe, agent=agent), json)
 
 
@@ -255,7 +266,7 @@ def mcp() -> None:
 @protected
 def ui(port: int = typer.Option(0, min=0, max=65535), observe: bool = False,
        scope: list[str] | None = typer.Option(None, "--scope"),
-       renderer: str = typer.Option("legacy", "--renderer", help="Workbench viewer renderer (xyflow, simple, legacy)")) -> None:
+       renderer: str = typer.Option("legacy", "--renderer", help="Workbench viewer renderer (web, simple, legacy)")) -> None:
     """Serve the local review workbench and print its private loopback URL."""
     from adh.engine.viewer import get_renderer
 

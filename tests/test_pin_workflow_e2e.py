@@ -37,9 +37,9 @@ def _init_mcp_session(repo: Path) -> Session:
 def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import adh.interfaces  # noqa: F401
 
-    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "xyflow.html"
+    dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
-        pytest.skip("web/dist/xyflow.html bundle not built")
+        pytest.skip("web/dist/index.html bundle not built")
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -100,9 +100,9 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     assert st2["pinned_modules"] == ["app", "core"]
     assert st2["draft_modules"] == []
 
-    # 4. Human configures boundary rule & contract_pinned lock via live xyflow workbench
+    # 4. Human configures boundary rule & contract_pinned lock via live web workbench
     origin = "http://127.0.0.1:8039"
-    client = TestClient(create_app(repo, origin, "sec", default_renderer="xyflow"), base_url=origin)
+    client = TestClient(create_app(repo, origin, "sec", default_renderer="web"), base_url=origin)
     headers = {"Origin": origin, "X-ADH-Review": "sec"}
     before_sse = client.get("/api/events?once=true").text
 
@@ -120,7 +120,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     )
     assert applied.status_code == 200, applied.text
     assert client.get("/api/events?once=true").text != before_sse
-    assert client.get("/api/payload?renderer=xyflow").json()["renderer"] == "xyflow"
+    assert client.get("/api/payload?renderer=web").json()["renderer"] == "web"
 
     # Commit baseline with pinned contracts
     git.git(
@@ -150,7 +150,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     assert chk1_data["evidence"][0]["validity"] == "VALID"
     assert chk1_data["evidence"][0]["result"] == "passed"
 
-    # 6. Edit core implementation -> oracle becomes STALE in adh status, and adh diff --html --renderer xyflow works
+    # 6. Edit core implementation -> oracle becomes STALE in adh status, and adh diff --html --renderer web works
     (repo / "core/calc.py").write_text("def compute(x: int) -> int:\n    return x + 2\n", encoding="utf-8")
     st3 = json.loads(runner.invoke(app, ["status", "--json"], catch_exceptions=False).stdout)
     assert st3["verification_debt"]["stale"] == 1
@@ -158,7 +158,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     diff_html = tmp_path / "e2e-diff.html"
     diff_res = runner.invoke(
         app,
-        ["diff", "HEAD", "--html", "--renderer", "xyflow", "--out", str(diff_html), "--json"],
+        ["diff", "HEAD", "--html", "--renderer", "web", "--out", str(diff_html), "--json"],
         catch_exceptions=False,
     )
     assert diff_res.exit_code == 0, diff_res.output

@@ -243,7 +243,7 @@ def governance_status(project: Path) -> GovernanceStatus:
         },
         "verification_debt": dict(raw_debt) if isinstance(raw_debt, dict) else {},
         "cycles_count": len(raw_cycles) if isinstance(raw_cycles, list) else 0,
-        "next_hint": "Run `adh pin` or `adh ui --renderer xyflow` to pin draft modules." if drafts else "All modules pinned.",
+        "next_hint": "Run `adh pin` or `adh ui --renderer web` to pin draft modules." if drafts else "All modules pinned.",
     }
 
 
