@@ -621,16 +621,16 @@ Stage 0 的十项原型实验并未白做；恰恰相反，它们的实证边界
 | **S09** | 独立预言机与有界归因 | **Pass（限定范围）**：拦截编译通过但设计 `MISMATCHED` 实现、隔离 `flaky_test`、熔断乒乓并产出 `ConstraintProposal` | **直接融入第 7.3 节**：保留受保护 `Test Oracle`、失败多维归因、有限步熔断与待人工确认的规则演进 |
 | **S10** | 脱离软件域的通用最小内核 | **Pass（限定范围）**：证明通用状态机+Outbox+SSE 自身可运行，但对 Vibe Coding 控制无直接贡献 | **正式战略放弃**：基于产品需求重聚焦，不再以通用无代码 Checklist 内核作为 Phase 1 目标 |
 
-## 11.2 垂直闭环实施路线（Phase 1–3）
+## 11.2 垂直闭环实施路线（Phase 1–4+）
 
-与 v1.0 按“通用内核 $\rightarrow$ 软件抽象 $\rightarrow$ 门禁”水平切片不同，v2.0 的每一阶段都交付一条**可立即拿去监控真实代码库（包含 TreviDev 自身）的垂直闭环**：
+与 v1.0 按“通用内核 $\rightarrow$ 软件抽象 $\rightarrow$ 门禁”水平切片不同，v2.1 的每一阶段都交付一条**可立即拿去监控真实代码库（包含 TreviDev 自身）的垂直闭环**：
 
-| 实施阶段 | 核心交付能力 | 阶段闭环验收门槛 |
-|---|---|---|
-| **Phase 1：图协议后端核、零契约护栏与存量测量 MVP** | **零契约护栏优先落地**（`Host Guardrail Pack`：四档 `mutation_lock`、`Capability Whitelist`、防 `# type: ignore` / 跳测作弊、依赖清单锁 + `trevidev init --install-hooks` 毫秒级 `PreToolUse` / `PostToolUse` / `Stop` 钩子）+ 核心 `Contract Graph` 模型与 Graph Mutation API（含 `members` / `target_path`、升/降层与 `reparent`）+ Git 不可变快照捕获 + Python `ast` / `Pyright` `Observation IR`（含依赖边提取）、客观进度/燃尽统计与 Tarjan SCC/单文件视图 | 零前置契约即可在任意 Python 仓库立即可拦 `frozen` 越界与压制符作弊；对真实 20+ 模块 Python 仓库与 TreviDev 自身运行 `trevidev xray --html` 与 `trevidev diff`，能在 5 秒内定位循环依赖与结构变化，在此真实规模上重测 `S03` |
-| **Phase 2：接口级图协议拍板闭环、玻璃房 Linter、目录同步与薄 UI** | 完整 `Contract Graph` 闭环（先提交接口计划图 / `Contract Delta`，人拍板认可后再编码）+ 公开契约比对与私有调用边上卷抓飞线 + Python `Glass-Box Linter`（`pure/effectful` 与复杂度配额）+ `sys.monitoring` 采样与 `Body-Invariance Lock`（`trevidev harden`）+ `trevidev mcp`（含 `preflight_check`）+ 独立目录整理 Skill（按 `members`/`target_path` 搬迁对齐）+ 薄交互 `trevidev ui`（多级拖拽与手动编辑接口） | Coding Agent 在先图协议后实现模式下完成 TreviDev 自身真实模块开发：未认可前无法绕过协议编码，故意制造跨层飞线或偷改公开签名时被 `trevidev check` 精准拦截；运行 `trevidev harden` 可证明修改前后可执行 AST 零漂移 |
-| **Phase 3：受保护验收闭包、规则棘轮与 C++ 扩展** | 受保护 `Test Oracle` 与 `input_closure_hash` 延迟重验/`Verification Debt` 跟踪 + `Failure Triage` 与 `.trevidev/rules/` `ConstraintProposal` 审批固化 + **第二语言 `C++ LanguageAdapter`**（复用 `S04` `libclang` 管线与 C++ 玻璃房规则）+ `trevidev plan-slices` / `verify-snapshot` 并行切片插槽 | 成功使用同一套图差分与五规则视图同时监督 Python 主项目与 C++ 编译样例；验证因底层内部函数语义变动精确标红上游 `STALE` 测试并在最终门禁清零 |
-| **Phase 4+（远期）：开发模式 Agent 启动与拓扑调度** | 在 `WorkSlice` 与 `verify-snapshot` 之上挂接开发模式原生 Agent 启动与拓扑并发调度上层（不侵入确定性内核，任务返回自动触发快照刷新与门禁清算） | 能按已 Pin 的多级 `Contract Graph` 拓扑自动派发不相交切片并在返回后自动完成偏离/进度刷新与门禁验收 |
+| 实施阶段 | 核心交付能力 | 阶段闭环验收门槛 | 当前状态（2026-12-08） |
+|---|---|---|---|
+| **Phase 1：图协议后端核、零契约护栏与存量测量 MVP** | **零契约护栏优先落地**（`Host Guardrail Pack`：四档 `mutation_lock`、`Capability Whitelist`、防 `# type: ignore` / 跳测作弊、依赖清单锁 + `trevidev init --install-hooks` 毫秒级 `PreToolUse` / `PostToolUse` / `Stop` 钩子）+ 核心 `Contract Graph` 模型与 Graph Mutation API（含 `members` / `target_path`、升/降层与 `reparent`）+ Git 不可变快照捕获 + Python `ast` / `Pyright` `Observation IR`（含依赖边提取）、客观进度/燃尽统计与 Tarjan SCC/单文件视图 | 零前置契约即可在任意 Python 仓库立即可拦 `frozen` 越界与压制符作弊；对真实开源 Python 仓库（`httpx` / `rich` / `pdm`）与 TreviDev 自身运行蒙眼回归与 `trevidev check` | **已完成**（`tests/benchmarks/corpus.yaml` 持久化盲测回归 + `trevidev check --staged` 自举 117/117 PASS） |
+| **Phase 2：接口级图协议拍板闭环、玻璃房 Linter、目录同步与许愿池工作台** | 完整 `Contract Graph` 闭环（先提交接口计划图 / `Contract Delta`，人拍板认可后再编码）+ 公开契约比对与私有调用边上卷抓飞线 + Python `Glass-Box Linter`（`pure/effectful` 与复杂度配额）+ `sys.monitoring` 采样与 `Body-Invariance Lock`（`trevidev harden`）+ `trevidev mcp`（含 `preflight_check`、禁 Agent `unpin`）+ 独立目录整理 Skill（`trevidev-folder-sync`）+ **许愿池工作台 `web` 渲染器**（React Flow + ELK、`许愿 → Pin → 投掷硬币`、`--resume` 多轮会话、FIFO 队列、VS Code 活动栏、Git-Tree 快照版本控制、多项目切换与同源 CSRF 自愈） | Coding Agent 在先图协议后实现模式下完成真实模块开发：未 Pin 前禁止 `implement`，越界或私改 `human_pinned` 被精确拦截；工作台端到端测试与静态门禁零失败 | **已完成**（`tests/test_viewer.py` 20 项工作台/会话/队列/快照/多项目单测与前端 `vite build` 全部通过） |
+| **Phase 3：受保护验收闭包、规则棘轮与 C++ 扩展** | 受保护 `Test Oracle` 与 `input_closure_hash` 延迟重验/`Verification Debt` 跟踪 + `Failure Triage` 与 `.trevidev/rules/` `ConstraintProposal` 审批固化 + **第二语言 `C++ LanguageFrontend`**（复用 `S04` `libclang` 管线与语言绑定静态测试识别 `python_tests.py` / `cpp_tests.py`）+ `trevidev plan-slices` / `verify-snapshot` 并行切片插槽 | 成功使用同一套图差分与五规则视图同时监督 Python 与 C++ 样例；验证全生命周期 6 阶段回归；**待补完 20+ 模块真实项目 S03 人工对照复测、工作台动态边界摘要 Prompt 包装升级、选定高星主题与深浅模式、以及修复模式 CLI 闭环** | **内核已落地，实证收口中**（`tools/run_harness_sim.py` 6 阶段回归与 163 项单测通过；S03 20+ 模块人工复测与 UI 主题/Prompt 升级待收口） |
+| **Phase 4+（远期）：开发模式 Agent 启动与拓扑调度** | 在 `WorkSlice` 与 `verify-snapshot` 之上挂接开发模式原生 Agent 启动与拓扑并发调度上层（不侵入确定性内核，任务返回自动触发快照刷新与门禁清算） | 能按已 Pin 的多级 `Contract Graph` 拓扑自动派发不相交切片并在返回后自动完成偏离/进度刷新与门禁验收 | **规划中**（纯数据切片插槽 `plan-slices` / `verify-snapshot` 已就绪） |
 
 ---
 
