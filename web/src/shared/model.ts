@@ -455,6 +455,23 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
     const expId = expandedMod.design_id;
     const coveredOuterPairs = new Set<string>();
     const acc = new Map<string, ReportEdge>();
+    const issueSeen = new Map<string, Set<string>>();
+    const obsSeen = new Map<string, Set<string>>();
+    const lcaEdgeMap = new Map<string, ReportEdge>(rawEdges.map(e => [`${e.source}->${e.target}`, e]));
+
+    const fileMatchedObservations = (
+      parentEdge: ReportEdge | undefined,
+      srcLookup: Map<string, string>,
+      dstLookup: Map<string, string>,
+      sKey: string,
+      tKey: string,
+    ): ReportEdge['observations'] => {
+      if (!parentEdge || !Array.isArray(parentEdge.observations)) return [];
+      return parentEdge.observations.filter(
+        obs => obs.file && obs.target_file && srcLookup.get(obs.file) === sKey && dstLookup.get(obs.target_file) === tKey,
+      );
+    };
+
     const addCross = (
       s: string,
       t: string,
@@ -479,44 +496,80 @@ export function buildArchModel(payload: ViewerPayload): ArchModel {
           observations: [],
         };
         acc.set(key, cur);
+        issueSeen.set(key, new Set<string>());
+        obsSeen.set(key, new Set<string>());
       }
       cur.count += count;
       cur.modalities.must += modalities.must;
       cur.modalities.may += modalities.may;
       cur.modalities.unknown += modalities.unknown;
       for (const sym of targetSymbols) if (!cur.target_symbols.includes(sym)) cur.target_symbols.push(sym);
-      for (const iss of issues) cur.issues.push(iss);
-      for (const pt of payloadTypes) if (!cur.payload_types.includes(pt)) cur.payload_types.push(pt);
-      for (const obs of observations) cur.observations.push(obs);
-    };
-
-    if (internal.kind === 'files' || expandedMod.isSyntheticGroup) {
-      for (const fe of rawFileEdges) {
-        const sIn = innerLookup.get(fe.source);
-        const tIn = innerLookup.get(fe.target);
-        const sOut = outerLookup.get(fe.source);
-        const tOut = outerLookup.get(fe.target);
-        if (sIn && !tIn && tOut) {
-          addCross(sIn, tOut, fe.count, fe.modalities, fe.target_symbols || [], [], [], []);
-          coveredOuterPairs.add(`${expId}->${tOut}`);
-        } else if (!sIn && tIn && sOut) {
-          addCross(sOut, tIn, fe.count, fe.modalities, fe.target_symbols || [], [], [], []);
-          coveredOuterPairs.add(`${sOut}->${expId}`);
+      const seenIss = issueSeen.get(key)!;
+      for (const iss of issues) {
+        const sig = `${iss.severity}|${iss.code || ''}|${iss.message || ''}|${iss.rationale || ''}`;
+        if (!seenIss.has(sig)) {
+          seenIss.add(sig);
+          cur.issues.push(iss);
         }
       }
-    } else {
-      for (const e of rawEdges) {
-        const sIn = innerLookup.get(e.source);
-        const tIn = innerLookup.get(e.target);
-        const sOut = outerLookup.get(e.source);
-        const tOut = outerLookup.get(e.target);
-        if (sIn && !tIn && tOut) {
-          addCross(sIn, tOut, e.count, e.modalities, e.target_symbols || [], e.issues || [], e.payload_types || [], e.observations || []);
-          coveredOuterPairs.add(`${expId}->${tOut}`);
-        } else if (!sIn && tIn && sOut) {
-          addCross(sOut, tIn, e.count, e.modalities, e.target_symbols || [], e.issues || [], e.payload_types || [], e.observations || []);
-          coveredOuterPairs.add(`${sOut}->${expId}`);
+      for (const pt of payloadTypes) if (!cur.payload_types.includes(pt)) cur.payload_types.push(pt);
+      const seenObs = obsSeen.get(key)!;
+      for (const obs of observations) {
+        const sig = `${obs.file || ''}:${obs.line ?? ''}:${obs.target_file || ''}:${obs.symbol || ''}`;
+        if (!seenObs.has(sig)) {
+          seenObs.add(sig);
+          cur.observations.push(obs);
         }
+      }
+    };
+
+    for (const fe of rawFileEdges) {
+      const sIn = innerLookup.get(fe.source);
+      const tIn = innerLookup.get(fe.target);
+      const sOut = outerLookup.get(fe.source);
+      const tOut = outerLookup.get(fe.target);
+      if (sIn && !tIn && tOut) {
+        const parentEdge = lcaEdgeMap.get(`${expId}->${tOut}`);
+        const matchedObs = fileMatchedObservations(parentEdge, innerLookup, outerLookup, sIn, tOut);
+        addCross(
+          sIn,
+          tOut,
+          fe.count,
+          fe.modalities,
+          fe.target_symbols || [],
+          parentEdge?.issues || [],
+          parentEdge?.payload_types || [],
+          matchedObs,
+        );
+        coveredOuterPairs.add(`${expId}->${tOut}`);
+      } else if (!sIn && tIn && sOut) {
+        const parentEdge = lcaEdgeMap.get(`${sOut}->${expId}`);
+        const matchedObs = fileMatchedObservations(parentEdge, outerLookup, innerLookup, sOut, tIn);
+        addCross(
+          sOut,
+          tIn,
+          fe.count,
+          fe.modalities,
+          fe.target_symbols || [],
+          parentEdge?.issues || [],
+          parentEdge?.payload_types || [],
+          matchedObs,
+        );
+        coveredOuterPairs.add(`${sOut}->${expId}`);
+      }
+    }
+
+    for (const e of rawEdges) {
+      const sIn = innerLookup.get(e.source);
+      const tIn = innerLookup.get(e.target);
+      const sOut = outerLookup.get(e.source);
+      const tOut = outerLookup.get(e.target);
+      if (sIn && !tIn && tOut && !acc.has(`${sIn}->${tOut}`)) {
+        addCross(sIn, tOut, e.count, e.modalities, e.target_symbols || [], e.issues || [], e.payload_types || [], e.observations || []);
+        coveredOuterPairs.add(`${expId}->${tOut}`);
+      } else if (!sIn && tIn && sOut && !acc.has(`${sOut}->${tIn}`)) {
+        addCross(sOut, tIn, e.count, e.modalities, e.target_symbols || [], e.issues || [], e.payload_types || [], e.observations || []);
+        coveredOuterPairs.add(`${sOut}->${expId}`);
       }
     }
     return { crossEdges: Array.from(acc.values()), coveredOuterPairs };

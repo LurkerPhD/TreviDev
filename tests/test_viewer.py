@@ -568,3 +568,88 @@ def test_diff_html_xyflow_embeds_delta_navigation_and_is_xss_safe(tmp_path: Path
     assert decoded["report"]["burn_down"] is not None
     assert "app.py" in decoded["report"]["navigation"]["sources"]
 
+
+def test_container_cross_boundary_edges_resolve_to_child_modules(tmp_path: Path) -> None:
+    node_bin = shutil.which("node")
+    esbuild_bin = Path(__file__).resolve().parents[1] / "web" / "node_modules" / ".bin" / "esbuild"
+    if node_bin is None or not esbuild_bin.is_file():
+        pytest.skip("node or web/node_modules/.bin/esbuild not available")
+
+    model_ts = Path(__file__).resolve().parents[1] / "web" / "src" / "shared" / "model.ts"
+    bundled_js = tmp_path / "model.cjs"
+    subprocess.run(
+        [str(esbuild_bin), str(model_ts), "--bundle", "--platform=node", "--format=cjs", f"--outfile={bundled_js}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    harness = f"""
+const {{ buildArchModel }} = require({json.dumps(str(bundled_js))});
+const payload = {{
+  schema_version: "1.0",
+  renderer: "xyflow",
+  capabilities: {{ mode: "offline", can_export_delta: true, can_preview: false, can_commit: false, can_subscribe: false, can_approve_governance: false, can_sync_folders: false }},
+  report: {{
+    nodes: [
+      {{ design_id: "pkg", name: "Core", module_role: "domain", lane: "Domain", parent: null, members: [], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "pkg.init", name: "Init", module_role: "domain", lane: "Domain", parent: "pkg", members: ["pkg/__init__.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "pkg.client", name: "Client", module_role: "domain", lane: "Domain", parent: "pkg", members: ["pkg/_client.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+      {{ design_id: "transport", name: "Transport", module_role: "domain", lane: "Domain", parent: null, members: ["pkg/_transports/base.py", "pkg/_transports/default.py"], contract_origin: "human_pinned", status: "pinned", language: "python", effect_purity: "effectful", mutation_lock: "unlocked" }},
+    ],
+    edges: [
+      {{
+        source: "pkg",
+        target: "transport",
+        count: 11,
+        modalities: {{ must: 8, may: 3, unknown: 0 }},
+        issues: [{{ severity: "visual_warning", code: "boundary.note", message: "Parent LCA issue" }}],
+        payload_types: ["Request"],
+        target_symbols: ["pkg._transports.base.BaseTransport"],
+        observations: [
+          {{ file: "pkg/__init__.py", line: 10, target_file: "pkg/_transports/base.py", symbol: "BaseTransport", modality: "may" }},
+          {{ file: "pkg/_client.py", line: 31, target_file: "pkg/_transports/default.py", symbol: "HTTPTransport", modality: "must" }},
+        ],
+      }},
+      {{
+        source: "transport",
+        target: "pkg",
+        count: 4,
+        modalities: {{ must: 4, may: 0, unknown: 0 }},
+        issues: [],
+        payload_types: [],
+        target_symbols: ["pkg._client.Client"],
+        observations: [
+          {{ file: "pkg/_transports/base.py", line: 5, target_file: "pkg/_client.py", symbol: "Client", modality: "must" }},
+        ],
+      }},
+    ],
+    file_edges: [
+      {{ source: "pkg/__init__.py", target: "pkg/_transports/base.py", count: 1, modalities: {{ must: 0, may: 1, unknown: 0 }}, target_symbols: ["BaseTransport"] }},
+      {{ source: "pkg/_client.py", target: "pkg/_transports/base.py", count: 4, modalities: {{ must: 2, may: 2, unknown: 0 }}, target_symbols: ["BaseTransport"] }},
+      {{ source: "pkg/_client.py", target: "pkg/_transports/default.py", count: 6, modalities: {{ must: 6, may: 0, unknown: 0 }}, target_symbols: ["HTTPTransport"] }},
+      {{ source: "pkg/_transports/base.py", target: "pkg/_client.py", count: 4, modalities: {{ must: 4, may: 0, unknown: 0 }}, target_symbols: ["Client"] }},
+    ],
+  }},
+}};
+const model = buildArchModel(payload);
+const pkgNode = model.allNodesMap.get("pkg");
+const internal = model.buildInternalModel(pkgNode);
+const outerPeers = model.topNodes.filter(n => n.design_id !== "pkg");
+const res = model.buildCrossBoundaryEdges(pkgNode, internal, outerPeers);
+process.stdout.write(JSON.stringify({{
+  crossEdges: res.crossEdges,
+  coveredOuterPairs: [...res.coveredOuterPairs].sort(),
+}}));
+"""
+    run = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=True)
+    res = json.loads(run.stdout)
+    assert res["coveredOuterPairs"] == ["pkg->transport", "transport->pkg"]
+    by_pair = {f"{e['source']}->{e['target']}": e for e in res["crossEdges"]}
+    assert by_pair["pkg.init->transport"]["count"] == 1
+    assert by_pair["pkg.client->transport"]["count"] == 10
+    assert by_pair["transport->pkg.client"]["count"] == 4
+    assert len(by_pair["pkg.client->transport"]["issues"]) == 1
+    assert len(by_pair["pkg.client->transport"]["observations"]) == 1
+    assert by_pair["pkg.client->transport"]["observations"][0]["file"] == "pkg/_client.py"
+
