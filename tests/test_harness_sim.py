@@ -38,7 +38,23 @@ def test_harness_simulation_deterministic_full_regression(
         "policy.frozen_for_agent",
         "policy.unapproved_change",
         "oracle.unverified",
+        "purity.effect",
+        "glass.untyped",
+        "glass.opaque_type",
+        "glass.dynamic_escape",
+        "fail_loud",
+        "anti_suppression",
     } <= blocked
+
+    warnings = set(report["warning_rule_ids"])  # type: ignore[arg-type]
+    assert {"hollow_test", "ghost_implementation"} <= warnings
+
+    assert by_id["stage2"]["checks"]["git_precommit_hook_blocked"] is True
+    assert by_id["stage2"]["checks"]["subprocess_hook_exit_nonzero"] is True
+    assert by_id["stage4"]["checks"]["slices_disjoint_write_scope"] is True
+    assert by_id["stage5"]["checks"]["constraint_ratchet_applied"] is True
+    assert by_id["stage5"]["checks"]["sync_folders_applied"] is True
+    assert by_id["stage5"]["checks"]["post_sync_check_passed"] is True
 
     assert (out_dir / "index.html").is_file()
     assert (out_dir / "report.json").is_file()
@@ -50,6 +66,7 @@ def test_harness_simulation_deterministic_full_regression(
         "stage1-pinned-baseline.html",
         "stage2-boundary-blocked.html",
         "stage3-feature-diff.html",
+        "stage4-debt-and-slices.html",
         "stage5-final.html",
     ):
         html_path = out_dir / html_name
