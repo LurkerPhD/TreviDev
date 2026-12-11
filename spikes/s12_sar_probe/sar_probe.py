@@ -7,8 +7,8 @@ from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 
-from adh.contracts.models import ObservationIR
-from adh.engine.topology import _components
+from trevidev.contracts.models import ObservationIR
+from trevidev.engine.topology import _components
 
 
 @dataclass(frozen=True)
@@ -589,7 +589,7 @@ def format_sar_markdown(sar: dict[str, object]) -> str:
     gods: list[dict[str, object]] = sar["god_nodes"]  # type: ignore[assignment]
     cycles: list[list[str]] = sar["cycles"]  # type: ignore[assignment]
 
-    lines = ["# ADH SAR Structural Report", "", "## Clusters"]
+    lines = ["# TreviDev SAR Structural Report", "", "## Clusters"]
     for c in clusters:
         lines.append(f"- `{c['cluster_id']}` ({c['name']}, size={c['size']}, cohesion={c['cohesion']}): {', '.join(c['members'])}")  # type: ignore[arg-type]
     lines += ["", "## Support Base", *(f"- `{p}`" for p in support)]

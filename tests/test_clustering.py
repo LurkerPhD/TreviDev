@@ -4,33 +4,33 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from adh.adapters.python import observe
-from adh.contracts.models import ContractGraph
-from adh.engine.analysis import analyze
-from adh.engine.bootstrap import bootstrap_graph
-from adh.engine.clustering import SARParams, format_sar_markdown, run_sar
+from trevidev.adapters.python import observe
+from trevidev.contracts.models import ContractGraph
+from trevidev.engine.analysis import analyze
+from trevidev.engine.bootstrap import bootstrap_graph
+from trevidev.engine.clustering import SARParams, format_sar_markdown, run_sar
 
 
 def _adh_files() -> dict[str, bytes]:
     root = Path(__file__).resolve().parents[1]
-    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted((root / "adh").rglob("*.py"))}
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted((root / "trevidev").rglob("*.py"))}
 
 
 def test_production_sar_determinism_adh_self_measurement_and_blind_mode() -> None:
     files = _adh_files()
-    ir = observe("adh-head", files)
-    entries = {"adh/__main__.py", "adh/interfaces/cli.py"}
+    ir = observe("trevidev-head", files)
+    entries = {"trevidev/__main__.py", "trevidev/interfaces/cli.py"}
     r1 = run_sar(ir, entry_points=entries)
     r2 = run_sar(ir, entry_points=entries)
     r3 = run_sar(ir, entry_points=entries)
     assert json.dumps(r1, sort_keys=True) == json.dumps(r2, sort_keys=True) == json.dumps(r3, sort_keys=True)
     assert format_sar_markdown(r1) == format_sar_markdown(r2)
-    assert "adh/contracts/models.py" in r1["support_base"]
+    assert "trevidev/contracts/models.py" in r1["support_base"]
     assert r1["stats"]["max_cluster_size"] <= 12
 
     report = analyze(ContractGraph(), ir)
     assert "sar" in report
-    models_node = next(n for n in report["nodes"] if n["design_id"] == "adh/contracts/models.py")
+    models_node = next(n for n in report["nodes"] if n["design_id"] == "trevidev/contracts/models.py")
     assert models_node["is_support_base"] is True
     assert isinstance(models_node["cohesion"], float)
 

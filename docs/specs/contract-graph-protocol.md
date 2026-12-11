@@ -1,8 +1,8 @@
-# ADH 图协议规范 v2.1（Contract Graph Protocol）
+# TreviDev 图协议规范 v2.1（Contract Graph Protocol）
 
 **状态**：Normative Specification（v2.1）　**日期**：2026-12-01　**上位文档**：[HLD v2.0](../architecture/hld.md) · [需求规格](requirements.md)
 
-本规范定义 ADH 后端核心产物 `.adh/contracts.yaml`（`Contract Graph`）的 Schema、八项结构不变量、依赖判定算法与变更原语。所有 CLI、Hooks、MCP、目录整理 Skill 与未来 Web 画布均围绕本协议运转。
+本规范定义 TreviDev 后端核心产物 `.trevidev/contracts.yaml`（`Contract Graph`）的 Schema、八项结构不变量、依赖判定算法与变更原语。所有 CLI、Hooks、MCP、目录整理 Skill 与未来 Web 画布均围绕本协议运转。
 
 ## 1. 八项核心协议规则
 
@@ -22,7 +22,7 @@
 4. **严格文件级 `members` 与物理目录解耦**
    - `Module.members` 只接受仓库相对 POSIX 文件路径（如 `src/parser/lexer.py`），**禁止文件内符号切片**；
    - 任意源码文件在全图中最多归属 1 个叶子模块；
-   - 硬门禁与边上卷**实时按 `members` 判归属**，与磁盘当前所在目录无关；`target_path` 声明该模块期望落盘的目录或文件路径，供独立的目录整理 Skill（Phase 2 `adh sync-folders`）按 `current_path != target_path` 确定性搬迁文件并重写 import。
+   - 硬门禁与边上卷**实时按 `members` 判归属**，与磁盘当前所在目录无关；`target_path` 声明该模块期望落盘的目录或文件路径，供独立的目录整理 Skill（Phase 2 `trevidev sync-folders`）按 `current_path != target_path` 确定性搬迁文件并重写 import。
 5. **原生签名 + 语言标签（Language-Tagged Native Signatures）**
    - `Module` 声明 `language: python | cpp`（默认 `python`），子级 `PublicInterface` / `DataType` 自动继承；
    - 接口存单行原生规范化签名字符串，数据类型存 `fields: {name: type_str}`；核心 Schema 不耦合特定语言编译器，语法规范化与等价比对委托给对应 `LanguageAdapter`（`python` 走 `ast`，`cpp` 走 `libclang`）。

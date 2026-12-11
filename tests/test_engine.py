@@ -3,12 +3,12 @@
 import json
 import re
 
-from adh.contracts.models import (
+from trevidev.contracts.models import (
     ContractGraph, DataType, Module, ObservationIR, ObservedEdge, ObservedSymbol, PublicInterface, Relation,
 )
-from adh.engine.analysis import analyze
-from adh.engine.projection import render_html
-from adh.engine.topology import topology
+from trevidev.engine.analysis import analyze
+from trevidev.engine.projection import render_html
+from trevidev.engine.topology import topology
 
 
 PROVENANCE = dict(analyzer="fixture", version="1", snapshot_identity="tree", config_hash="fixture")

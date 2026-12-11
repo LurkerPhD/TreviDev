@@ -1,15 +1,15 @@
-<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:51c7d0441898050c | DO NOT EDIT DIRECTLY -->
+<!-- GENERATED FROM docs/glossary.yaml | source_hash: sha256:da619df4ef3ae35c | DO NOT EDIT DIRECTLY -->
 
-# ADH 全局统一术语表（自动生成）
+# TreviDev 全局统一术语表（自动生成）
 
-> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:51c7d0441898050c`  
+> **权威源**：[glossary.yaml](glossary.yaml) · **HLD 基线**：v2.0 · **Source Hash**：`sha256:da619df4ef3ae35c`  
 > 请勿手工修改本文件；变更术语或枚举请编辑 `docs/glossary.yaml` 后运行 `python3 tools/glossary_sync.py --generate`。
 
 ## 一、核心术语（Core Terms）
 
 | Canonical | 中文 | 类别 | 定义 | HLD 位置 |
 |---|---|---|---|---|
-| `Project` | 工程 | `entity` | 受 ADH 监督的 Git 仓库工程及其 .adh/ 控制平面上下文 | §3.1, §10.1 |
+| `Project` | 工程 | `entity` | 受 TreviDev 监督的 Git 仓库工程及其 .trevidev/ 控制平面上下文 | §3.1, §10.1 |
 | `Node` | 节点 | `entity` | 工程模型中具备独立边界或语义的对象（如模块、数据类型、公开接口、受保护测试） | §4.1–§4.3 |
 | `Relation` | 关系 | `entity` | 对象或模块之间具有明确方向与语义的连接边（依赖、产出/消费、禁止依赖） | §4.1, §7.1 |
 | `Task` | 任务 | `entity` | 针对工程对象或拓扑切片待执行的一轮开发或硬化活动（与持久受管节点严格分离） | §4.3, §9.3 |
@@ -25,7 +25,7 @@
 | `Managed Object` | 受管对象 | `object_tier` | 具备永久 design_id、契约来源属性与治理策略的核心受管契约对象 | §4.3 |
 | `Observed Object` | 观测对象 | `object_tier` | 从源码不可变快照中静态提取、可随时重建的符号与关系索引对象 | §4.3 |
 | `Analysis Object` | 分析对象 | `object_tier` | 针对特定快照按需计算的 SCC 分量、AST/CFG 等瞬态分析产物，不污染受管主数据 | §4.3, §6.3 |
-| `design_id` | 永久工程身份 | `identity` | ADH 中受管对象的稳定主键，不随源码文件搬迁而改变；重命名需显式变更或经 Linter 校验的 @adh 锚点 | §4.3 |
+| `design_id` | 永久工程身份 | `identity` | TreviDev 中受管对象的稳定主键，不随源码文件搬迁而改变；重命名需显式变更或经 Linter 校验的 @trevidev 锚点 | §4.3 |
 | `symbol_identity` | 工具链符号身份 | `identity` | 编译器或静态分析器提供的符号定位符（如 Python 全限定符号 / Clang USR / SCIP），重命名或改签名时可变化 | §4.3, §6.1 |
 | `snapshot_identity` | 不可变快照身份 | `identity` | 静态观测与门禁验证所针对的确定性输入快照标识（如私有 index 生成的 Git Tree OID） | §4.3, §6.2 |
 | `spec_revision` | 设计定义版本 | `versioning` | 仅当 Contract Graph 发生语义变更时递增，避免状态或缓存刷新污染设计基线 | §3.1, §4.3 |
@@ -55,28 +55,28 @@
 
 | 枚举名 | 允许值（Closed Set） | 绑定代码符号 |
 |---|---|---|
-| `relation_kind` | `depends_on`, `produces`, `consumes`, `forbidden_dependency` | `adh/contracts/vocabulary.py:RelationKind` |
-| `observation_kind` | `import`, `call` | `adh/contracts/vocabulary.py:ObservationKind` |
-| `contract_status` | `observed`, `draft`, `pinned`, `pending_delete` | `adh/contracts/vocabulary.py:ContractStatus` |
-| `module_role` | `domain_core`, `domain`, `infrastructure` | `adh/contracts/vocabulary.py:ModuleRole` |
-| `effect_purity` | `pure`, `effectful` | `adh/contracts/vocabulary.py:EffectPurity` |
-| `contract_origin` | `human_pinned`, `agent_assumed` | `adh/contracts/vocabulary.py:ContractOrigin` |
-| `onboarding_tier` | `observed_legacy`, `glass_box_strict` | `adh/contracts/vocabulary.py:OnboardingTier` |
-| `mutation_lock` | `unlocked`, `contract_pinned`, `append_only`, `frozen` | `adh/contracts/vocabulary.py:MutationLock` |
-| `guardrail_severity` | `hard_block`, `visual_warning` | `adh/contracts/vocabulary.py:GuardrailSeverity` |
-| `governance_coverage` | `required_upfront`, `optional`, `observed_post_hoc` | `adh/contracts/vocabulary.py:GovernanceCoverage`, `spikes/s01_design_ir/ir_linter.py:Coverage` |
-| `change_authority` | `human_approval`, `planner_approval`, `executor_self_amend` | `adh/contracts/vocabulary.py:ChangeAuthority`, `spikes/s01_design_ir/ir_linter.py:ChangeAuthority` |
-| `analysis_method` | `syntactic`, `static_semantic`, `dynamic`, `inferred` | `adh/contracts/vocabulary.py:AnalysisMethod` |
-| `relation_modality` | `must`, `may`, `unknown` | `adh/contracts/vocabulary.py:RelationModality` |
-| `soundness` | `sound`, `unsound` | `adh/contracts/vocabulary.py:Soundness`, `spikes/s04_symbol_mapping/mapper.py:SOUNDNESS` |
-| `completeness` | `complete`, `partial` | `adh/contracts/vocabulary.py:Completeness` |
-| `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN`, `EXTRA` | `adh/contracts/vocabulary.py:MappingVerdict` |
-| `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | `adh/contracts/vocabulary.py:DependencyMilestone`, `spikes/s05_parallel_integration/integration.py:MILESTONES` |
-| `agent_access_mode` | `Observer`, `Cooperative`, `Managed` | `adh/contracts/vocabulary.py:AgentAccessMode` |
-| `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `adh/contracts/vocabulary.py:EvidenceValidity`, `spikes/s09_verification_triage/gate_triage.py:VALIDITY`, `spikes/s06_evidence_invalidation/invalidation.py:EVIDENCE_VALIDITY` |
-| `evidence_result` | `passed`, `failed`, `inconclusive` | `adh/contracts/vocabulary.py:EvidenceResult`, `spikes/s09_verification_triage/gate_triage.py:RESULT` |
-| `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | `adh/contracts/vocabulary.py:RevalidationScheduling`, `spikes/s06_evidence_invalidation/invalidation.py:REVALIDATION_STATES` |
-| `triage_classification` | `implementation_defect`, `test_defect`, `spec_ambiguity`, `spec_defect`, `integration_conflict`, `environment_failure`, `infrastructure_failure`, `flaky_test`, `unknown` | `adh/contracts/vocabulary.py:TriageClassification`, `spikes/s09_verification_triage/gate_triage.py:ROUTES` |
+| `relation_kind` | `depends_on`, `produces`, `consumes`, `forbidden_dependency` | `trevidev/contracts/vocabulary.py:RelationKind` |
+| `observation_kind` | `import`, `call` | `trevidev/contracts/vocabulary.py:ObservationKind` |
+| `contract_status` | `observed`, `draft`, `pinned`, `pending_delete` | `trevidev/contracts/vocabulary.py:ContractStatus` |
+| `module_role` | `domain_core`, `domain`, `infrastructure` | `trevidev/contracts/vocabulary.py:ModuleRole` |
+| `effect_purity` | `pure`, `effectful` | `trevidev/contracts/vocabulary.py:EffectPurity` |
+| `contract_origin` | `human_pinned`, `agent_assumed` | `trevidev/contracts/vocabulary.py:ContractOrigin` |
+| `onboarding_tier` | `observed_legacy`, `glass_box_strict` | `trevidev/contracts/vocabulary.py:OnboardingTier` |
+| `mutation_lock` | `unlocked`, `contract_pinned`, `append_only`, `frozen` | `trevidev/contracts/vocabulary.py:MutationLock` |
+| `guardrail_severity` | `hard_block`, `visual_warning` | `trevidev/contracts/vocabulary.py:GuardrailSeverity` |
+| `governance_coverage` | `required_upfront`, `optional`, `observed_post_hoc` | `trevidev/contracts/vocabulary.py:GovernanceCoverage`, `spikes/s01_design_ir/ir_linter.py:Coverage` |
+| `change_authority` | `human_approval`, `planner_approval`, `executor_self_amend` | `trevidev/contracts/vocabulary.py:ChangeAuthority`, `spikes/s01_design_ir/ir_linter.py:ChangeAuthority` |
+| `analysis_method` | `syntactic`, `static_semantic`, `dynamic`, `inferred` | `trevidev/contracts/vocabulary.py:AnalysisMethod` |
+| `relation_modality` | `must`, `may`, `unknown` | `trevidev/contracts/vocabulary.py:RelationModality` |
+| `soundness` | `sound`, `unsound` | `trevidev/contracts/vocabulary.py:Soundness`, `spikes/s04_symbol_mapping/mapper.py:SOUNDNESS` |
+| `completeness` | `complete`, `partial` | `trevidev/contracts/vocabulary.py:Completeness` |
+| `mapping_verdict` | `MATCHED`, `CANDIDATE_REMAP`, `MISMATCHED`, `MISSING`, `UNKNOWN`, `EXTRA` | `trevidev/contracts/vocabulary.py:MappingVerdict` |
+| `dependency_milestone` | `CONTRACT_APPROVED`, `INTERFACE_AVAILABLE`, `LINKABLE_AVAILABLE`, `BEHAVIOR_VERIFIED` | `trevidev/contracts/vocabulary.py:DependencyMilestone`, `spikes/s05_parallel_integration/integration.py:MILESTONES` |
+| `agent_access_mode` | `Observer`, `Cooperative`, `Managed` | `trevidev/contracts/vocabulary.py:AgentAccessMode` |
+| `evidence_validity` | `VALID`, `STALE`, `UNKNOWN` | `trevidev/contracts/vocabulary.py:EvidenceValidity`, `spikes/s09_verification_triage/gate_triage.py:VALIDITY`, `spikes/s06_evidence_invalidation/invalidation.py:EVIDENCE_VALIDITY` |
+| `evidence_result` | `passed`, `failed`, `inconclusive` | `trevidev/contracts/vocabulary.py:EvidenceResult`, `spikes/s09_verification_triage/gate_triage.py:RESULT` |
+| `revalidation_scheduling` | `Deferred`, `Queued`, `Running`, `Completed` | `trevidev/contracts/vocabulary.py:RevalidationScheduling`, `spikes/s06_evidence_invalidation/invalidation.py:REVALIDATION_STATES` |
+| `triage_classification` | `implementation_defect`, `test_defect`, `spec_ambiguity`, `spec_defect`, `integration_conflict`, `environment_failure`, `infrastructure_failure`, `flaky_test`, `unknown` | `trevidev/contracts/vocabulary.py:TriageClassification`, `spikes/s09_verification_triage/gate_triage.py:ROUTES` |
 
 ## 三、已废弃 / 禁用别名（Deprecated Aliases）
 

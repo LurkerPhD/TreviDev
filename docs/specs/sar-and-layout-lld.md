@@ -8,11 +8,11 @@
 
 ## 0. 作用域与核心不变量
 
-1. **纯核隔离**：所有聚类、度量与布局计算均位于 `adh/engine/`（`effect_purity: pure`），严禁文件 I/O、环境变量读取、网络调用或子进程调用。
-2. **零外部重依赖**：仅使用 Python 3.12+ 标准库与现有 `adh/contracts/` 模型，不引入 `igraph`、`leidenalg`、`graspologic`、`networkx` 或 Node 布局库。
+1. **纯核隔离**：所有聚类、度量与布局计算均位于 `trevidev/engine/`（`effect_purity: pure`），严禁文件 I/O、环境变量读取、网络调用或子进程调用。
+2. **零外部重依赖**：仅使用 Python 3.12+ 标准库与现有 `trevidev/contracts/` 模型，不引入 `igraph`、`leidenalg`、`graspologic`、`networkx` 或 Node 布局库。
 3. **Bit-for-Bit 确定性**：同一不可变快照输入 `(files, ObservationIR, ContractGraph?, layout?)` 在跨机器、跨进程多次运行时，必须产生完全一致的簇集合、稳定 `cluster_id`、结构指标、几何坐标与 SVG/HTML 字节序列（所有遍历按 POSIX 路径字典序规范化，所有平局按字典序打破）。
 4. **静态类型与复杂度红线**：所有新增代码必须通过 `strict_typing: true`（0 `Any`、0 动态逃逸、0 Pyright 错误、0 `# type: ignore`），单文件可执行行数 `<= 350`，单函数圈复杂度 `<= 12`。
-5. **与既有 `topology.py` 的分工**：保留 `adh/engine/topology.py` 中的迭代 Tarjan SCC（`_components`）与 Condensation DAG 最长路分层（`_heights`）；本规格替换其中单步无向模块度函数 `_communities`，将其升级为 4 阶段确定性 SAR 流水线，并补齐几何布局引擎。
+5. **与既有 `topology.py` 的分工**：保留 `trevidev/engine/topology.py` 中的迭代 Tarjan SCC（`_components`）与 Condensation DAG 最长路分层（`_heights`）；本规格替换其中单步无向模块度函数 `_communities`，将其升级为 4 阶段确定性 SAR 流水线，并补齐几何布局引擎。
 
 ---
 
@@ -46,13 +46,13 @@ class FileGraph:
 
 ---
 
-## 2. 四阶段确定性 SAR 模块划分（`adh/engine/clustering.py`）
+## 2. 四阶段确定性 SAR 模块划分（`trevidev/engine/clustering.py`）
 
 ### 2.1 执行作用域
 
 SAR 引擎支持两种调用模式：
-- **全仓模式（Whole-Repo Mode）**：用于 `adh observe` 无契约冷启动与陌生仓库 X-Ray，输入全仓文件图。
-- **模块内下钻模式（Intra-Module Drill-Down Mode）**：用于 Web 视图展开任意粗粒度 `Module`（默认阈值 `len(members) > 4`，如包含 14 个文件的 `adh/interfaces`）。此时将诱导子图限制在 `members` 内部，并将跨出该模块的外部调用投影为外部上下文统计。
+- **全仓模式（Whole-Repo Mode）**：用于 `trevidev observe` 无契约冷启动与陌生仓库 X-Ray，输入全仓文件图。
+- **模块内下钻模式（Intra-Module Drill-Down Mode）**：用于 Web 视图展开任意粗粒度 `Module`（默认阈值 `len(members) > 4`，如包含 14 个文件的 `trevidev/interfaces`）。此时将诱导子图限制在 `members` 内部，并将跨出该模块的外部调用投影为外部上下文统计。
 
 ### 2.2 默认超参数表
 
@@ -109,7 +109,7 @@ SAR 引擎支持两种调用模式：
 
 1. **锚点文件（Anchor）**：簇内按 `(internal_degree + betweenness, -path_depth, path)` 选出唯一核心文件 $a^*$（若由 Stage 2 门面封装产生，直接沿用门面入口）。
 2. **稳定 `cluster_id`**：
-   - 取锚点文件去扩展名路径或公共目录前缀：`cluster:<anchor_stem>`（如 `cluster:adh/interfaces/workflow`）；若发生碰撞，按成员最小路径后缀唯一消歧。
+   - 取锚点文件去扩展名路径或公共目录前缀：`cluster:<anchor_stem>`（如 `cluster:trevidev/interfaces/workflow`）；若发生碰撞，按成员最小路径后缀唯一消歧。
    - **稳定性**：单文件增删只要不改变主导锚点文件，`cluster_id` 跨提交保持不变。
 3. **人类可读名称**：
    - 若簇内 $\ge 70\%$ 文件共享同一直接父目录 `<dir>`：`<dir> · <anchor_name>`（例：`interfaces · workflow`）；
@@ -117,7 +117,7 @@ SAR 引擎支持两种调用模式：
 
 ---
 
-## 3. 高层结构度量与异常诊断（`adh/engine/clustering.py`）
+## 3. 高层结构度量与异常诊断（`trevidev/engine/clustering.py`）
 
 基于最终划分 $\mathcal{P}$ 与 `FileGraph` 确定性产出以下结构指标：
 
@@ -141,9 +141,9 @@ SAR 引擎支持两种调用模式：
 
 ---
 
-## 4. 反蜘蛛网确定性布局与双层下钻（`adh/engine/layout.py` + `projection.py`）
+## 4. 反蜘蛛网确定性布局与双层下钻（`trevidev/engine/layout.py` + `projection.py`）
 
-彻底替换当前 [projection.py](file:///home/lurker/ADH/adh/engine/projection.py) 的“Flexbox 堆卡片 + Canvas 贝塞尔盲连 + 默认隐藏 infra 边”，在纯 Python 引擎中计算确定性几何坐标与路由，再由 HTML 渲染为**高信息密度内联 SVG + 交互工作台**。
+彻底替换当前 [projection.py](file:///home/lurker/TreviDev/trevidev/engine/projection.py) 的“Flexbox 堆卡片 + Canvas 贝塞尔盲连 + 默认隐藏 infra 边”，在纯 Python 引擎中计算确定性几何坐标与路由，再由 HTML 渲染为**高信息密度内联 SVG + 交互工作台**。
 
 ### 4.1 四步 Sugiyama 分层布局流水线
 
@@ -173,7 +173,7 @@ SAR 引擎支持两种调用模式：
 
 ### 4.2 可单元验证的几何不变式（Deterministic Layout Self-Check）
 
-`adh/engine/layout.py` 暴露纯函数 `compute_layout(report, expanded_modules) -> LayoutScene` 与 `verify_layout(scene) -> list[str]`，强制校验并测试以下 3 条硬指标：
+`trevidev/engine/layout.py` 暴露纯函数 `compute_layout(report, expanded_modules) -> LayoutScene` 与 `verify_layout(scene) -> list[str]`，强制校验并测试以下 3 条硬指标：
 1. **零节点重叠**：任意两个可见节点/容器包围盒（同层非父子关系）交集面积为 `0`。
 2. **零边穿无关节点**：正交线段除起止端点外，不与任何非起止节点的包围盒内部相交。
 3. **幂等性**：连续两次调用 `compute_layout` 产出的 JSON 序列化结果逐字节相等。
@@ -186,21 +186,21 @@ SAR 引擎支持两种调用模式：
 
 | 文件 | 模块归属 | 职责 | 约束 |
 |---|---|---|---|
-| `adh/engine/clustering.py` | `engine` (`pure`) | `FileGraph` 构图、4 阶段 SAR 聚类、`cohesion` / `bridge_nodes` / `surprising_edges` / `god_nodes` / `format_sar_markdown` | `<= 350` 可执行行，圈复杂度 `<= 12` |
-| `adh/engine/layout.py` | `engine` (`pure`) | Sugiyama 分层、Barycenter 降交叉、嵌套包围盒、端口分散、正交避障路由、`verify_layout` | `<= 350` 可执行行，圈复杂度 `<= 12` |
-| `adh/engine/analysis.py` | `engine` (`pure`) | 在 `analyze()` 中接入 `sar` 结果与节点内联契约/内聚度摘要 | 保持纯函数 |
-| `adh/engine/bootstrap.py` | `engine` (`pure`) | `adh observe` 无契约冷启动优先使用 SAR 聚类生成层级模块草稿 | 保持纯函数 |
-| `adh/engine/projection.py` | `engine` (`pure`) | 消费 `LayoutScene` 输出内联 SVG + 契约卡片开关 + 双击/点击模块双层下钻 | 保持单文件离线可用 |
+| `trevidev/engine/clustering.py` | `engine` (`pure`) | `FileGraph` 构图、4 阶段 SAR 聚类、`cohesion` / `bridge_nodes` / `surprising_edges` / `god_nodes` / `format_sar_markdown` | `<= 350` 可执行行，圈复杂度 `<= 12` |
+| `trevidev/engine/layout.py` | `engine` (`pure`) | Sugiyama 分层、Barycenter 降交叉、嵌套包围盒、端口分散、正交避障路由、`verify_layout` | `<= 350` 可执行行，圈复杂度 `<= 12` |
+| `trevidev/engine/analysis.py` | `engine` (`pure`) | 在 `analyze()` 中接入 `sar` 结果与节点内联契约/内聚度摘要 | 保持纯函数 |
+| `trevidev/engine/bootstrap.py` | `engine` (`pure`) | `trevidev observe` 无契约冷启动优先使用 SAR 聚类生成层级模块草稿 | 保持纯函数 |
+| `trevidev/engine/projection.py` | `engine` (`pure`) | 消费 `LayoutScene` 输出内联 SVG + 契约卡片开关 + 双击/点击模块双层下钻 | 保持单文件离线可用 |
 
 ### 5.2 实证验收门槛（Pass Gates）
 
-1. **ADH 自举实测门禁**：对 `/home/lurker/ADH` 自身运行 `SAR` 流水线：
-   - `adh/contracts/models.py` 被 Stage 1 准确识别为 `support_base`；
-   - `adh/adapters/python.py` 在 Stage 2 支配树中封装 `python_facts.py` + `python_index.py`；`cpp.py` 封装 `cpp_build.py`；
-   - `adh/interfaces`（14 文件）在模块内下钻模式下切分为高内聚子簇（CLI/Workflow、MCP、UI Workbench 等），平局与重复运行结果 100% 一致。
-2. **几何零缺陷门禁**：在 `ADH` 自身全展开态与折叠态下运行 `verify_layout(scene)` 返回 `[]`（0 节点重叠、0 边穿无关节点）。
+1. **TreviDev 自举实测门禁**：对 `/home/lurker/TreviDev` 自身运行 `SAR` 流水线：
+   - `trevidev/contracts/models.py` 被 Stage 1 准确识别为 `support_base`；
+   - `trevidev/adapters/python.py` 在 Stage 2 支配树中封装 `python_facts.py` + `python_index.py`；`cpp.py` 封装 `cpp_build.py`；
+   - `trevidev/interfaces`（14 文件）在模块内下钻模式下切分为高内聚子簇（CLI/Workflow、MCP、UI Workbench 等），平局与重复运行结果 100% 一致。
+2. **几何零缺陷门禁**：在 `TreviDev` 自身全展开态与折叠态下运行 `verify_layout(scene)` 返回 `[]`（0 节点重叠、0 边穿无关节点）。
 3. **全仓工程门禁**：
    - `python3 tools/glossary_sync.py --check` 通过；
-   - `pyright --pythonpath "$(which python3)" adh` 0 错误、0 `# type: ignore`；
+   - `pyright --pythonpath "$(which python3)" trevidev` 0 错误、0 `# type: ignore`；
    - `pytest -q tests` 与全部 Spike 测试 0 失败；
-   - `python3 -m adh check --staged` 通过（`84+` 契约全对齐）。
+   - `python3 -m trevidev check --staged` 通过（`84+` 契约全对齐）。

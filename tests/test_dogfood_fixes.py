@@ -10,20 +10,20 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.contracts.models import ContractGraph, DataType, GuardrailConfig, Module, PublicInterface
-from adh.contracts.ownership import effective_status
-from adh.engine.analysis import analyze
-from adh.engine.folders import plan_folders
-from adh.engine.hardening import check_body_invariance
-from adh.engine.mutations import apply_delta
-from adh.engine.projection import render_html
-from adh.interfaces.cli import app
-from adh.interfaces.mcp import Cooperation
-from adh.interfaces.workflow import inspect_readonly, inspect_snapshot, update_graph
-from adh.rules.evaluate import evaluate
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.contracts.models import ContractGraph, DataType, GuardrailConfig, Module, PublicInterface
+from trevidev.contracts.ownership import effective_status
+from trevidev.engine.analysis import analyze
+from trevidev.engine.folders import plan_folders
+from trevidev.engine.hardening import check_body_invariance
+from trevidev.engine.mutations import apply_delta
+from trevidev.engine.projection import render_html
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.mcp import Cooperation
+from trevidev.interfaces.workflow import inspect_readonly, inspect_snapshot, update_graph
+from trevidev.rules.evaluate import evaluate
+from trevidev.storage import config
 
 
 def _init_repo(repo: Path) -> None:
@@ -114,7 +114,7 @@ def test_approve_oracle_unblocks_staged_commit_for_exact_content(tmp_path: Path,
         ],
         approved=True,
     )
-    git.git(tmp_path, "add", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml", ".gitignore", "mod.py")
+    git.git(tmp_path, "add", ".trevidev/contracts.yaml", ".trevidev/layout.json", ".trevidev/rules/guardrails.yaml", ".gitignore", "mod.py")
     git.git(tmp_path, "commit", "-m", "baseline")
 
     test_file = tmp_path / "tests/protected/test_mod.py"
@@ -164,18 +164,18 @@ def test_post_tool_use_ignores_visual_warning_and_blocks_hard_block(tmp_path: Pa
         ],
         approved=False,
     )
-    git.git(tmp_path, "add", ".adh", ".gitignore", "m.py")
+    git.git(tmp_path, "add", ".trevidev", ".gitignore", "m.py")
     git.git(tmp_path, "commit", "-m", "draft baseline")
 
     (tmp_path / "m.py").write_text("def f(x: int, y: int = 0) -> int:\n    return x + y\n")
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
     payload = json.dumps({"cwd": str(tmp_path), "tool_name": "Edit", "tool_input": {"file_path": "m.py"}})
-    p1 = subprocess.run([sys.executable, "-m", "adh", "hook", "PostToolUse", "--json"],
+    p1 = subprocess.run([sys.executable, "-m", "trevidev", "hook", "PostToolUse", "--json"],
                         cwd=tmp_path, env=env, input=payload, text=True, capture_output=True)
     assert p1.returncode == 0, p1.stdout + p1.stderr
 
     (tmp_path / "m.py").write_text("def f(x: int) -> int:\n    return x  # noqa\n")
-    p2 = subprocess.run([sys.executable, "-m", "adh", "hook", "PostToolUse", "--json"],
+    p2 = subprocess.run([sys.executable, "-m", "trevidev", "hook", "PostToolUse", "--json"],
                         cwd=tmp_path, env=env, input=payload, text=True, capture_output=True)
     assert p2.returncode == 2
 

@@ -1,7 +1,7 @@
-import type { AdhHost, GraphOp, ViewerCapabilities, ViewerPayload } from './types';
+import type { TreviDevHost, GraphOp, ViewerCapabilities, ViewerPayload } from './types';
 
 export function readPayload(): ViewerPayload {
-  const el = document.getElementById('adh-viewer-payload');
+  const el = document.getElementById('trevidev-viewer-payload');
   if (!el || !el.textContent) {
     return {
       schema_version: '1.0',
@@ -22,7 +22,7 @@ export function readPayload(): ViewerPayload {
   return JSON.parse(el.textContent) as ViewerPayload;
 }
 
-export function createOfflineStubHost(initialPayload: ViewerPayload): AdhHost {
+export function createOfflineStubHost(initialPayload: ViewerPayload): TreviDevHost {
   const stagedOps: GraphOp[] = [];
   const caps: ViewerCapabilities = Object.assign(
     {
@@ -63,7 +63,7 @@ export function createOfflineStubHost(initialPayload: ViewerPayload): AdhHost {
         mode: 'offline_stub',
         operations: list,
         summary: { count: list.length, ops: list.map(o => o.op) },
-        message: '离线模式预览：导出 delta.json 后在终端执行 adh graph apply-delta delta.json --approve 完成校验与提交。',
+        message: '离线模式预览：导出 delta.json 后在终端执行 trevidev graph apply-delta delta.json --approve 完成校验与提交。',
       };
     },
     async commitDelta(ops?: GraphOp[]) {
@@ -74,7 +74,7 @@ export function createOfflineStubHost(initialPayload: ViewerPayload): AdhHost {
         mode: 'offline_stub',
         operations: list,
         delta_json: deltaJson,
-        cli_command: 'adh graph apply-delta delta.json --approve',
+        cli_command: 'trevidev graph apply-delta delta.json --approve',
         message: '已生成标准 GraphOp[] 变更文件，可通过终端命令提交给后端校验落盘。',
       };
     },
@@ -98,13 +98,13 @@ export function updateViewerApiPayload(nextPayload: ViewerPayload): void {
   currentApiPayload = nextPayload;
 }
 
-export function ensureHost(payload: ViewerPayload): AdhHost {
-  if (!window.ADH_HOST) {
-    window.ADH_HOST = createOfflineStubHost(payload);
+export function ensureHost(payload: ViewerPayload): TreviDevHost {
+  if (!window.TREVIDEV_HOST) {
+    window.TREVIDEV_HOST = createOfflineStubHost(payload);
   }
   currentApiPayload = payload;
-  const host = window.ADH_HOST;
-  window.ADH_VIEWER_API = {
+  const host = window.TREVIDEV_HOST;
+  window.TREVIDEV_VIEWER_API = {
     schemaVersion: payload.schema_version || '1.0',
     renderer: payload.renderer || 'unknown',
     getPayload: () => currentApiPayload || payload,

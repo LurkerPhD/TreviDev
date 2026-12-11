@@ -4,15 +4,15 @@
 
 The slice planner and immutable candidate gate landed in `73b97a3`. The planner emits disjoint file lists, pinned signatures and prerequisite milestones. The gate reads a full Git object ID and compares it to the baseline. It rejects edits outside the selected slice and missing prerequisite evidence.
 
-Commit `055826d` adds forbidden-dependency proposals to the local CLI and MCP. A proposal is a preview. The local reviewer approves its exact digest to write the graph relation and its receipt under `.adh/rules/constraints/`. The gate blocks removal or alteration of a committed receipt.
+Commit `055826d` adds forbidden-dependency proposals to the local CLI and MCP. A proposal is a preview. The local reviewer approves its exact digest to write the graph relation and its receipt under `.trevidev/rules/constraints/`. The gate blocks removal or alteration of a committed receipt.
 
 ## Approved integration on main
 
-The candidate adds protected Python and C++ test execution, closure-specific evidence and verification debt, bounded failure triage, libclang observations and linked-artifact checks. Protected Python tests are linked through trusted static imports. Explicit v2.1 OracleContract paths and targets cover black-box tests. The candidate source is in the independent local checkout `.adh_tmp/phase3-candidate/`. Its portable patch is `.adh_tmp/phase3-integration.patch`, SHA-256 `f9793c242214215331f8ca14201696d99852924a0b3b7d91890887ba6ac667c8`.
+The candidate adds protected Python and C++ test execution, closure-specific evidence and verification debt, bounded failure triage, libclang observations and linked-artifact checks. Protected Python tests are linked through trusted static imports. Explicit v2.1 OracleContract paths and targets cover black-box tests. The candidate source is in the independent local checkout `.trevidev_tmp/phase3-candidate/`. Its portable patch is `.trevidev_tmp/phase3-integration.patch`, SHA-256 `f9793c242214215331f8ca14201696d99852924a0b3b7d91890887ba6ac667c8`.
 
-On 2026-12-02 the reviewer approved snapshot `d7611ee` and its execution permissions. Commit `98e6b66` adds `adh/adapters/cpp.py` and `adh/adapters/oracles.py` to the `subprocess` and `tempfile` allowlists and maps the Python import `clang` to the declared distribution `libclang`. The local graph approval command then applied the [Contract Delta](../specs/phase3-contract-delta.yaml) to revision 6 and recorded revision 7. Three operations extend module membership, five declare cross-module interfaces and two extend observed record types.
+On 2026-12-02 the reviewer approved snapshot `d7611ee` and its execution permissions. Commit `98e6b66` adds `trevidev/adapters/cpp.py` and `trevidev/adapters/oracles.py` to the `subprocess` and `tempfile` allowlists and maps the Python import `clang` to the declared distribution `libclang`. The local graph approval command then applied the [Contract Delta](../specs/phase3-contract-delta.yaml) to revision 6 and recorded revision 7. Three operations extend module membership, five declare cross-module interfaces and two extend observed record types.
 
-The main repository retains the immutable candidate tree `d7611ee912fab1b888727fe1bca5e3d3863125ad` under the local Git reference `refs/adh/proposals/phase3-d7611ee`. It remains available for inspection if the temporary checkout is removed. The portable patch contains the configuration, production sources and tests relative to tree `8e3a2480c5d0defeec0e23a0a623a33428d1b0f5`.
+The main repository retains the immutable candidate tree `d7611ee912fab1b888727fe1bca5e3d3863125ad` under the local Git reference `refs/trevidev/proposals/phase3-d7611ee`. It remains available for inspection if the temporary checkout is removed. The portable patch contains the configuration, production sources and tests relative to tree `8e3a2480c5d0defeec0e23a0a623a33428d1b0f5`.
 
 ## What the fixtures exercise
 

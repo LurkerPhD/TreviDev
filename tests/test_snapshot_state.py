@@ -1,5 +1,5 @@
-from adh.adapters import git
-from adh.storage.state import Store
+from trevidev.adapters import git
+from trevidev.storage.state import Store
 
 
 def test_private_capture_preserves_index_status_including_partially_staged_changes(tmp_path):
@@ -9,7 +9,7 @@ def test_private_capture_preserves_index_status_including_partially_staged_chang
     assert not (tmp_path / ".git/index").exists()
     (tmp_path / "file name.py").write_bytes(b"value=1\n")
     git.git(tmp_path, "add", "--", "file name.py")
-    git.git(tmp_path, "-c", "user.name=ADH", "-c", "user.email=test@example.invalid", "commit", "-m", "base")
+    git.git(tmp_path, "-c", "user.name=TreviDev", "-c", "user.email=test@example.invalid", "commit", "-m", "base")
     file = tmp_path / "file name.py"
     file.write_bytes(b"value=2\n")
     git.git(tmp_path, "add", "--", file.name)

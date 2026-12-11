@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "codemap-adh"
+name = "trevidev"
 version = "0.1.0"
-description = "Deterministic architecture supervision for Git snapshots"
+description = "许愿池 (TreviDev) — Deterministic architecture supervision and agent harness for Git snapshots"
 requires-python = ">=3.12"
 dependencies = ["pydantic>=2,<3", "PyYAML>=6", "typer>=0.15,<1"]
 
@@ -17,10 +17,10 @@ test = ["pytest>=8", "httpx", "fastapi", "libclang"]
 all = ["pytest>=8", "pyright", "libclang", "fastapi", "httpx"]
 
 [project.scripts]
-adh = "adh.interfaces.cli:main"
+trevidev = "trevidev.interfaces.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["adh*"]
+include = ["trevidev*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "tools", "spikes"]

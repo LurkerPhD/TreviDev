@@ -140,7 +140,7 @@ def merge_branch(repo: Path, base: str | None = None, *, fetch: bool = True,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Enforce ADH Git branching and merge contract.")
+    parser = argparse.ArgumentParser(description="Enforce TreviDev Git branching and merge contract.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="Inspect branch state and merge strategy")
     mode.add_argument("--merge", action="store_true", help="Rebase onto base and merge into main")

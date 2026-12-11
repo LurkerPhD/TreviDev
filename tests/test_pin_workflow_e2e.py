@@ -8,11 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.interfaces.cli import app
-from adh.interfaces.hooks import handle as hook_handle
-from adh.interfaces.mcp import Session
-from adh.interfaces.workbench import create_app
+from trevidev.adapters import git
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.hooks import handle as hook_handle
+from trevidev.interfaces.mcp import Session
+from trevidev.interfaces.workbench import create_app
 
 
 def _mcp_call(session: Session, req_id: int, tool: str, arguments: dict[str, object]) -> dict[str, object]:
@@ -35,7 +35,7 @@ def _init_mcp_session(repo: Path) -> Session:
 
 
 def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import adh.interfaces  # noqa: F401
+    import trevidev.interfaces  # noqa: F401
 
     dist_bundle = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not dist_bundle.is_file():
@@ -65,7 +65,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
     runner = CliRunner()
 
-    # 1. Initialize ADH with hooks
+    # 1. Initialize TreviDev with hooks
     init_res = runner.invoke(app, ["init", "--install-hooks", "--json"], catch_exceptions=False)
     assert init_res.exit_code == 0, init_res.output
 
@@ -103,7 +103,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     # 4. Human configures boundary rule & contract_pinned lock via live web workbench
     origin = "http://127.0.0.1:8039"
     client = TestClient(create_app(repo, origin, "sec", default_renderer="web"), base_url=origin)
-    headers = {"Origin": origin, "X-ADH-Review": "sec"}
+    headers = {"Origin": origin, "X-TreviDev-Review": "sec"}
     before_sse = client.get("/api/events?once=true").text
 
     ver = client.get("/api/graph").json()["version"]
@@ -126,9 +126,9 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     git.git(
         repo,
         "add",
-        ".adh/contracts.yaml",
-        ".adh/layout.json",
-        ".adh/rules/guardrails.yaml",
+        ".trevidev/contracts.yaml",
+        ".trevidev/layout.json",
+        ".trevidev/rules/guardrails.yaml",
         ".gitignore",
     )
     git.git(repo, "commit", "--no-verify", "-m", "pin baseline")
@@ -142,7 +142,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     hook_findings = hook_handle(repo, "PostToolUse", {"tool_name": "Edit", "tool_input": {"file_path": "core/calc.py"}})
     assert any(f["rule_id"] == "mutation_lock.contract_pinned" for f in hook_findings)
 
-    # Restore valid signature, settle protected oracle via adh check
+    # Restore valid signature, settle protected oracle via trevidev check
     (repo / "core/calc.py").write_text("def compute(x: int) -> int:\n    return x + 1\n", encoding="utf-8")
     chk1 = runner.invoke(app, ["check", "--json"], catch_exceptions=False)
     assert chk1.exit_code == 0, chk1.output
@@ -150,7 +150,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     assert chk1_data["evidence"][0]["validity"] == "VALID"
     assert chk1_data["evidence"][0]["result"] == "passed"
 
-    # 6. Edit core implementation -> oracle becomes STALE in adh status, and adh diff --html --renderer web works
+    # 6. Edit core implementation -> oracle becomes STALE in trevidev status, and trevidev diff --html --renderer web works
     (repo / "core/calc.py").write_text("def compute(x: int) -> int:\n    return x + 2\n", encoding="utf-8")
     st3 = json.loads(runner.invoke(app, ["status", "--json"], catch_exceptions=False).stdout)
     assert st3["verification_debt"]["stale"] == 1
@@ -164,7 +164,7 @@ def test_pin_centric_vibe_coding_full_loop(tmp_path: Path, monkeypatch: pytest.M
     assert diff_res.exit_code == 0, diff_res.output
     diff_data = json.loads(diff_res.stdout)
     assert "core/calc.py" in diff_data["delta"]["modified_files"]
-    assert "adh-viewer-payload" in diff_html.read_text(encoding="utf-8")
+    assert "trevidev-viewer-payload" in diff_html.read_text(encoding="utf-8")
 
     # 7. Restore passing implementation, then harden & sync-folders dry-run work cleanly
     (repo / "core/calc.py").write_text("def compute(x: int) -> int:\n    return x + 1\n", encoding="utf-8")

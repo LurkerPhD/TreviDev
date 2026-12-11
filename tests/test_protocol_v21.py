@@ -10,17 +10,17 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.contracts.models import ContractGraph, GuardrailConfig, Module, PublicInterface, Relation
-from adh.engine import mutations as api
-from adh.engine.analysis import analyze
-from adh.interfaces.cli import app
-from adh.interfaces.hooks import handle as hook_handle
-from adh.rules import evaluate
-from adh.rules.boundaries import changed_locks
-from adh.rules.source import parse
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.contracts.models import ContractGraph, GuardrailConfig, Module, PublicInterface, Relation
+from trevidev.engine import mutations as api
+from trevidev.engine.analysis import analyze
+from trevidev.interfaces.cli import app
+from trevidev.interfaces.hooks import handle as hook_handle
+from trevidev.rules import evaluate
+from trevidev.rules.boundaries import changed_locks
+from trevidev.rules.source import parse
+from trevidev.storage import config
 
 
 def test_protocol_v21_containers_exports_layers_cpp_and_oracles():
@@ -126,14 +126,14 @@ def test_p1_policy_tamper_bash_and_multifile_missing_blocked(tmp_path: Path, mon
         interfaces=[PublicInterface(design_id="m.foo", module="m", qualified_name="a2.foo", signature="() -> int", status="pinned")],
     )
     (tmp_path / config.CONTRACT).write_text(config.dump(g))
-    git.git(tmp_path, "add", ".adh", ".gitignore", "a1.py", "a2.py")
+    git.git(tmp_path, "add", ".trevidev", ".gitignore", "a1.py", "a2.py")
     git.git(tmp_path, "commit", "-qm", "baseline")
 
-    # 1. PreToolUse blocks direct Edit on .adh/contracts.yaml
+    # 1. PreToolUse blocks direct Edit on .trevidev/contracts.yaml
     pre = hook_handle(tmp_path, "PreToolUse", {"cwd": str(tmp_path), "tool_input": {"file_path": config.CONTRACT, "content": "{}"}})
     assert any(f["rule_id"] == "policy.frozen_for_agent" for f in pre)
 
-    # 2. Direct YAML + source tamper in two-file module is blocked by adh check and PostToolUse(Bash)
+    # 2. Direct YAML + source tamper in two-file module is blocked by trevidev check and PostToolUse(Bash)
     (tmp_path / "a2.py").write_text("y = 2\n")
     tampered = ContractGraph(modules=[Module(design_id="m", members=["a1.py", "a2.py"], status="pinned")], interfaces=[])
     (tmp_path / config.CONTRACT).write_text(config.dump(tampered))
@@ -158,7 +158,7 @@ def test_p2_readonly_xray_without_adh_dir(tmp_path: Path):
     out_html = tmp_path / "out.html"
     res = CliRunner().invoke(app, ["xray", "--repo", str(tmp_path), "--out", str(out_html), "--json"], catch_exceptions=False)
     assert res.exit_code == 0
-    assert not (tmp_path / ".adh").exists()
+    assert not (tmp_path / ".trevidev").exists()
     assert out_html.is_file()
 
 
@@ -175,13 +175,13 @@ def test_approved_contract_pinned_evolution_and_bash_self_pin_block(tmp_path: Pa
         interfaces=[PublicInterface(design_id="m.a", module="m", qualified_name="m.a", signature="() -> int", status="pinned")],
     )
     (tmp_path / config.CONTRACT).write_text(config.dump(g))
-    git.git(tmp_path, "add", ".adh", ".gitignore", "m.py")
+    git.git(tmp_path, "add", ".trevidev", ".gitignore", "m.py")
     git.git(tmp_path, "commit", "-qm", "pinned baseline")
 
-    # Test B: Agent running `adh pin` inside Bash cannot self-approve via PostToolUse(Bash)
+    # Test B: Agent running `trevidev pin` inside Bash cannot self-approve via PostToolUse(Bash)
     assert runner.invoke(app, ["graph", "create-module", "rogue", "--member", "r.py", "--json"], catch_exceptions=False).exit_code == 0
     assert runner.invoke(app, ["pin", "rogue", "--actor", "agent", "--json"], catch_exceptions=False).exit_code == 0
-    bash_hits = hook_handle(tmp_path, "PostToolUse", {"cwd": str(tmp_path), "tool_name": "Bash", "tool_input": {"command": "adh pin"}})
+    bash_hits = hook_handle(tmp_path, "PostToolUse", {"cwd": str(tmp_path), "tool_name": "Bash", "tool_input": {"command": "trevidev pin"}})
     assert any(f["rule_id"] == "policy.unapproved_change" for f in bash_hits)
     assert "rogue" not in (tmp_path / config.CONTRACT).read_text()
 

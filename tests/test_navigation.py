@@ -7,14 +7,14 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from adh.adapters import git
-from adh.adapters.python import observe
-from adh.engine.analysis import analyze
-from adh.engine.bootstrap import bootstrap_graph
-from adh.interfaces.mcp import Cooperation
-from adh.interfaces.workbench import create_app
-from adh.interfaces.workflow import observe_baseline
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.adapters.python import observe
+from trevidev.engine.analysis import analyze
+from trevidev.engine.bootstrap import bootstrap_graph
+from trevidev.interfaces.mcp import Cooperation
+from trevidev.interfaces.workbench import create_app
+from trevidev.interfaces.workflow import observe_baseline
+from trevidev.storage import config
 
 
 def test_resolution_groups_conserve_full_count_and_channel_sources() -> None:
@@ -57,7 +57,7 @@ def test_observe_and_readonly_workbench_share_scoped_snapshot(tmp_path: Path) ->
     nav = loaded["navigation"]
     assert nav["entries"][0]["symbol"] == "api.work"
     assert nav["sources"] == {"api.py": "# coding: latin-1\ndef work(): return 'café'\n"}
-    assert not (tmp_path / ".adh").exists()
+    assert not (tmp_path / ".trevidev").exists()
 
 
 def test_summary_detail_is_bound_to_the_measured_snapshot(tmp_path: Path) -> None:
@@ -76,7 +76,7 @@ def test_summary_detail_is_bound_to_the_measured_snapshot(tmp_path: Path) -> Non
 
 
 def test_classify_test_files_blind_mode_and_false_positive_guards() -> None:
-    from adh.interfaces.navigation import classify_test_files
+    from trevidev.interfaces.navigation import classify_test_files
 
     files: dict[str, bytes] = {
         "pkg/core.py": b"def calc(x: int) -> int:\n    return x + 1\n",
@@ -122,11 +122,11 @@ def test_classify_test_files_blind_mode_and_false_positive_guards() -> None:
 
 
 def test_attach_navigation_emits_test_files_for_viewer(tmp_path: Path) -> None:
-    from adh.adapters.python import observe
-    from adh.contracts.models import ContractGraph, GuardrailConfig
-    from adh.engine.analysis import analyze
-    from adh.engine.bootstrap import bootstrap_graph
-    from adh.interfaces.navigation import attach_navigation
+    from trevidev.adapters.python import observe
+    from trevidev.contracts.models import ContractGraph, GuardrailConfig
+    from trevidev.engine.analysis import analyze
+    from trevidev.engine.bootstrap import bootstrap_graph
+    from trevidev.interfaces.navigation import attach_navigation
 
     files = {
         "pkg/core.py": b"def calc(x: int) -> int:\n    return x\n",

@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from adh.contracts.models import ContractGraph
-from adh.engine import mutations as api
+from trevidev.contracts.models import ContractGraph
+from trevidev.engine import mutations as api
 
 
 def test_hierarchy_and_ownership_survive_physical_reorganization():

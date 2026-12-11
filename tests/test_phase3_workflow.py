@@ -1,9 +1,9 @@
 
 
-from adh.adapters import git
-from adh.interfaces.graph import plan_slices as plan, verify_snapshot as verify
-from adh.interfaces.workflow import cached_projection, inspect_snapshot, update_graph
-from adh.storage import config
+from trevidev.adapters import git
+from trevidev.interfaces.graph import plan_slices as plan, verify_snapshot as verify
+from trevidev.interfaces.workflow import cached_projection, inspect_snapshot, update_graph
+from trevidev.storage import config
 
 
 def initialize(root):
@@ -14,7 +14,7 @@ def initialize(root):
 
 
 def commit(root):
-    git.git(root, "add", "--", ".adh/contracts.yaml", ".adh/layout.json", ".adh/rules/guardrails.yaml", ".gitignore",
+    git.git(root, "add", "--", ".trevidev/contracts.yaml", ".trevidev/layout.json", ".trevidev/rules/guardrails.yaml", ".gitignore",
             *(p.relative_to(root).as_posix() for p in root.rglob("*") if p.suffix in (".py", ".cpp", ".hpp")))
     git.git(root, "commit", "-m", "test fixture")
 
@@ -101,8 +101,8 @@ def test_cpp_proves_abi_artifact_and_quota_independent_policy(tmp_path):
 
 
 def test_skip_and_flaky_cannot_prove_behavior(tmp_path, monkeypatch):
-    from adh.adapters.oracles import run_oracle
-    from adh.interfaces import verification
+    from trevidev.adapters.oracles import run_oracle
+    from trevidev.interfaces import verification
     from types import SimpleNamespace
     path = "tests/protected/test_check.py"
     blob = b"import pytest\n@pytest.mark.skip(reason='test offline')\ndef test_behavior(): assert True\n"
@@ -120,11 +120,11 @@ def test_skip_and_flaky_cannot_prove_behavior(tmp_path, monkeypatch):
 def test_repeated_failure_stops_and_reset_requires_exact_review(tmp_path):
     from contextlib import closing
     import pytest
-    from adh.interfaces import verification as v
-    from adh.storage.state import Store
+    from trevidev.interfaces import verification as v
+    from trevidev.storage.state import Store
     initialize(tmp_path)
     key = v._key("main", "test")
-    with closing(Store(tmp_path / ".adh/state.db")) as store, store.writer():
+    with closing(Store(tmp_path / ".trevidev/state.db")) as store, store.writer():
         for fingerprint in ("first", "second"):
             proof = {"snapshot_identity": fingerprint, "input_closure_hash": fingerprint, "result": "failed",
                      "repeated_failure_signature": "same diagnostic"}

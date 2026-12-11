@@ -24,18 +24,18 @@ def git(root, *args):
 def cli(root, *args):
     env = dict(os.environ, PYTHONPATH=str(PROJECT), PYTHONIOENCODING="utf-8", NO_COLOR="1")
     start = perf_counter()
-    result = subprocess.run([sys.executable, "-m", "adh", *args], cwd=root, env=env,
+    result = subprocess.run([sys.executable, "-m", "trevidev", *args], cwd=root, env=env,
                             encoding="utf-8", capture_output=True)
     elapsed = perf_counter() - start
     if result.returncode:
-        raise RuntimeError(f"adh {args} exit {result.returncode}: {result.stdout}\n{result.stderr}")
+        raise RuntimeError(f"trevidev {args} exit {result.returncode}: {result.stdout}\n{result.stderr}")
     return result.stdout, elapsed
 
 
 def build(root):
     git(root, "init", "-b", "main")
-    git(root, "config", "user.name", "ADH benchmark")
-    git(root, "config", "user.email", "adh-benchmark@example.invalid")
+    git(root, "config", "user.name", "TreviDev benchmark")
+    git(root, "config", "user.email", "trevidev-benchmark@example.invalid")
     arcs = {("m23", "m24"), ("m24", "m23")}
     arcs.update(("m00", f"m{i:02d}") for i in range(1, 7))
     arcs.update((f"m{i:02d}", "m00") for i in range(10, 18))
@@ -57,8 +57,8 @@ def build(root):
     relations.append({"from": "m21", "to": "m08", "kind": "forbidden_dependency"})
     graph = dict(schema_version="2.0", spec_revision=1, baseline_ref="main",
                  modules=modules, relations=relations, interfaces=[], data_types=[])
-    (root / ".adh/contracts.yaml").write_text(yaml.safe_dump(graph), encoding="utf-8")
-    git(root, "add", "--", *paths, ".adh/contracts.yaml", ".adh/rules/guardrails.yaml", ".adh/layout.json", ".gitignore")
+    (root / ".trevidev/contracts.yaml").write_text(yaml.safe_dump(graph), encoding="utf-8")
+    git(root, "add", "--", *paths, ".trevidev/contracts.yaml", ".trevidev/rules/guardrails.yaml", ".trevidev/layout.json", ".gitignore")
     git(root, "commit", "-m", "Pin 30 benchmark modules")
     base = git(root, "rev-parse", "HEAD^{tree}")
     path = root / "m21.py"
@@ -76,7 +76,7 @@ class EmbeddedModel(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == "script":
             sid = dict(attrs).get("id")
-            self.reading = sid in {"model", "adh-viewer-payload"}
+            self.reading = sid in {"model", "trevidev-viewer-payload"}
             if self.reading:
                 self.target_id = sid
 
@@ -101,7 +101,7 @@ def verify(report):
 
 
 def run():
-    with tempfile.TemporaryDirectory(prefix="adh-phase1-bench-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="trevidev-phase1-bench-") as temporary:
         root = Path(temporary)
         base = build(root)
         output, json_time = cli(root, "xray", "--json")
@@ -109,10 +109,10 @@ def run():
         verify(report)
         _, html_time = cli(root, "xray", "--html")
         chart = EmbeddedModel()
-        html = (root / ".adh/out/architecture.html").read_text(encoding="utf-8")
+        html = (root / ".trevidev/out/architecture.html").read_text(encoding="utf-8")
         chart.feed(html)
         embedded = json.loads("".join(chart.chunks))
-        verify(embedded["report"] if chart.target_id == "adh-viewer-payload" else embedded)
+        verify(embedded["report"] if chart.target_id == "trevidev-viewer-payload" else embedded)
         output, diff_time = cli(root, "diff", base, "--json")
         diff = json.loads(output)
         verify(diff)
@@ -132,10 +132,10 @@ if __name__ == "__main__":
         # Compare the shipped adapter with S11's independent compiler/runtime oracles.
         sys.path.insert(0, str(PROJECT))
         from types import SimpleNamespace
-        from adh.adapters import git as snapshot_git
-        from adh.adapters.python import observe
-        from adh.adapters.python_facts import parse_file
-        from adh.adapters.python_index import module_name
+        from trevidev.adapters import git as snapshot_git
+        from trevidev.adapters.python import observe
+        from trevidev.adapters.python_facts import parse_file
+        from trevidev.adapters.python_index import module_name
         from spikes.s11_python_edge_probe.probe import bytecode_graph, compare_witness, components
         from spikes.s11_python_edge_probe.resolver import Site
 

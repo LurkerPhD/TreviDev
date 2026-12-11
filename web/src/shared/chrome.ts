@@ -1,7 +1,7 @@
 import type { NodePaletteColor } from './colors';
 import type { ArchModel } from './model';
 import { flaggedEdge, severeEdge } from './model';
-import type { AdhHost, GraphOp, ReportEdge, ReportNode, ViewerPayload } from './types';
+import type { TreviDevHost, GraphOp, ReportEdge, ReportNode, ViewerPayload } from './types';
 
 export interface ShellMountOptions {
   onLiveMutation?: (ops: GraphOp[], successMsg: string) => Promise<void>;
@@ -118,7 +118,7 @@ export function mountWorkbenchShell(
   legendText: string,
   payload: ViewerPayload,
   model: ArchModel,
-  host: AdhHost,
+  host: TreviDevHost,
   onStateChange: () => void,
   onLayoutClick: () => void,
   opts?: ShellMountOptions,

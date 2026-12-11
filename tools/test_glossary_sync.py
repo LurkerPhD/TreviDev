@@ -38,11 +38,11 @@ def test_real_repository_passes_all_gates():
 
 def test_production_sources_participate_in_literal_and_alias_gates(tmp_path):
     root = _clone_minimal(tmp_path)
-    output = root / ".adh" / "out" / "historical.yaml"
+    output = root / ".trevidev" / "out" / "historical.yaml"
     output.parent.mkdir(parents=True)
     output.write_text("effective_input_hash: legacy", encoding="utf-8")
     assert check_all(root) == []
-    target = root / "adh" / "engine" / "other.py"
+    target = root / "trevidev" / "engine" / "other.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("def decide(effective_input_hash):\n    return 'BLOCKED'\n", encoding="utf-8")
     errors = check_all(root)
@@ -117,14 +117,14 @@ def test_third_party_decision_literal_fails_gate_7(tmp_path):
 
 def test_nested_agents_md_scanned_by_gate_3_except_ignored_dirs(tmp_path):
     root = _clone_minimal(tmp_path)
-    nested = root / "adh" / "engine" / "AGENTS.md"
+    nested = root / "trevidev" / "engine" / "AGENTS.md"
     nested.parent.mkdir(parents=True, exist_ok=True)
     nested.write_text("# Engine\nNever use effective_input_hash here.\n", encoding="utf-8")
     errs = check_all(root)
-    assert any("[GATE 3]" in e and "adh/engine/AGENTS.md" in e for e in errs), errs
+    assert any("[GATE 3]" in e and "trevidev/engine/AGENTS.md" in e for e in errs), errs
 
     nested.write_text("# Engine\nClean local spec.\n", encoding="utf-8")
-    for ignored_rel in (".adh_tmp/corpus/ext/AGENTS.md", "docs/research/AGENTS.md"):
+    for ignored_rel in (".trevidev_tmp/corpus/ext/AGENTS.md", "docs/research/AGENTS.md"):
         p = root / ignored_rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("effective_input_hash\n", encoding="utf-8")
